@@ -3,7 +3,7 @@ import type { AnalysisDashboard, AnalysisSummary, ChatMessage, PreviewResponse, 
 const API_BASE = '/api';
 
 function getAuthHeaders(): HeadersInit {
-  const token = localStorage.getItem('autoanalyst_token');
+  const token = localStorage.getItem('Ready Analyst_token');
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -92,7 +92,7 @@ export const api = {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = filename || `AutoAnalyst_Report.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
+    a.download = filename || `Ready Analyst_Report.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
     document.body.appendChild(a);
     a.click();
     a.remove();

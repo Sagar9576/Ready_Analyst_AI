@@ -33,7 +33,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
         <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-4">
           <Sparkles className="w-6 h-6" />
         </div>
-        <h2 className="text-lg font-bold text-slate-900">Welcome to AutoAnalyst AI</h2>
+        <h2 className="text-lg font-bold text-slate-900">Welcome to Ready Analyst AI</h2>
         <p className="text-sm text-slate-500 mt-2">
           Upload any CSV, Excel, or JSON dataset and our 7 autonomous AI agents will clean, transform, analyze, visualize,
           and generate executive insights automatically.

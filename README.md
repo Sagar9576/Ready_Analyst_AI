@@ -1,4 +1,4 @@
-# AutoAnalyst AI
+# Ready Analyst AI
 
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=flat&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=flat&logo=fastapi&logoColor=white)
@@ -7,7 +7,7 @@
 ![LangGraph](https://img.shields.io/badge/Orchestration-LangGraph-1C3C3C?style=flat)
 ![Gemini](https://img.shields.io/badge/AI-Google%20Gemini-4285F4?style=flat&logo=google&logoColor=white)
 
-**AutoAnalyst AI** is an autonomous multi-agent data analysis, Business Intelligence (BI), and MIS reporting platform. Upload any **CSV, XLSX, XLS, or JSON** dataset and seven specialized AI agents automatically execute the complete analytics lifecycle—from schema profiling and non-destructive data cleaning to statistical hypothesis testing, dynamic visualization, SQL/Pivot analysis, forecasting, and executive PDF/Excel reporting.
+**Ready Analyst AI** is an autonomous multi-agent data analysis, Business Intelligence (BI), and MIS reporting platform. Upload any **CSV, XLSX, XLS, or JSON** dataset and seven specialized AI agents automatically execute the complete analytics lifecycle—from schema profiling and non-destructive data cleaning to statistical hypothesis testing, dynamic visualization, SQL/Pivot analysis, forecasting, and executive PDF/Excel reporting.
 
 ---
 

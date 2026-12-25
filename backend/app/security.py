@@ -72,13 +72,13 @@ def validate_upload_file(filename: str, size_bytes: int) -> str:
 
 
 def get_or_create_demo_user(db: Session) -> User:
-    demo_email = "analyst@autoanalyst.ai"
+    demo_email = "analyst@Ready Analyst.ai"
     user = db.query(User).filter(User.email == demo_email).first()
     if not user:
         user = User(
             email=demo_email,
-            full_name="AutoAnalyst Workspace",
-            hashed_password=hash_password("autoanalyst-demo-2026"),
+            full_name="Ready Analyst Workspace",
+            hashed_password=hash_password("Ready Analyst-demo-2026"),
         )
         db.add(user)
         db.commit()

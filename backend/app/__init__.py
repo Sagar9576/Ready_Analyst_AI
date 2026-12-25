@@ -1,1 +1,1 @@
-"""AutoAnalyst AI backend package."""
+"""Ready Analyst AI backend package."""

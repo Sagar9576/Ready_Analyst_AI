@@ -43,7 +43,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onSelect, activeDat
           <Sparkles className="w-4 h-4" />
         </div>
         <div>
-          <div className="text-sm font-bold text-slate-900 tracking-tight">AutoAnalyst AI</div>
+          <div className="text-sm font-bold text-slate-900 tracking-tight">Ready Analyst AI</div>
           <div className="text-[11px] text-slate-500">Autonomous Data Platform</div>
         </div>
       </div>

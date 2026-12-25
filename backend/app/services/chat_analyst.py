@@ -118,7 +118,7 @@ def answer_analyst_question(analysis: AnalysisRun, dataset: Dataset, question: s
     # Use Gemini if available, strictly grounded in computed evidence
     if llm_service.is_available:
         prompt = (
-            "You are AutoAnalyst AI's Natural Language Data Analyst. Answer the user's question concisely and accurately "
+            "You are Ready Analyst AI's Natural Language Data Analyst. Answer the user's question concisely and accurately "
             "using ONLY the verified dataset facts below. Never fabricate numbers.\n\n"
             f"User Question: {question}\n\n"
             f"Verified Facts: {computed_facts}\n"

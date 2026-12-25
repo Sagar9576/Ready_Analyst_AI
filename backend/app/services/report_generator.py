@@ -13,7 +13,7 @@ from app.services.file_processor import load_dataset
 
 def generate_pdf_report(analysis: AnalysisRun, dataset: Dataset) -> str:
     settings = get_settings()
-    output_path = settings.storage_path / "reports" / f"AutoAnalyst_Report_{analysis.id[:8]}.pdf"
+    output_path = settings.storage_path / "reports" / f"Ready Analyst_Report_{analysis.id[:8]}.pdf"
     doc = SimpleDocTemplate(str(output_path), pagesize=letter, rightMargin=42, leftMargin=42, topMargin=42, bottomMargin=42)
     styles = getSampleStyleSheet()
     title_style = ParagraphStyle("TitleCustom", parent=styles["Title"], textColor=colors.HexColor("#1e293b"), fontSize=20, spaceAfter=12)
@@ -21,7 +21,7 @@ def generate_pdf_report(analysis: AnalysisRun, dataset: Dataset) -> str:
     body_style = styles["BodyText"]
 
     story = []
-    story.append(Paragraph("AutoAnalyst AI — Executive Analytics Report", title_style))
+    story.append(Paragraph("Ready Analyst AI — Executive Analytics Report", title_style))
     story.append(Paragraph(f"<b>Dataset:</b> {dataset.name} ({dataset.original_filename})", body_style))
     story.append(Paragraph(f"<b>Detected Domain:</b> {analysis.detected_domain} | <b>Data Quality Score:</b> {analysis.data_quality_score}/100", body_style))
     story.append(Spacer(1, 12))
@@ -81,7 +81,7 @@ def generate_pdf_report(analysis: AnalysisRun, dataset: Dataset) -> str:
 
 def generate_excel_report(analysis: AnalysisRun, dataset: Dataset) -> str:
     settings = get_settings()
-    output_path = settings.storage_path / "reports" / f"AutoAnalyst_Report_{analysis.id[:8]}.xlsx"
+    output_path = settings.storage_path / "reports" / f"Ready Analyst_Report_{analysis.id[:8]}.xlsx"
     wb = Workbook()
 
     header_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
@@ -95,7 +95,7 @@ def generate_excel_report(analysis: AnalysisRun, dataset: Dataset) -> str:
     cleaning = analysis.cleaning_output or {}
 
     rows = [
-        ["AutoAnalyst AI Report", dataset.name],
+        ["Ready Analyst AI Report", dataset.name],
         ["Detected Domain", analysis.detected_domain],
         ["Data Quality Score", f"{analysis.data_quality_score}/100"],
         ["Original Rows", understanding.get("row_count", 0)],

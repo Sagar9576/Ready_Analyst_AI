@@ -33,7 +33,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({ onUploaded }) => {
       <div>
         <h1 className="text-xl font-bold text-slate-900">Upload Dataset</h1>
         <p className="text-sm text-slate-500 mt-1">
-          Drop a CSV, XLSX, XLS, or JSON file. AutoAnalyst AI will automatically run all 7 specialized agents.
+          Drop a CSV, XLSX, XLS, or JSON file. Ready Analyst AI will automatically run all 7 specialized agents.
         </p>
       </div>
 

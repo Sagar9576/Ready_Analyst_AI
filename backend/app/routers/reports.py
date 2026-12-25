@@ -31,7 +31,7 @@ def download_pdf_report(
     return FileResponse(
         path=run.pdf_report_path,
         media_type="application/pdf",
-        filename=f"{dataset.name}_AutoAnalyst_Report.pdf",
+        filename=f"{dataset.name}_Ready Analyst_Report.pdf",
     )
 
 
@@ -55,5 +55,5 @@ def download_excel_report(
     return FileResponse(
         path=run.excel_report_path,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        filename=f"{dataset.name}_AutoAnalyst_Report.xlsx",
+        filename=f"{dataset.name}_Ready Analyst_Report.xlsx",
     )

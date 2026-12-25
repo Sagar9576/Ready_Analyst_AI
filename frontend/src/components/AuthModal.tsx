@@ -24,7 +24,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
         mode === 'login'
           ? await api.login(email, password)
           : await api.register(email, fullName, password);
-      localStorage.setItem('autoanalyst_token', res.access_token);
+      localStorage.setItem('Ready Analyst_token', res.access_token);
       onAuthenticated(res.user, res.access_token);
     } catch (err: any) {
       setError(err.message || 'Authentication failed.');
@@ -40,7 +40,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
           <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center mx-auto shadow-sm">
             <Sparkles className="w-5 h-5" />
           </div>
-          <h1 className="text-xl font-bold text-slate-900">AutoAnalyst AI</h1>
+          <h1 className="text-xl font-bold text-slate-900">Ready Analyst AI</h1>
           <p className="text-xs text-slate-500">
             {mode === 'login'
               ? 'Sign in to access your autonomous BI, SQL, MIS & analytics workspace'

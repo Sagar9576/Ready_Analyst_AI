@@ -5,12 +5,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    app_name: str = "AutoAnalyst AI"
+    app_name: str = "Ready Analyst AI"
     app_env: str = "development"
-    secret_key: str = "autoanalyst-dev-secret-key-change-in-production-64chars"
+    secret_key: str = "Ready Analyst-dev-secret-key-change-in-production-64chars"
     access_token_expire_minutes: int = 1440
 
-    database_url: str = "sqlite:///./storage/autoanalyst.db"
+    database_url: str = "sqlite:///./storage/Ready Analyst.db"
     redis_url: str = "redis://localhost:6379/0"
 
     gemini_api_key: str = ""

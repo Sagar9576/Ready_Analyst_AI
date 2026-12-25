@@ -24,7 +24,7 @@ export default function App() {
   const [chatOpen, setChatOpen] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem('autoanalyst_token');
+    const token = localStorage.getItem('Ready Analyst_token');
     if (!token) {
       setAuthChecked(true);
       return;
@@ -32,7 +32,7 @@ export default function App() {
     api
       .me()
       .then((u) => setUser(u))
-      .catch(() => localStorage.removeItem('autoanalyst_token'))
+      .catch(() => localStorage.removeItem('Ready Analyst_token'))
       .finally(() => setAuthChecked(true));
   }, []);
 
@@ -79,7 +79,7 @@ export default function App() {
   }, [user, activeAnalysisId, activeAnalysis, loadActiveAnalysis, loadAnalyses]);
 
   const handleLogout = () => {
-    localStorage.removeItem('autoanalyst_token');
+    localStorage.removeItem('Ready Analyst_token');
     setUser(null);
     setAnalyses([]);
     setActiveAnalysisId(null);
@@ -89,7 +89,7 @@ export default function App() {
   if (!authChecked) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500">
-        Loading AutoAnalyst AI...
+        Loading Ready Analyst AI...
       </div>
     );
   }

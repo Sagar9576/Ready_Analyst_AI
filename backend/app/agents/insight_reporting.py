@@ -97,13 +97,13 @@ class InsightReportingAgent(BaseAgent):
                 "title": "Establish continuous KPI monitoring",
                 "priority": "High",
                 "impact": "Proactive trend detection",
-                "action": f"Track primary {domain} KPIs on a recurring schedule using AutoAnalyst AI to detect shifts early.",
+                "action": f"Track primary {domain} KPIs on a recurring schedule using Ready Analyst AI to detect shifts early.",
             })
         if not opportunities:
             opportunities.append(f"Use the cleaned {row_count:,}-row dataset to build predictive models for {understanding.get('target_candidates', ['key outcomes'])[0]}.")
 
         executive_summary = (
-            f"AutoAnalyst AI completed a 7-stage autonomous analysis of this {domain} dataset "
+            f"Ready Analyst AI completed a 7-stage autonomous analysis of this {domain} dataset "
             f"({row_count:,} records, {col_count} columns, Data Quality Score {quality_score}/100). "
             f"The analysis uncovered {len(key_findings)} key findings, {len(sig_corrs)} statistically significant correlations, "
             f"and {len(recommendations)} prioritized recommendations."
