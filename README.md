@@ -1,70 +1,91 @@
-# AutoAnalyst AI — Autonomous 7-Agent AI Data Analyst Platform
+# AutoAnalyst AI
 
-**AutoAnalyst AI** is a production-ready, multi-agent AI data analytics, Business Intelligence (BI), and MIS reporting platform. Upload any **CSV, XLSX, XLS, or JSON** dataset and seven specialized AI agents automatically execute the complete data analysis lifecycle—from schema profiling and non-destructive cleaning to statistical hypothesis testing, dynamic visualization, executive insights, natural language Q&A, Power BI-style branded dashboards, SQL querying, and downloadable PDF/Excel reports.
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=flat&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=flat&logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-18-61DAFB?style=flat&logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat&logo=typescript&logoColor=white)
+![LangGraph](https://img.shields.io/badge/Orchestration-LangGraph-1C3C3C?style=flat)
+![Gemini](https://img.shields.io/badge/AI-Google%20Gemini-4285F4?style=flat&logo=google&logoColor=white)
 
----
-
-## Key Features
-
-### 1. Seven-Step Autonomous AI Workflow (LangGraph Orchestrated)
-1. **DataUnderstandingAgent**: Profiles schema, semantic types (numerical, categorical, datetime, text, identifiers), target candidates, and automatically detects the business domain.
-2. **DataCleaningAgent**: Non-destructive cleaning (preserves original file), whitespace/null normalization, deduplication, median/mode imputation, IQR outlier flagging, and transparent **Data Quality Score (0–100)**.
-3. **DataTransformationAgent**: Datetime parsing & calendar feature extraction, domain feature engineering, encoding validation, and Z-score standardization.
-4. **EDAAgent**: Descriptive statistics, histogram distributions, Pearson correlation matrix, categorical breakdowns, and period-over-period time trends.
-5. **StatisticalAnalysisAgent**: Correlation significance testing, Welch's t-test / One-way ANOVA hypothesis tests, Shapiro-Wilk normality tests, and transparent statistical limitations.
-6. **VisualizationAgent**: Dynamically selects optimal charts (area trends, ranked bar charts, histograms, donut charts, scatter plots, quartile summaries, and correlation heatmaps).
-7. **InsightReportingAgent**: Synthesizes executive summaries, key findings, risks, opportunities, and prioritized recommendations (enriched with **Google Gemini API** when configured).
-
-### 2. Power BI / Tableau Branded Dashboard Studio
-- Enter any **Company Name** and upload a **Company Logo**.
-- Automatically extracts the dominant brand color palette from the logo and dynamically themes the entire executive dashboard (header gradient, KPI cards, slicers, and charts).
-- Interactive cross-filtering **Slicers**, dynamic dimension/metric switchers, and one-click **Print / Export View**.
-
-### 3. BI & MIS Studio
-- **MIS & Incentive Tracker**: Tracks department/counselor/rep KPI attainment against targets with conditional formatting tiers (`Platinum`, `Gold`, `Silver`, `Needs Focus`) and incentive calculations.
-- **Excel-Grade Pivot Table Builder**: Group by Rows, optional Columns, and Values (`SUM`, `AVG`, `COUNT`, `MIN`, `MAX`) with Grand Totals.
-- **SQL Query Lab**: Execute safe read-only SQL (`SELECT`, `WITH` CTEs, Subqueries, `GROUP BY`, Window Functions like `RANK() OVER (...)`) directly against the uploaded dataset (`data`).
-- **Time-Series Forecasting**: 6-period trend projection with slope and 95% confidence bounds.
-
-### 4. Enterprise Security & Per-User Isolation
-- Strict **JWT Authentication** (`Sign In` / `Create Account`) with PBKDF2-HMAC-SHA256 password hashing.
-- Complete **per-user data isolation**: every user only sees their own private datasets, analyses, chats, BI queries, and downloadable PDF/Excel reports.
-- Strict file-type and size validation; original uploaded files are never overwritten.
+**AutoAnalyst AI** is an autonomous multi-agent data analysis, Business Intelligence (BI), and MIS reporting platform. Upload any **CSV, XLSX, XLS, or JSON** dataset and seven specialized AI agents automatically execute the complete analytics lifecycle—from schema profiling and non-destructive data cleaning to statistical hypothesis testing, dynamic visualization, SQL/Pivot analysis, forecasting, and executive PDF/Excel reporting.
 
 ---
 
-## Screenshots
+## Application Preview
 
-> Add your screenshots to `docs/screenshots/` to display them automatically below:
+### 1. Executive Overview & Automated Insights
+KPI summary cards, domain detection, executive summary, key findings, prioritized recommendations, and tabbed access to visualizations, data quality audits, and the interactive data explorer.
 
-| Dashboard Overview | Power BI Branded Studio |
-|---|---|
-| ![Overview Dashboard](docs/screenshots/overview.png) | ![Power BI Studio](docs/screenshots/powerbi_studio.png) |
+![Executive Overview Dashboard](docs/screenshots/overview.png)
 
-| BI & MIS Studio (SQL / Pivot / Tracker) | 7-Agent Activity Monitor |
-|---|---|
-| ![BI & MIS Studio](docs/screenshots/bi_studio.png) | ![AI Agents](docs/screenshots/ai_agents.png) |
+### 2. Power BI & Tableau Branded Studio
+Upload a company name and logo to automatically extract the brand color palette and dynamically theme an interactive executive dashboard with cross-filtering slicers and print-ready export.
+
+![Power BI Branded Studio](docs/screenshots/powerbi_studio.png)
+
+### 3. BI & MIS Studio (SQL Lab, Pivot Tables, Forecasting & KPI Tracker)
+Built-in MIS & Incentive Tracker with conditional attainment tiers, Excel-grade Pivot Table builder, read-only SQL Query Lab (CTEs, Subqueries, Window Functions), and 6-period trend forecasting.
+
+![BI and MIS Studio](docs/screenshots/bi_studio.png)
+
+### 4. Multi-Agent Pipeline Monitor
+Real-time visibility into all 7 LangGraph-orchestrated agents, including execution status, duration, output summaries, decision reasoning, and workflow resume support.
+
+![AI Agent Activity Monitor](docs/screenshots/ai_agents.png)
 
 ---
 
-## Tech Stack
+## Core Capabilities
 
-- **Frontend**: React 18, TypeScript, Tailwind CSS, Recharts, Lucide React, Vite
-- **Backend**: Python 3.11+, FastAPI, SQLAlchemy (PostgreSQL / SQLite), Pandas, NumPy, SciPy, Scikit-learn, Statsmodels, OpenPyXL, ReportLab
-- **AI & Orchestration**: LangGraph, Google Gemini API (`google-genai`)
-- **Infrastructure**: Docker Compose (PostgreSQL + Redis + Backend + Frontend)
+- **7-Stage Autonomous Pipeline**:
+  1. `DataUnderstandingAgent` — Schema profiling, semantic type inference, domain detection, and target identification.
+  2. `DataCleaningAgent` — Non-destructive cleaning (original file preserved), deduplication, median/mode imputation, IQR outlier flagging, and transparent Data Quality Score.
+  3. `DataTransformationAgent` — Datetime decomposition, domain feature engineering, encoding validation, and Z-score standardization.
+  4. `EDAAgent` — Descriptive statistics, histogram distributions, correlation matrices, categorical breakdowns, and time-series trends.
+  5. `StatisticalAnalysisAgent` — Pearson correlation significance, Welch's t-test / One-way ANOVA, Shapiro-Wilk normality tests, and statistical limitations.
+  6. `VisualizationAgent` — Dynamic chart selection (area, bar, histogram, donut, scatter, quartile summary, and correlation heatmap).
+  7. `InsightReportingAgent` — Executive summary, risks, opportunities, recommendations, and downloadable PDF & Excel reports.
+- **Natural Language Data Analyst**: Grounded Q&A chat backed by deterministic dataset calculations (no fabricated metrics).
+- **Enterprise Authentication & Isolation**: Strict JWT authentication with PBKDF2-HMAC-SHA256 hashing and complete per-user data isolation.
 
 ---
 
-## Quick Start (Local Development)
+## Project Structure
 
-### 1. Environment Setup
-```bash
-cp .env.example backend/.env
-# Optional: set GEMINI_API_KEY in backend/.env for LLM-enriched narratives
+```text
+├── backend/
+│   ├── app/
+│   │   ├── agents/          # 7 specialized agents + LangGraph orchestrator
+│   │   ├── routers/         # Auth, Datasets, Analyses, BI/MIS, Chat, Reports
+│   │   ├── services/        # File processor, BI/SQL engine, LLM, Report generator
+│   │   ├── config.py        # Environment configuration
+│   │   ├── database.py      # SQLAlchemy engine & session management
+│   │   ├── models.py        # Relational schema
+│   │   └── security.py      # JWT auth, password hashing, upload validation
+│   ├── tests/               # Integration, pipeline & isolation tests
+│   └── requirements.txt
+├── frontend/
+│   ├── src/
+│   │   ├── components/      # Sidebar, KPI cards, Dynamic charts, Heatmap, Explorer, Chat
+│   │   ├── pages/           # Overview, Upload, Power BI Studio, BI Studio, Agents, Reports
+│   │   └── lib/api.ts       # Typed authenticated API client
+│   └── package.json
+├── docs/screenshots/        # Application preview images
+├── docker-compose.yml       # PostgreSQL, Redis, Backend & Frontend stack
+└── .env.example             # Environment variable template
 ```
 
-### 2. Backend (PowerShell)
+---
+
+## Getting Started
+
+### 1. Configure Environment
+```bash
+cp .env.example backend/.env
+```
+Optionally set `GEMINI_API_KEY` in `backend/.env` to enable LLM-enriched executive narratives.
+
+### 2. Run Backend
 ```powershell
 cd backend
 python -m venv .venv
@@ -72,39 +93,22 @@ python -m venv .venv
 .\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
 ```
 
-### 3. Frontend (PowerShell)
+### 3. Run Frontend
 ```powershell
 cd frontend
 npm install
 npm run dev
 ```
-Open `http://localhost:5173` in your browser.
+Access the application at `http://localhost:5173` and API documentation at `http://localhost:8000/docs`.
 
-### 4. Seed 5 Demo Accounts & 5 Domain Datasets (Optional)
-```powershell
-cd backend
-$env:PYTHONPATH="."
-.\.venv\Scripts\python.exe seed_demo.py
-```
-
-| User Email | Password | Domain Dataset |
-|---|---|---|
-| `sales@autoanalyst.ai` | `Sales@2026` | Regional Sales & Revenue 2025 |
-| `education@autoanalyst.ai` | `Edu@2026` | Student Performance & Attendance |
-| `finance@autoanalyst.ai` | `Finance@2026` | Corporate P&L & Cash Flow 2025 |
-| `hr@autoanalyst.ai` | `Hr@2026` | Workforce & Counselor MIS Tracker |
-| `marketing@autoanalyst.ai` | `Market@2026` | Digital Campaign & Funnel ROI |
-
-### 5. Run Integration & Security Tests
+### 4. Run Tests
 ```powershell
 cd backend
 $env:PYTHONPATH="."
 .\.venv\Scripts\pytest.exe -v -p no:cacheprovider
 ```
 
----
-
-## Docker Deployment (PostgreSQL + Redis)
+### 5. Docker Deployment
 ```bash
 docker compose up --build
 ```
