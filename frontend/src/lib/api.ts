@@ -1,0 +1,123 @@
+import type { AnalysisDashboard, AnalysisSummary, ChatMessage, PreviewResponse, User } from '../types';
+
+const API_BASE = '/api';
+
+function getAuthHeaders(): HeadersInit {
+  const token = localStorage.getItem('autoanalyst_token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers: HeadersInit = {
+    ...getAuthHeaders(),
+    ...(options.headers || {}),
+  };
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+export const api = {
+  health: () => request<{ status: string; app: string; llm_connected: boolean; gemini_model: string }>('/health'),
+
+  me: () => request<User>('/auth/me'),
+
+  login: (email: string, password: string) =>
+    request<{ access_token: string; user: User }>('/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    }),
+
+  register: (email: string, full_name: string, password: string) =>
+    request<{ access_token: string; user: User }>('/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, full_name, password }),
+    }),
+
+  uploadDataset: async (file: File, name?: string) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (name) form.append('name', name);
+    form.append('auto_analyze', 'true');
+    return request<{ dataset: any; analysis_id: string }>('/datasets/upload', {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  listAnalyses: () => request<AnalysisSummary[]>('/analyses'),
+
+  getAnalysis: (id: string) => request<AnalysisDashboard>(`/analyses/${id}`),
+
+  resumeAnalysis: (id: string) =>
+    request<{ id: string; status: string }>(`/analyses/${id}/resume`, { method: 'POST' }),
+
+  previewDataset: (
+    datasetId: string,
+    params: { version: 'original' | 'cleaned'; page: number; pageSize: number; search?: string; sortBy?: string; sortDir?: 'asc' | 'desc' }
+  ) => {
+    const q = new URLSearchParams({
+      version: params.version,
+      page: String(params.page),
+      page_size: String(params.pageSize),
+    });
+    if (params.search) q.set('search', params.search);
+    if (params.sortBy) {
+      q.set('sort_by', params.sortBy);
+      q.set('sort_dir', params.sortDir || 'asc');
+    }
+    return request<PreviewResponse>(`/datasets/${datasetId}/preview?${q.toString()}`);
+  },
+
+  getChatHistory: (analysisId: string) => request<ChatMessage[]>(`/chat/${analysisId}`),
+
+  askAnalyst: (analysisId: string, question: string) =>
+    request<ChatMessage>(`/chat/${analysisId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question }),
+    }),
+
+  downloadReport: async (analysisId: string, format: 'pdf' | 'excel', filename?: string) => {
+    const res = await fetch(`${API_BASE}/reports/${analysisId}/${format}`, {
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error('Failed to download report.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename || `AutoAnalyst_Report.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  runSql: (analysisId: string, query: string) =>
+    request<{ columns: string[]; rows: Record<string, any>[]; total_rows: number }>(`/bi/${analysisId}/sql`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query }),
+    }),
+
+  buildPivot: (
+    analysisId: string,
+    payload: { index_col: string; value_col: string; aggfunc: string; columns_col?: string }
+  ) =>
+    request<{ columns: string[]; rows: Record<string, any>[]; total_rows: number }>(`/bi/${analysisId}/pivot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  getForecast: (analysisId: string, periods = 6) =>
+    request<any>(`/bi/${analysisId}/forecast?periods=${periods}`),
+
+  getMisTracker: (analysisId: string) => request<any>(`/bi/${analysisId}/mis-tracker`),
+};

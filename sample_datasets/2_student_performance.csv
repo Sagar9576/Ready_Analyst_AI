@@ -1,0 +1,14 @@
+student_id,exam_date,department,subject,attendance_pct,marks,study_hours
+ST01,2025-01-15,Computer Science,Python,94,88,18
+ST02,2025-01-15,Computer Science,SQL,89,82,15
+ST03,2025-02-15,Data Science,Statistics,96,93,21
+ST04,2025-02-15,Data Science,Machine Learning,78,71,11
+ST05,2025-03-15,Business,Power BI,91,86,16
+ST06,2025-03-15,Business,Excel MIS,,79,13
+ST06,2025-03-15,Business,Excel MIS,,79,13
+ST07,2025-04-15,Computer Science,Python,62,54,6
+ST08,2025-04-15,Data Science,Statistics,98,96,23
+ST09,2025-05-15,Business,Power BI,85,81,14
+ST10,2025-05-15,Computer Science,SQL,92,89,17
+ST11,2025-06-15,Data Science,Machine Learning,95,91,20
+ST12,2025-06-15,Business,Excel MIS,88,84,15

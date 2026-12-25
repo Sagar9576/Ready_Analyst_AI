@@ -1,0 +1,15 @@
+order_id,order_date,region,product,sales_rep,revenue,profit,quantity
+S1001,2025-01-08,North,Enterprise Suite,Riya,4800,1680,4
+S1002,2025-01-19,South,Pro Analytics,Kabir,2200,660,5
+S1003,2025-02-05,East,Starter Pack,Meera,950,285,8
+S1004,2025-02-18,West,Enterprise Suite,Arjun,5200,1820,5
+S1005,2025-03-04,North,Pro Analytics,Riya,2650,795,6
+S1006,2025-03-17,South,Enterprise Suite,Kabir,,1400,4
+S1006,2025-03-17,South,Enterprise Suite,Kabir,,1400,4
+S1007,2025-04-09,East,Pro Analytics,Meera,2400,720,6
+S1008,2025-04-22,West,Starter Pack,Arjun,1100,330,10
+S1009,2025-05-06,North,Enterprise Suite,Riya,6100,2135,5
+S1010,2025-05-20,South,Starter Pack,Kabir,1250,375,11
+S1011,2025-06-11,East,Enterprise Suite,Meera,5800,2030,5
+S1012,2025-06-25,West,Pro Analytics,Arjun,2900,870,7
+S1013,2025-07-14,North,Enterprise Suite,Riya,18500,6475,15

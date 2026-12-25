@@ -1,0 +1,12 @@
+ledger_id,report_date,department,category,income,expense,profit,tax_amount
+FN01,2025-01-31,Sales,Subscriptions,85000,32000,53000,9540
+FN02,2025-02-28,Operations,Cloud Infra,72000,41000,31000,5580
+FN03,2025-03-31,Sales,Enterprise,112000,38000,74000,13320
+FN04,2025-04-30,Marketing,Paid Media,64000,45000,19000,3420
+FN05,2025-05-31,Sales,Subscriptions,98000,,62000,11160
+FN05,2025-05-31,Sales,Subscriptions,98000,,62000,11160
+FN06,2025-06-30,Operations,Support,76000,39000,37000,6660
+FN07,2025-07-31,Sales,Enterprise,128000,42000,86000,15480
+FN08,2025-08-31,Marketing,Events,69000,48000,21000,3780
+FN09,2025-09-30,Sales,Subscriptions,105000,35000,70000,12600
+FN10,2025-10-31,Operations,Cloud Infra,81000,43000,38000,6840

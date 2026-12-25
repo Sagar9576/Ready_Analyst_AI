@@ -1,0 +1,386 @@
+import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Columns3,
+  Copy,
+  Database,
+  Download,
+  Lightbulb,
+  MessageSquareText,
+  ShieldCheck,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react';
+import { CorrelationHeatmap } from '../components/CorrelationHeatmap';
+import { DataExplorer } from '../components/DataExplorer';
+import { DynamicChart } from '../components/DynamicChart';
+import { KpiCard } from '../components/KpiCard';
+import { api } from '../lib/api';
+import type { AnalysisDashboard } from '../types';
+
+interface OverviewPageProps {
+  analysis: AnalysisDashboard | null;
+  onGoUpload: () => void;
+  onOpenChat: () => void;
+}
+
+export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload, onOpenChat }) => {
+  const [section, setSection] = useState<'insights' | 'charts' | 'quality' | 'explorer'>('insights');
+  if (!analysis) {
+    return (
+      <div className="card-surface p-12 text-center max-w-xl mx-auto mt-12">
+        <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-4">
+          <Sparkles className="w-6 h-6" />
+        </div>
+        <h2 className="text-lg font-bold text-slate-900">Welcome to AutoAnalyst AI</h2>
+        <p className="text-sm text-slate-500 mt-2">
+          Upload any CSV, Excel, or JSON dataset and our 7 autonomous AI agents will clean, transform, analyze, visualize,
+          and generate executive insights automatically.
+        </p>
+        <button
+          onClick={onGoUpload}
+          className="mt-6 px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors"
+        >
+          Upload Your First Dataset
+        </button>
+      </div>
+    );
+  }
+
+  const { kpis, insights, visualization, cleaning, agents } = analysis;
+  const missingByCol: [string, number][] = Object.entries(cleaning?.missing_by_column || {});
+  const outliersByCol: [string, number][] = Object.entries(cleaning?.outliers_detected || {});
+  const actionsApplied: { action: string; columns: string[]; impact: string }[] = cleaning?.actions_applied || [];
+  const rowsRemoved = Math.max(0, (cleaning?.rows_before ?? kpis.total_records) - (cleaning?.rows_after ?? kpis.cleaned_records));
+
+  return (
+    <div className="space-y-6">
+      {/* Header Banner */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-bold text-slate-900">{analysis.dataset_name}</h1>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200/70">
+              {analysis.detected_domain}
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            {analysis.status === 'completed'
+              ? 'All 7 autonomous agents completed successfully.'
+              : `Workflow status: ${analysis.status} (${analysis.progress_percent}%)`}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={onOpenChat}
+            disabled={analysis.status !== 'completed'}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-50"
+          >
+            <MessageSquareText className="w-4 h-4" />
+            Ask AI Analyst
+          </button>
+          {analysis.status === 'completed' && (
+            <>
+              <button
+                onClick={() => api.downloadReport(analysis.id, 'pdf', `${analysis.dataset_name}_Report.pdf`)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50"
+              >
+                <Download className="w-3.5 h-3.5" />
+                PDF
+              </button>
+              <button
+                onClick={() => api.downloadReport(analysis.id, 'excel', `${analysis.dataset_name}_Report.xlsx`)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Excel
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Live Progress Bar when running */}
+      {analysis.status !== 'completed' && (
+        <div className="card-surface p-4">
+          <div className="flex items-center justify-between text-xs font-medium text-slate-700 mb-2">
+            <span>Autonomous 7-Agent Pipeline Running (Step {analysis.current_step}/7)</span>
+            <span>{analysis.progress_percent}%</span>
+          </div>
+          <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-blue-600 transition-all duration-300"
+              style={{ width: `${analysis.progress_percent}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <KpiCard
+          label="Total Records"
+          value={kpis.total_records.toLocaleString()}
+          subtext={`${kpis.cleaned_records.toLocaleString()} cleaned`}
+          icon={<Database className="w-4 h-4" />}
+          accent="blue"
+        />
+        <KpiCard
+          label="Total Columns"
+          value={kpis.total_columns}
+          subtext="Schema profiled"
+          icon={<Columns3 className="w-4 h-4" />}
+          accent="indigo"
+        />
+        <KpiCard
+          label="Missing Values"
+          value={kpis.missing_values.toLocaleString()}
+          subtext="Imputed cleanly"
+          icon={<AlertTriangle className="w-4 h-4" />}
+          accent="amber"
+        />
+        <KpiCard
+          label="Duplicates"
+          value={kpis.duplicate_records.toLocaleString()}
+          subtext="Deduplicated"
+          icon={<Copy className="w-4 h-4" />}
+          accent="rose"
+        />
+        <KpiCard
+          label="Quality Score"
+          value={`${kpis.data_quality_score}/100`}
+          subtext="Automated audit"
+          icon={<ShieldCheck className="w-4 h-4" />}
+          accent="emerald"
+        />
+        <KpiCard
+          label="Status"
+          value={kpis.completion_status.toUpperCase()}
+          subtext={`${analysis.progress_percent}% complete`}
+          icon={<CheckCircle2 className="w-4 h-4" />}
+          accent="slate"
+        />
+      </div>
+
+      {/* Overview Section Tabs (keeps Overview clean and scannable) */}
+      <div className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-white border border-slate-200/80">
+        {[
+          { id: 'insights', label: 'Summary & Insights' },
+          { id: 'charts', label: 'Visualizations' },
+          { id: 'quality', label: 'Data Quality & Logs' },
+          { id: 'explorer', label: 'Data Explorer' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setSection(t.id as any)}
+            className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+              section === t.id ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Executive Summary & AI Insights */}
+      {section === 'insights' && insights && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="card-surface p-5 lg:col-span-2 space-y-4">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-blue-600" />
+              <h2 className="text-sm font-semibold text-slate-900">Executive Summary & Key Findings</h2>
+            </div>
+            <p className="text-sm text-slate-700 leading-relaxed bg-slate-50 p-3.5 rounded-lg border border-slate-200/70">
+              {insights.executive_summary}
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {insights.key_findings.map((f, idx) => (
+                <div key={idx} className="p-3.5 rounded-lg border border-slate-200/80 bg-white">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                    <TrendingUp className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    {f.title}
+                  </div>
+                  <p className="text-xs text-slate-600 mt-1">{f.detail}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card-surface p-5 space-y-4">
+            <div className="flex items-center gap-2">
+              <Lightbulb className="w-4 h-4 text-amber-500" />
+              <h2 className="text-sm font-semibold text-slate-900">Actionable Recommendations</h2>
+            </div>
+            <div className="space-y-3">
+              {insights.recommendations.map((rec, idx) => (
+                <div key={idx} className="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-900">{rec.title}</span>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                      {rec.priority}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 mt-1">{rec.action}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Dynamic Visualizations */}
+      {section === 'charts' && visualization?.charts && visualization.charts.length > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {visualization.charts.map((chart) => (
+            <DynamicChart key={chart.id} spec={chart} />
+          ))}
+        </div>
+      )}
+
+      {/* Correlation Heatmap */}
+      {section === 'charts' && visualization?.correlation_heatmap && (
+        <CorrelationHeatmap
+          columns={visualization.correlation_heatmap.columns}
+          matrix={visualization.correlation_heatmap.matrix}
+        />
+      )}
+
+      {/* Data Quality Audit, Cleaning Breakdown & Agent Execution Logs */}
+      {section === 'quality' && cleaning && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* Original vs Cleaned + Data Quality Score Calculation */}
+          <div className="card-surface p-5 space-y-4">
+            <h2 className="text-sm font-semibold text-slate-900">Original vs. Cleaned &amp; Data Quality Calculation</h2>
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
+                <div className="text-[11px] text-slate-500">Original Records</div>
+                <div className="text-lg font-bold text-slate-900">{(cleaning.rows_before ?? kpis.total_records).toLocaleString()}</div>
+              </div>
+              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200/70">
+                <div className="text-[11px] text-emerald-700">Cleaned Records</div>
+                <div className="text-lg font-bold text-emerald-800">{(cleaning.rows_after ?? kpis.cleaned_records).toLocaleString()}</div>
+              </div>
+              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200/70">
+                <div className="text-[11px] text-rose-700">Duplicates Removed</div>
+                <div className="text-lg font-bold text-rose-800">{rowsRemoved.toLocaleString()}</div>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-lg bg-blue-50/60 border border-blue-200/70 space-y-1.5 text-xs">
+              <div className="font-semibold text-blue-900">
+                Data Quality Score Formula: {cleaning.data_quality_score}/100
+              </div>
+              <div className="text-blue-800 font-mono text-[11px]">
+                Score = 100 − (Missing% × 1.8) − (Duplicate% × 1.5) − (Outlier% × 0.8)
+              </div>
+              <div className="text-slate-600">
+                Missing: {cleaning.missing_percent ?? 0}% ({(cleaning.total_missing_before ?? 0).toLocaleString()} → {(cleaning.total_missing_after ?? 0).toLocaleString()} after imputation) •
+                Duplicates: {(cleaning.duplicate_count ?? 0).toLocaleString()} •
+                Outliers Flagged: {(cleaning.total_outliers ?? 0).toLocaleString()}
+              </div>
+            </div>
+          </div>
+
+          {/* Missing Values by Column & Outliers / Treatment */}
+          <div className="card-surface p-5 space-y-4">
+            <h2 className="text-sm font-semibold text-slate-900">Missing Values by Column &amp; Outlier Treatment</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div>
+                <div className="font-semibold text-slate-700 mb-2">Missing Values Handled</div>
+                {missingByCol.length === 0 ? (
+                  <div className="text-slate-400">No missing values detected.</div>
+                ) : (
+                  <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                    {missingByCol.map(([col, cnt]) => (
+                      <div key={col} className="flex items-center justify-between px-2.5 py-1.5 rounded bg-slate-50 border border-slate-200/60">
+                        <span className="font-medium text-slate-700 truncate">{col}</span>
+                        <span className="font-mono text-amber-700 font-semibold">{cnt} imputed</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div className="font-semibold text-slate-700 mb-2">Outliers Detected (IQR)</div>
+                {outliersByCol.length === 0 ? (
+                  <div className="text-slate-400">No IQR outliers detected.</div>
+                ) : (
+                  <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                    {outliersByCol.map(([col, cnt]) => (
+                      <div key={col} className="flex items-center justify-between px-2.5 py-1.5 rounded bg-slate-50 border border-slate-200/60">
+                        <span className="font-medium text-slate-700 truncate">{col}</span>
+                        <span className="font-mono text-rose-700 font-semibold">{cnt} flagged</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {actionsApplied.length > 0 && (
+              <div className="pt-2 border-t border-slate-100">
+                <div className="text-xs font-semibold text-slate-700 mb-1.5">Treatment Applied</div>
+                <ul className="space-y-1 text-xs text-slate-600">
+                  {actionsApplied.map((a, i) => (
+                    <li key={i}>
+                      <span className="font-medium text-slate-800">{a.action}:</span> {a.impact}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Agent Execution Logs Summary */}
+      {section === 'quality' && agents && agents.length > 0 && (
+        <div className="card-surface p-5">
+          <h2 className="text-sm font-semibold text-slate-900 mb-3">Agent Execution Logs (7-Stage Pipeline)</h2>
+          <div className="overflow-x-auto border border-slate-200/80 rounded-lg">
+            <table className="w-full text-xs text-left border-collapse">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <tr>
+                  <th className="px-3 py-2">Step</th>
+                  <th className="px-3 py-2">Agent</th>
+                  <th className="px-3 py-2">Status</th>
+                  <th className="px-3 py-2">Duration</th>
+                  <th className="px-3 py-2">Output Summary</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {agents.map((a) => (
+                  <tr key={a.id} className="hover:bg-slate-50/70">
+                    <td className="px-3 py-2 font-mono text-slate-500">#{a.step_number}</td>
+                    <td className="px-3 py-2 font-semibold text-slate-800 whitespace-nowrap">{a.agent_name}</td>
+                    <td className="px-3 py-2">
+                      <span
+                        className={`px-2 py-0.5 rounded-full font-medium capitalize ${
+                          a.status === 'completed'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : a.status === 'failed'
+                            ? 'bg-rose-50 text-rose-700'
+                            : 'bg-blue-50 text-blue-700'
+                        }`}
+                      >
+                        {a.status}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 font-mono text-slate-600">{a.duration_seconds.toFixed(2)}s</td>
+                    <td className="px-3 py-2 text-slate-600">{a.summary || a.current_task}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Data Explorer */}
+      {section === 'explorer' && <DataExplorer datasetId={analysis.dataset_id} />}
+    </div>
+  );
+};

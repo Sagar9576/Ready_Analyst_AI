@@ -1,0 +1,12 @@
+employee_id,review_date,department,role,tenure_months,salary,performance_score,conversions
+EMP01,2025-01-20,Counseling,Senior Counselor,28,62000,92,48
+EMP02,2025-01-20,Counseling,Junior Counselor,10,38000,78,24
+EMP03,2025-02-20,Sales,Account Exec,22,71000,88,41
+EMP04,2025-02-20,Analytics,Data Analyst,18,68000,95,36
+EMP05,2025-03-20,Counseling,Senior Counselor,34,65000,,52
+EMP05,2025-03-20,Counseling,Senior Counselor,34,65000,,52
+EMP06,2025-04-20,Sales,Account Exec,15,64000,81,31
+EMP07,2025-04-20,Analytics,BI Developer,26,76000,91,39
+EMP08,2025-05-20,Counseling,Junior Counselor,8,36000,74,19
+EMP09,2025-05-20,Sales,Team Lead,42,92000,96,64
+EMP10,2025-06-20,Counseling,Senior Counselor,30,63000,89,46
