@@ -1,25 +1,108 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Cpu, Shield } from 'lucide-react';
+import { CheckCircle2, Cpu, KeyRound, Shield } from 'lucide-react';
 import { api } from '../lib/api';
 
 export const SettingsPage: React.FC = () => {
   const [health, setHealth] = useState<{ status: string; app: string; llm_connected: boolean; gemini_model: string } | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwMessage, setPwMessage] = useState<string | null>(null);
+  const [pwError, setPwError] = useState<string | null>(null);
 
   useEffect(() => {
     api.health().then(setHealth).catch(() => {});
   }, []);
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwError(null);
+    setPwMessage(null);
+    if (newPassword.length < 6) {
+      setPwError('New password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError('New password and confirmation do not match.');
+      return;
+    }
+    setPwSaving(true);
+    try {
+      const res = await api.changePassword(currentPassword, newPassword);
+      setPwMessage(res.message || 'Password updated successfully.');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err: any) {
+      setPwError(err.message || 'Failed to update password.');
+    } finally {
+      setPwSaving(false);
+    }
+  };
+
   return (
     <div className="max-w-2xl space-y-5">
       <div>
         <h1 className="text-xl font-bold text-slate-900">Platform Settings</h1>
-        <p className="text-sm text-slate-500 mt-0.5">System health, AI engine configuration, and security status.</p>
+        <p className="text-sm text-slate-500 mt-0.5">Account password, AI engine configuration, and security status.</p>
       </div>
+
+      {/* Change Password */}
+      <form onSubmit={handleChangePassword} className="card-surface p-5 space-y-4">
+        <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <KeyRound className="w-4 h-4 text-blue-600" />
+          Change Password
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div>
+            <label className="block font-medium text-slate-600 mb-1">Current Password</label>
+            <input
+              type="password"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
+            />
+          </div>
+          <div>
+            <label className="block font-medium text-slate-600 mb-1">New Password</label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
+            />
+          </div>
+          <div>
+            <label className="block font-medium text-slate-600 mb-1">Confirm New Password</label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
+            />
+          </div>
+        </div>
+        {pwError && <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">{pwError}</div>}
+        {pwMessage && <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-700">{pwMessage}</div>}
+        <button
+          type="submit"
+          disabled={pwSaving}
+          className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-50"
+        >
+          {pwSaving ? 'Updating...' : 'Update Password'}
+        </button>
+      </form>
 
       <div className="card-surface p-5 space-y-4">
         <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
           <Cpu className="w-4 h-4 text-blue-600" />
-          AI & Analytics Engine Status
+          AI &amp; Analytics Engine Status
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
@@ -41,7 +124,7 @@ export const SettingsPage: React.FC = () => {
       <div className="card-surface p-5 space-y-2">
         <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
           <Shield className="w-4 h-4 text-emerald-600" />
-          Security & Data Governance
+          Security &amp; Data Governance
         </div>
         <ul className="text-xs text-slate-600 space-y-1.5 list-disc pl-5">
           <li>Original uploaded datasets are stored immutably and never overwritten.</li>

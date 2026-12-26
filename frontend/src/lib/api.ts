@@ -39,6 +39,13 @@ export const api = {
       body: JSON.stringify({ email, full_name, password }),
     }),
 
+  changePassword: (current_password: string, new_password: string) =>
+    request<{ status: string; message: string }>('/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ current_password, new_password }),
+    }),
+
   uploadDataset: async (file: File, name?: string) => {
     const form = new FormData();
     form.append('file', file);

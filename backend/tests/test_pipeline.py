@@ -172,3 +172,17 @@ def test_full_7_agent_pipeline_and_user_isolation():
     schema_res = client.get("/api/models/schema", headers=headers_a)
     assert schema_res.status_code == 200
     assert len(schema_res.json()["tables"]) >= 1
+
+    # 8. Change Password flow
+    bad_pw = client.post(
+        "/api/auth/change-password",
+        headers=headers_a,
+        json={"current_password": "wrongpassword", "new_password": "newpassword123"},
+    )
+    assert bad_pw.status_code == 400
+    ok_pw = client.post(
+        "/api/auth/change-password",
+        headers=headers_a,
+        json={"current_password": "password123", "new_password": "newpassword123"},
+    )
+    assert ok_pw.status_code == 200
