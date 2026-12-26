@@ -142,6 +142,15 @@ export const api = {
   deleteDashboard: (id: string) =>
     fetch(`${API_BASE}/dashboards/${id}`, { method: 'DELETE', headers: getAuthHeaders() }),
 
+  duplicateDashboard: (id: string) =>
+    request<any>(`/dashboards/${id}/duplicate`, { method: 'POST' }),
+
+  listDashboardVersions: (id: string) =>
+    request<any[]>(`/dashboards/${id}/versions`),
+
+  restoreDashboardVersion: (id: string, versionId: string) =>
+    request<any>(`/dashboards/${id}/restore/${versionId}`, { method: 'POST' }),
+
   queryDashboard: (payload: any) =>
     request<any>('/dashboards/query', {
       method: 'POST',

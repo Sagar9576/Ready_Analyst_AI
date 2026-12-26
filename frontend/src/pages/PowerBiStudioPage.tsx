@@ -13,6 +13,7 @@ import {
   Maximize2,
   Minimize2,
   Moon,
+  Pencil,
   Plus,
   Printer,
   Save,
@@ -21,6 +22,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { DashboardEditor } from '../components/DashboardEditor';
 import {
   Area,
   AreaChart,
@@ -150,6 +152,7 @@ function extractColorsFromImage(dataUrl: string, mode: 'light' | 'dark'): Promis
 
 export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }> = ({ analysis }) => {
   const [studioTab, setStudioTab] = useState<'canvas' | 'formulas' | 'model'>('canvas');
+  const [isManualEditMode, setIsManualEditMode] = useState(false);
   const [companyName, setCompanyName] = useState('Ready Analyst Enterprise');
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [theme, setTheme] = useState<BrandTheme>(DEFAULT_THEME);
@@ -238,6 +241,33 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
       <div className="card-surface p-8 text-center text-sm text-slate-500">
         Upload and complete an analysis to unlock Ready Dash, Formula Studio, and Data Modelling workspace.
       </div>
+    );
+  }
+
+  if (isManualEditMode) {
+    return (
+      <DashboardEditor
+        datasetId={analysis.dataset_id}
+        datasetName={analysis.dataset_name}
+        analysisId={analysis.id}
+        detectedDomain={analysis.detected_domain}
+        dashboardId={activeDashboardId}
+        dashboardName={dashboardName}
+        catCols={catCols}
+        numCols={numCols}
+        dateCols={analysis.understanding?.date_columns || []}
+        primaryMetric={primaryMetric}
+        brandPrimary={theme.primary}
+        brandPalette={theme.palette}
+        initialVisuals={visuals}
+        onSaved={(savedId, savedName, updatedVisuals) => {
+          setActiveDashboardId(savedId);
+          setDashboardName(savedName);
+          setVisuals(updatedVisuals as any);
+          api.listDashboards(analysis.dataset_id).then(setSavedDashboards).catch(() => {});
+        }}
+        onExit={() => setIsManualEditMode(false)}
+      />
     );
   }
 
@@ -372,6 +402,13 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
               className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white w-44"
               placeholder="Dashboard name"
             />
+            <button
+              onClick={() => setIsManualEditMode(true)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              Edit Dashboard
+            </button>
             <button
               onClick={handleSaveDashboard}
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700"

@@ -160,6 +160,22 @@ class Dashboard(Base):
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
+class DashboardVersion(Base):
+    """Immutable version snapshots for undo/restore and preserving original AI-generated dashboards."""
+    __tablename__ = "dashboard_versions"
+
+    id = Column(String(36), primary_key=True, default=new_uuid)
+    dashboard_id = Column(String(36), ForeignKey("dashboards.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    version_number = Column(Integer, nullable=False)
+    label = Column(String(128), default="Saved Version")
+    is_ai_original = Column(Boolean, default=False)
+    theme_config = Column(JSON, nullable=True)
+    filter_config = Column(JSON, nullable=True)
+    visuals = Column(JSON, nullable=False, default=list)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+
 class SavedMeasure(Base):
     """Reusable calculated business metrics (DAX-like safe Python metric expressions)."""
     __tablename__ = "saved_measures"

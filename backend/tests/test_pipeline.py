@@ -123,6 +123,16 @@ def test_full_7_agent_pipeline_and_user_isolation():
     assert client.get("/api/dashboards", headers=headers_b).json() == []
     assert client.put(f"/api/dashboards/{dash_id}", headers=headers_a, json={"name": "Executive Sales BI v2"}).status_code == 200
 
+    # Duplicate & Version History + Restore
+    dup_res = client.post(f"/api/dashboards/{dash_id}/duplicate", headers=headers_a)
+    assert dup_res.status_code == 201, dup_res.text
+    vers_res = client.get(f"/api/dashboards/{dash_id}/versions", headers=headers_a)
+    assert vers_res.status_code == 200
+    assert len(vers_res.json()) >= 2
+    orig_ver_id = vers_res.json()[-1]["id"]
+    restore_res = client.post(f"/api/dashboards/{dash_id}/restore/{orig_ver_id}", headers=headers_a)
+    assert restore_res.status_code == 200
+
     q_res = client.post(
         "/api/dashboards/query",
         headers=headers_a,

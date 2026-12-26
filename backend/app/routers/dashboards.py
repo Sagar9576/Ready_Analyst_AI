@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import AnalysisRun, Dashboard, DataRelationship, Dataset, SavedMeasure, User
+from app.models import AnalysisRun, Dashboard, DashboardVersion, DataRelationship, Dataset, SavedMeasure, User
 from app.security import get_current_user
 from app.services.dashboard_engine import (
     aggregate_visual_data,
@@ -123,6 +123,20 @@ def create_dashboard(
         version=1,
     )
     db.add(dash)
+    db.flush()
+    # Save immutable Version 1 snapshot (AI Original)
+    db.add(
+        DashboardVersion(
+            dashboard_id=dash.id,
+            user_id=current_user.id,
+            version_number=1,
+            label="Original AI Snapshot",
+            is_ai_original=True,
+            theme_config=dash.theme_config,
+            filter_config=dash.filter_config,
+            visuals=dash.visuals,
+        )
+    )
     db.commit()
     db.refresh(dash)
     return {"id": dash.id, "name": dash.name, "version": dash.version}
@@ -149,9 +163,125 @@ def update_dashboard(
     if payload.visuals is not None:
         dash.visuals = payload.visuals
     dash.version = (dash.version or 1) + 1
+    db.add(
+        DashboardVersion(
+            dashboard_id=dash.id,
+            user_id=current_user.id,
+            version_number=dash.version,
+            label=f"Version {dash.version}",
+            is_ai_original=False,
+            theme_config=dash.theme_config,
+            filter_config=dash.filter_config,
+            visuals=dash.visuals,
+        )
+    )
     db.commit()
     db.refresh(dash)
     return {"id": dash.id, "name": dash.name, "version": dash.version}
+
+
+@router.post("/api/dashboards/{dashboard_id}/duplicate", status_code=status.HTTP_201_CREATED)
+def duplicate_dashboard(
+    dashboard_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    src = db.query(Dashboard).filter(Dashboard.id == dashboard_id, Dashboard.user_id == current_user.id).first()
+    if not src:
+        raise HTTPException(status_code=404, detail="Dashboard not found.")
+    copy_dash = Dashboard(
+        user_id=current_user.id,
+        dataset_id=src.dataset_id,
+        analysis_id=src.analysis_id,
+        name=f"{src.name} (Copy)",
+        description=src.description,
+        template_domain=src.template_domain,
+        theme_config=src.theme_config,
+        filter_config=src.filter_config,
+        visuals=src.visuals,
+        version=1,
+    )
+    db.add(copy_dash)
+    db.flush()
+    db.add(
+        DashboardVersion(
+            dashboard_id=copy_dash.id,
+            user_id=current_user.id,
+            version_number=1,
+            label="Duplicated Snapshot",
+            is_ai_original=True,
+            theme_config=copy_dash.theme_config,
+            filter_config=copy_dash.filter_config,
+            visuals=copy_dash.visuals,
+        )
+    )
+    db.commit()
+    db.refresh(copy_dash)
+    return {"id": copy_dash.id, "name": copy_dash.name, "version": copy_dash.version}
+
+
+@router.get("/api/dashboards/{dashboard_id}/versions")
+def list_dashboard_versions(
+    dashboard_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    dash = db.query(Dashboard).filter(Dashboard.id == dashboard_id, Dashboard.user_id == current_user.id).first()
+    if not dash:
+        raise HTTPException(status_code=404, detail="Dashboard not found.")
+    versions = (
+        db.query(DashboardVersion)
+        .filter(DashboardVersion.dashboard_id == dashboard_id, DashboardVersion.user_id == current_user.id)
+        .order_by(DashboardVersion.version_number.desc())
+        .all()
+    )
+    return [
+        {
+            "id": v.id,
+            "version_number": v.version_number,
+            "label": v.label,
+            "is_ai_original": v.is_ai_original,
+            "created_at": v.created_at,
+        }
+        for v in versions
+    ]
+
+
+@router.post("/api/dashboards/{dashboard_id}/restore/{version_id}")
+def restore_dashboard_version(
+    dashboard_id: str,
+    version_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    dash = db.query(Dashboard).filter(Dashboard.id == dashboard_id, Dashboard.user_id == current_user.id).first()
+    if not dash:
+        raise HTTPException(status_code=404, detail="Dashboard not found.")
+    ver = (
+        db.query(DashboardVersion)
+        .filter(
+            DashboardVersion.id == version_id,
+            DashboardVersion.dashboard_id == dashboard_id,
+            DashboardVersion.user_id == current_user.id,
+        )
+        .first()
+    )
+    if not ver:
+        raise HTTPException(status_code=404, detail="Version not found.")
+    dash.theme_config = ver.theme_config
+    dash.filter_config = ver.filter_config
+    dash.visuals = ver.visuals
+    dash.version = (dash.version or 1) + 1
+    db.commit()
+    db.refresh(dash)
+    return {
+        "id": dash.id,
+        "name": dash.name,
+        "version": dash.version,
+        "theme_config": dash.theme_config,
+        "filter_config": dash.filter_config,
+        "visuals": dash.visuals,
+    }
 
 
 @router.delete("/api/dashboards/{dashboard_id}", status_code=status.HTTP_204_NO_CONTENT)
