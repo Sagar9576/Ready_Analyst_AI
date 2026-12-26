@@ -12,7 +12,7 @@ DATASETS_DIR.mkdir(parents=True, exist_ok=True)
 
 DEMO_USERS = [
     {
-        "email": "sales@Ready Analyst.ai",
+        "email": "sales@readyanalyst.ai",
         "full_name": "Aarav Sharma (Sales Lead)",
         "password": "Sales@2026",
         "dataset_name": "Regional Sales & Revenue 2025",
@@ -35,7 +35,7 @@ S1013,2025-07-14,North,Enterprise Suite,Riya,18500,6475,15
 """,
     },
     {
-        "email": "education@Ready Analyst.ai",
+        "email": "education@readyanalyst.ai",
         "full_name": "Priya Nair (Academic Dean)",
         "password": "Edu@2026",
         "dataset_name": "Student Performance & Attendance",
@@ -57,7 +57,7 @@ ST12,2025-06-15,Business,Excel MIS,88,84,15
 """,
     },
     {
-        "email": "finance@Ready Analyst.ai",
+        "email": "finance@readyanalyst.ai",
         "full_name": "Rohan Mehta (Finance HOD)",
         "password": "Finance@2026",
         "dataset_name": "Corporate P&L & Cash Flow 2025",
@@ -77,7 +77,7 @@ FN10,2025-10-31,Operations,Cloud Infra,81000,43000,38000,6840
 """,
     },
     {
-        "email": "hr@Ready Analyst.ai",
+        "email": "hr@readyanalyst.ai",
         "full_name": "Neha Kapoor (HR Director)",
         "password": "Hr@2026",
         "dataset_name": "Workforce & Counselor MIS Tracker",
@@ -97,7 +97,7 @@ EMP10,2025-06-20,Counseling,Senior Counselor,30,63000,89,46
 """,
     },
     {
-        "email": "marketing@Ready Analyst.ai",
+        "email": "marketing@readyanalyst.ai",
         "full_name": "Vikram Rao (Growth Manager)",
         "password": "Market@2026",
         "dataset_name": "Digital Campaign & Funnel ROI",
