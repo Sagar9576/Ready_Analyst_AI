@@ -157,7 +157,7 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
   // Dashboard Builder & Saved Dashboards
   const [savedDashboards, setSavedDashboards] = useState<any[]>([]);
   const [activeDashboardId, setActiveDashboardId] = useState<string | null>(null);
-  const [dashboardName, setDashboardName] = useState('Executive BI Dashboard');
+  const [dashboardName, setDashboardName] = useState('Ready Dash Executive View');
   const [visuals, setVisuals] = useState<VisualConfig[]>([]);
   const [editingVisualId, setEditingVisualId] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -236,7 +236,7 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
   if (!analysis || analysis.status !== 'completed') {
     return (
       <div className="card-surface p-8 text-center text-sm text-slate-500">
-        Upload and complete an analysis to unlock the Power BI Studio, Formula Studio, and Data Modelling workspace.
+        Upload and complete an analysis to unlock Ready Dash, Formula Studio, and Data Modelling workspace.
       </div>
     );
   }
@@ -245,7 +245,7 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
     const payload = {
       dataset_id: analysis.dataset_id,
       analysis_id: analysis.id,
-      name: dashboardName || 'Executive BI Dashboard',
+      name: dashboardName || 'Ready Dash Executive View',
       template_domain: analysis.detected_domain,
       theme_config: { companyName, ...theme },
       filter_config: { categorical: catFilters, breadcrumbs },

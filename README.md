@@ -18,10 +18,10 @@ KPI summary cards, domain detection, executive summary, key findings, prioritize
 
 ![Executive Overview Dashboard](docs/screenshots/overview.png)
 
-### 2. Power BI & Tableau Branded Studio
-Upload a company name and logo to automatically extract the brand color palette and dynamically theme an interactive executive dashboard with cross-filtering slicers and print-ready export.
+### 2. Ready Dash — Branded Executive Dashboard Builder
+Upload a company name and logo to automatically extract the brand color palette and dynamically theme an interactive executive dashboard with custom visuals, cross-filtering slicers, drill-down, Formula Studio, Data Modelling, and print-ready export.
 
-![Power BI Branded Studio](docs/screenshots/powerbi_studio.png)
+![Ready Dash Studio](docs/screenshots/powerbi_studio.png)
 
 ### 3. BI & MIS Studio (SQL Lab, Pivot Tables, Forecasting & KPI Tracker)
 Built-in MIS & Incentive Tracker with conditional attainment tiers, Excel-grade Pivot Table builder, read-only SQL Query Lab (CTEs, Subqueries, Window Functions), and 6-period trend forecasting.
@@ -67,7 +67,7 @@ Real-time visibility into all 7 LangGraph-orchestrated agents, including executi
 ├── frontend/
 │   ├── src/
 │   │   ├── components/      # Sidebar, KPI cards, Dynamic charts, Heatmap, Explorer, Chat
-│   │   ├── pages/           # Overview, Upload, Power BI Studio, BI Studio, Agents, Reports
+│   │   ├── pages/           # Overview, Upload, Ready Dash, BI Studio, Agents, Reports
 │   │   └── lib/api.ts       # Typed authenticated API client
 │   └── package.json
 ├── docs/screenshots/        # Application preview images
