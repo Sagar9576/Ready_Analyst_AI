@@ -17,8 +17,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError(null);
+    if (
+      mode === 'register' &&
+      (password.length < 8 ||
+        !/[A-Z]/.test(password) ||
+        !/[a-z]/.test(password) ||
+        !/[0-9]/.test(password) ||
+        !/[^A-Za-z0-9]/.test(password))
+    ) {
+      setError('Password must be at least 8 characters and include uppercase, lowercase, a number, and a special symbol.');
+      return;
+    }
+    setLoading(true);
     try {
       const res =
         mode === 'login'
@@ -114,18 +125,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
               <input
                 type="password"
                 required
-                minLength={8}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Min 8 chars: A-Z, a-z, 0-9, symbol"
+                placeholder="Enter your password"
                 className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
               />
             </div>
-            {mode === 'register' && (
-              <p className="mt-1 text-[11px] text-slate-400">
-                Must include uppercase, lowercase, number, and special symbol (min 8 chars).
-              </p>
-            )}
           </div>
 
           {error && <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">{error}</div>}
