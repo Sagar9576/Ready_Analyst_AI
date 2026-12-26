@@ -1,12 +1,25 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   Building2,
+  Calculator,
+  ChevronRight,
+  Copy,
+  Download,
   Filter,
+  GitBranch,
   Image as ImageIcon,
-  Palette,
+  LayoutGrid,
+  Maximize2,
+  Minimize2,
+  Moon,
+  Plus,
   Printer,
-  RotateCcw,
+  Save,
   Sparkles,
+  Sun,
+  Trash2,
+  X,
 } from 'lucide-react';
 import {
   Area,
@@ -16,8 +29,14 @@ import {
   CartesianGrid,
   Cell,
   Legend,
+  Line,
+  LineChart,
   Pie,
   PieChart,
+  PolarAngleAxis,
+  PolarGrid,
+  Radar,
+  RadarChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -27,6 +46,7 @@ import { api } from '../lib/api';
 import type { AnalysisDashboard } from '../types';
 
 interface BrandTheme {
+  mode: 'light' | 'dark';
   primary: string;
   secondary: string;
   accent: string;
@@ -34,7 +54,18 @@ interface BrandTheme {
   palette: string[];
 }
 
+interface VisualConfig {
+  id: string;
+  title: string;
+  type: 'bar' | 'horizontal_bar' | 'line' | 'area' | 'pie' | 'donut' | 'radar' | 'table';
+  dimension: string;
+  measure: string;
+  agg: 'sum' | 'mean' | 'count' | 'min' | 'max';
+  span: 1 | 2;
+}
+
 const DEFAULT_THEME: BrandTheme = {
+  mode: 'light',
   primary: '#1d4ed8',
   secondary: '#0f172a',
   accent: '#0ea5e9',
@@ -43,12 +74,7 @@ const DEFAULT_THEME: BrandTheme = {
 };
 
 function rgbToHex(r: number, g: number, b: number): string {
-  return (
-    '#' +
-    [r, g, b]
-      .map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'))
-      .join('')
-  );
+  return '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
 }
 
 function lightenHex(hex: string, factor = 0.9): string {
@@ -67,412 +93,953 @@ function darkenHex(hex: string, factor = 0.35): string {
   return rgbToHex(r * (1 - factor), g * (1 - factor), b * (1 - factor));
 }
 
-/** Extract dominant non-neutral brand colors from an uploaded logo image via Canvas. */
-function extractColorsFromImage(dataUrl: string): Promise<BrandTheme> {
+function extractColorsFromImage(dataUrl: string, mode: 'light' | 'dark'): Promise<BrandTheme> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       const canvas = document.createElement('canvas');
-      const size = 64;
-      canvas.width = size;
-      canvas.height = size;
+      canvas.width = 64;
+      canvas.height = 64;
       const ctx = canvas.getContext('2d');
-      if (!ctx) return resolve(DEFAULT_THEME);
-      ctx.drawImage(img, 0, 0, size, size);
-      const { data } = ctx.getImageData(0, 0, size, size);
-
+      if (!ctx) return resolve({ ...DEFAULT_THEME, mode });
+      ctx.drawImage(img, 0, 0, 64, 64);
+      const { data } = ctx.getImageData(0, 0, 64, 64);
       const buckets = new Map<string, { r: number; g: number; b: number; count: number }>();
       for (let i = 0; i < data.length; i += 4) {
-        const r = data[i];
-        const g = data[i + 1];
-        const b = data[i + 2];
-        const a = data[i + 3];
+        const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
         if (a < 140) continue;
-        // Skip near-white and near-black background pixels
         const max = Math.max(r, g, b);
         const min = Math.min(r, g, b);
-        if (max > 240 && min > 225) continue;
-        if (max < 25) continue;
-
+        if ((max > 240 && min > 225) || max < 25) continue;
         const key = `${Math.round(r / 32) * 32},${Math.round(g / 32) * 32},${Math.round(b / 32) * 32}`;
-        const existing = buckets.get(key);
-        if (existing) {
-          existing.r += r;
-          existing.g += g;
-          existing.b += b;
-          existing.count += 1;
+        const cur = buckets.get(key);
+        if (cur) {
+          cur.r += r;
+          cur.g += g;
+          cur.b += b;
+          cur.count += 1;
         } else {
           buckets.set(key, { r, g, b, count: 1 });
         }
       }
-
-      const sorted = Array.from(buckets.values())
-        .sort((a, b) => b.count - a.count)
-        .map((c) => rgbToHex(c.r / c.count, c.g / c.count, c.b / c.count));
-
-      const unique = Array.from(new Set(sorted));
-      if (unique.length === 0) return resolve(DEFAULT_THEME);
-
+      const unique = Array.from(
+        new Set(
+          Array.from(buckets.values())
+            .sort((a, b) => b.count - a.count)
+            .map((c) => rgbToHex(c.r / c.count, c.g / c.count, c.b / c.count))
+        )
+      );
+      if (unique.length === 0) return resolve({ ...DEFAULT_THEME, mode });
       const primary = unique[0];
       const accent = unique[1] || lightenHex(primary, 0.35);
       const secondary = unique[2] || darkenHex(primary, 0.45);
-      const palette = [
-        primary,
-        accent,
-        secondary,
-        lightenHex(primary, 0.45),
-        '#10b981',
-        '#f59e0b',
-      ];
       resolve({
+        mode,
         primary,
         secondary,
         accent,
         softBg: lightenHex(primary, 0.92),
-        palette,
+        palette: [primary, accent, secondary, lightenHex(primary, 0.45), '#10b981', '#f59e0b'],
       });
     };
-    img.onerror = () => resolve(DEFAULT_THEME);
+    img.onerror = () => resolve({ ...DEFAULT_THEME, mode });
     img.src = dataUrl;
   });
 }
 
 export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }> = ({ analysis }) => {
-  const [companyName, setCompanyName] = useState('Acme Analytics Corp');
+  const [studioTab, setStudioTab] = useState<'canvas' | 'formulas' | 'model'>('canvas');
+  const [companyName, setCompanyName] = useState('Ready Analyst Enterprise');
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [theme, setTheme] = useState<BrandTheme>(DEFAULT_THEME);
 
-  const [rawRows, setRawRows] = useState<Record<string, any>[]>([]);
-  const [selectedDim, setSelectedDim] = useState<string>('');
-  const [selectedMetric, setSelectedMetric] = useState<string>('');
-  const [activeFilterVal, setActiveFilterVal] = useState<string>('ALL');
+  // Dashboard Builder & Saved Dashboards
+  const [savedDashboards, setSavedDashboards] = useState<any[]>([]);
+  const [activeDashboardId, setActiveDashboardId] = useState<string | null>(null);
+  const [dashboardName, setDashboardName] = useState('Executive BI Dashboard');
+  const [visuals, setVisuals] = useState<VisualConfig[]>([]);
+  const [editingVisualId, setEditingVisualId] = useState<string | null>(null);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  // Server-side Filters, Slicers & Drill-Down
+  const [catFilters, setCatFilters] = useState<Record<string, string[]>>({});
+  const [numMin, setNumMin] = useState('');
+  const [numMax, setNumMax] = useState('');
+  const [breadcrumbs, setBreadcrumbs] = useState<{ column: string; value: string }[]>([]);
+  const [queryResult, setQueryResult] = useState<any>(null);
+
+  // Formula Studio state
+  const [measures, setMeasures] = useState<any[]>([]);
+  const [nlPrompt, setNlPrompt] = useState('');
+  const [mName, setMName] = useState('');
+  const [mExpr, setMExpr] = useState('');
+  const [mFormat, setMFormat] = useState('number');
+  const [mError, setMError] = useState<string | null>(null);
+
+  // Data Modelling state
+  const [modelSchema, setModelSchema] = useState<any>(null);
+  const [relSrcDs, setRelSrcDs] = useState('');
+  const [relSrcCol, setRelSrcCol] = useState('');
+  const [relTgtDs, setRelTgtDs] = useState('');
+  const [relTgtCol, setRelTgtCol] = useState('');
+  const [relCard, setRelCard] = useState('many_to_one');
+  const [relError, setRelError] = useState<string | null>(null);
 
   const catCols: string[] = analysis?.understanding?.categorical_columns || [];
   const numCols: string[] = analysis?.understanding?.numerical_columns || [];
+  const primaryMetric = (analysis?.understanding?.target_candidates || []).find((c: string) => numCols.includes(c)) || numCols[0] || '';
 
+  // Initialize default visuals when analysis changes
   useEffect(() => {
     if (!analysis || analysis.status !== 'completed') return;
-    if (catCols[0] && !selectedDim) setSelectedDim(catCols[0]);
-    if (numCols[0] && !selectedMetric) {
-      const target = (analysis.understanding?.target_candidates || [])[0];
-      setSelectedMetric(target && numCols.includes(target) ? target : numCols[0]);
+    const d1 = catCols[0] || '';
+    const d2 = catCols[1] || d1;
+    const m1 = primaryMetric;
+    if (d1 && m1 && visuals.length === 0) {
+      setVisuals([
+        { id: 'v1', title: `${m1} by ${d1}`, type: 'bar', dimension: d1, measure: m1, agg: 'sum', span: 1 },
+        { id: 'v2', title: `Share Breakdown (${d2})`, type: 'donut', dimension: d2, measure: m1, agg: 'sum', span: 1 },
+        { id: 'v3', title: `${m1} Performance Trend`, type: 'area', dimension: d1, measure: m1, agg: 'mean', span: 2 },
+      ]);
     }
-    api
-      .previewDataset(analysis.dataset_id, { version: 'cleaned', page: 1, pageSize: 100 })
-      .then((res) => setRawRows(res.rows))
-      .catch(() => {});
+    api.listDashboards(analysis.dataset_id).then(setSavedDashboards).catch(() => {});
+    api.listMeasures(analysis.dataset_id).then(setMeasures).catch(() => {});
+    api.getModelSchema().then(setModelSchema).catch(() => {});
   }, [analysis?.id, analysis?.status]);
 
-  const handleLogoUpload = async (file: File) => {
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const dataUrl = String(reader.result);
-      setLogoUrl(dataUrl);
-      const extracted = await extractColorsFromImage(dataUrl);
-      setTheme(extracted);
+  // Execute server-side filtered query whenever visuals or filters change
+  const runServerQuery = useCallback(async () => {
+    if (!analysis || analysis.status !== 'completed' || visuals.length === 0) return;
+    const filters = {
+      categorical: catFilters,
+      breadcrumbs,
+      numeric_range: numMin || numMax ? { column: primaryMetric, min: numMin, max: numMax } : undefined,
     };
-    reader.readAsDataURL(file);
-  };
+    try {
+      const res = await api.queryDashboard({
+        dataset_id: analysis.dataset_id,
+        filters,
+        visuals,
+        primary_metric: primaryMetric,
+      });
+      setQueryResult(res);
+    } catch {
+      // ignore transient error
+    }
+  }, [analysis, visuals, catFilters, breadcrumbs, numMin, numMax, primaryMetric]);
 
-  // Interactive Power BI Slicer values
-  const filterOptions = useMemo(() => {
-    if (!selectedDim) return [];
-    const vals = Array.from(new Set(rawRows.map((r) => String(r[selectedDim] ?? 'Unknown'))));
-    return vals.slice(0, 12);
-  }, [rawRows, selectedDim]);
-
-  const filteredRows = useMemo(() => {
-    if (activeFilterVal === 'ALL' || !selectedDim) return rawRows;
-    return rawRows.filter((r) => String(r[selectedDim] ?? 'Unknown') === activeFilterVal);
-  }, [rawRows, selectedDim, activeFilterVal]);
-
-  // Live aggregated KPIs & Visuals from filtered rows
-  const biMetrics = useMemo(() => {
-    const vals = filteredRows.map((r) => Number(r[selectedMetric])).filter((v) => !Number.isNaN(v));
-    const total = vals.reduce((a, b) => a + b, 0);
-    const avg = vals.length ? total / vals.length : 0;
-    const max = vals.length ? Math.max(...vals) : 0;
-    return { count: filteredRows.length, total, avg, max };
-  }, [filteredRows, selectedMetric]);
-
-  const groupedByDim = useMemo(() => {
-    if (!selectedDim || !selectedMetric) return [];
-    const map = new Map<string, { name: string; total: number; count: number }>();
-    filteredRows.forEach((r) => {
-      const key = String(r[selectedDim] ?? 'Unknown');
-      const val = Number(r[selectedMetric]) || 0;
-      const cur = map.get(key) || { name: key, total: 0, count: 0 };
-      cur.total += val;
-      cur.count += 1;
-      map.set(key, cur);
-    });
-    return Array.from(map.values())
-      .map((x) => ({ ...x, total: Number(x.total.toFixed(2)), avg: Number((x.total / Math.max(x.count, 1)).toFixed(2)) }))
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 10);
-  }, [filteredRows, selectedDim, selectedMetric]);
+  useEffect(() => {
+    runServerQuery();
+  }, [runServerQuery]);
 
   if (!analysis || analysis.status !== 'completed') {
     return (
       <div className="card-surface p-8 text-center text-sm text-slate-500">
-        Upload and complete an analysis to launch the branded Power BI / Tableau Dashboard Builder.
+        Upload and complete an analysis to unlock the Power BI Studio, Formula Studio, and Data Modelling workspace.
       </div>
     );
   }
 
+  const handleSaveDashboard = async () => {
+    const payload = {
+      dataset_id: analysis.dataset_id,
+      analysis_id: analysis.id,
+      name: dashboardName || 'Executive BI Dashboard',
+      template_domain: analysis.detected_domain,
+      theme_config: { companyName, ...theme },
+      filter_config: { categorical: catFilters, breadcrumbs },
+      visuals,
+    };
+    if (activeDashboardId) {
+      await api.updateDashboard(activeDashboardId, payload);
+    } else {
+      const created = await api.createDashboard(payload);
+      setActiveDashboardId(created.id);
+    }
+    const list = await api.listDashboards(analysis.dataset_id);
+    setSavedDashboards(list);
+    setSaveMessage('Dashboard saved!');
+    setTimeout(() => setSaveMessage(null), 2500);
+  };
+
+  const handleLoadDashboard = (d: any) => {
+    setActiveDashboardId(d.id);
+    setDashboardName(d.name);
+    if (d.visuals?.length) setVisuals(d.visuals);
+    if (d.theme_config) {
+      setCompanyName(d.theme_config.companyName || companyName);
+      setTheme((prev) => ({ ...prev, ...d.theme_config }));
+    }
+    if (d.filter_config?.categorical) setCatFilters(d.filter_config.categorical);
+    if (d.filter_config?.breadcrumbs) setBreadcrumbs(d.filter_config.breadcrumbs);
+  };
+
+  const handleAddVisual = () => {
+    const id = `v_${Date.now()}`;
+    setVisuals((prev) => [
+      ...prev,
+      {
+        id,
+        title: `New Visual (${primaryMetric})`,
+        type: 'bar',
+        dimension: catCols[0] || '',
+        measure: primaryMetric,
+        agg: 'sum',
+        span: 1,
+      },
+    ]);
+    setEditingVisualId(id);
+  };
+
+  const handleDrillClick = (visual: VisualConfig, clickedName: string) => {
+    const hierarchy: string[] = queryResult?.hierarchies?.[0] || catCols;
+    const currIdx = hierarchy.indexOf(visual.dimension);
+    const nextDim = currIdx >= 0 && currIdx + 1 < hierarchy.length ? hierarchy[currIdx + 1] : null;
+    if (!nextDim) return;
+    setBreadcrumbs((prev) => [...prev, { column: visual.dimension, value: clickedName }]);
+    setVisuals((prev) => prev.map((v) => (v.id === visual.id ? { ...v, dimension: nextDim, title: `${v.measure} by ${nextDim} (${clickedName})` } : v)));
+  };
+
+  const handleDrillUp = () => {
+    if (breadcrumbs.length === 0) return;
+    const last = breadcrumbs[breadcrumbs.length - 1];
+    setBreadcrumbs((prev) => prev.slice(0, -1));
+    setVisuals((prev) => prev.map((v) => ({ ...v, dimension: last.column, title: `${v.measure} by ${last.column}` })));
+  };
+
+  const toggleCatFilter = (col: string, val: string) => {
+    setCatFilters((prev) => {
+      const current = prev[col] || [];
+      const next = current.includes(val) ? current.filter((x) => x !== val) : [...current, val];
+      const copy = { ...prev };
+      if (next.length === 0) delete copy[col];
+      else copy[col] = next;
+      return copy;
+    });
+  };
+
+  const isDark = theme.mode === 'dark';
+
   return (
     <div className="space-y-5">
-      {/* Brand & Logo Studio Controls */}
-      <div className="card-surface p-4 flex flex-wrap items-center justify-between gap-4 print:hidden">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-slate-400" />
-            <input
-              value={companyName}
-              onChange={(e) => setCompanyName(e.target.value)}
-              placeholder="Company Name"
-              className="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
-            />
-          </div>
+      {/* Studio Mode Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="inline-flex p-1 rounded-xl bg-white border border-slate-200/80 gap-1">
+          {[
+            { id: 'canvas', label: 'Dashboard Builder', icon: LayoutGrid },
+            { id: 'formulas', label: 'Formula Studio (DAX)', icon: Calculator },
+            { id: 'model', label: 'Data Modelling', icon: GitBranch },
+          ].map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setStudioTab(t.id as any)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                  studioTab === t.id ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
 
-          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 cursor-pointer">
-            <ImageIcon className="w-3.5 h-3.5" />
-            Upload Company Logo
-            <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) handleLogoUpload(f);
-              }}
-            />
-          </label>
-
-          <div className="flex items-center gap-1.5 text-xs text-slate-500">
-            <Palette className="w-3.5 h-3.5" />
-            <span>Brand Palette:</span>
-            {[theme.primary, theme.accent, theme.secondary].map((hex, idx) => (
-              <input
-                key={idx}
-                type="color"
-                value={hex}
+        {studioTab === 'canvas' && (
+          <div className="flex flex-wrap items-center gap-2">
+            {savedDashboards.length > 0 && (
+              <select
+                value={activeDashboardId || ''}
                 onChange={(e) => {
-                  const val = e.target.value;
-                  setTheme((prev) => ({
-                    ...prev,
-                    primary: idx === 0 ? val : prev.primary,
-                    accent: idx === 1 ? val : prev.accent,
-                    secondary: idx === 2 ? val : prev.secondary,
-                    softBg: idx === 0 ? lightenHex(val, 0.92) : prev.softBg,
-                    palette: [
-                      idx === 0 ? val : prev.primary,
-                      idx === 1 ? val : prev.accent,
-                      idx === 2 ? val : prev.secondary,
-                      ...prev.palette.slice(3),
-                    ],
-                  }));
+                  const found = savedDashboards.find((d) => d.id === e.target.value);
+                  if (found) handleLoadDashboard(found);
                 }}
-                className="w-6 h-6 rounded border border-slate-200 cursor-pointer"
-                title="Customize brand color"
-              />
-            ))}
+                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+              >
+                <option value="">Saved Dashboards ({savedDashboards.length})</option>
+                {savedDashboards.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} (v{d.version})
+                  </option>
+                ))}
+              </select>
+            )}
+            <input
+              value={dashboardName}
+              onChange={(e) => setDashboardName(e.target.value)}
+              className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white w-44"
+              placeholder="Dashboard name"
+            />
+            <button
+              onClick={handleSaveDashboard}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Save
+            </button>
+            {saveMessage && <span className="text-xs font-medium text-emerald-600">{saveMessage}</span>}
           </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              setLogoUrl(null);
-              setTheme(DEFAULT_THEME);
-              setActiveFilterVal('ALL');
-            }}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600 hover:bg-slate-50"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Reset
-          </button>
-          <button
-            onClick={() => window.print()}
-            style={{ backgroundColor: theme.primary }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-white text-xs font-medium shadow-sm hover:opacity-90"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            Export / Print View
-          </button>
-        </div>
+        )}
       </div>
 
-      {/* Branded Power BI / Tableau Executive Canvas */}
-      <div className="rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-white">
-        {/* Branded Top Header */}
-        <div
-          style={{ background: `linear-gradient(135deg, ${theme.secondary} 0%, ${theme.primary} 100%)` }}
-          className="px-6 py-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-        >
-          <div className="flex items-center gap-3.5">
-            {logoUrl ? (
-              <img src={logoUrl} alt={companyName} className="w-11 h-11 rounded-xl object-contain bg-white p-1.5 shadow" />
-            ) : (
-              <div className="w-11 h-11 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center">
-                <Sparkles className="w-5 h-5 text-white" />
+      {/* ==================== TAB 1: DASHBOARD BUILDER ==================== */}
+      {studioTab === 'canvas' && (
+        <>
+          {/* Brand, Theme & Action Toolbar */}
+          <div className="card-surface p-3.5 flex flex-wrap items-center justify-between gap-3 print:hidden">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-1.5">
+                <Building2 className="w-4 h-4 text-slate-400" />
+                <input
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  className="px-2.5 py-1.5 text-xs font-medium border border-slate-200 rounded-lg"
+                />
               </div>
-            )}
-            <div>
-              <div className="text-lg font-bold tracking-tight">{companyName}</div>
-              <div className="text-xs text-white/80">
-                Executive BI Dashboard • {analysis.dataset_name} ({analysis.detected_domain})
-              </div>
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 cursor-pointer">
+                <ImageIcon className="w-3.5 h-3.5" />
+                Logo
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    const reader = new FileReader();
+                    reader.onload = async () => {
+                      const url = String(reader.result);
+                      setLogoUrl(url);
+                      setTheme(await extractColorsFromImage(url, theme.mode));
+                    };
+                    reader.readAsDataURL(f);
+                  }}
+                />
+              </label>
+              <button
+                onClick={() => setTheme((prev) => ({ ...prev, mode: prev.mode === 'light' ? 'dark' : 'light' }))}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700 hover:bg-slate-50"
+              >
+                {isDark ? <Sun className="w-3.5 h-3.5 text-amber-500" /> : <Moon className="w-3.5 h-3.5" />}
+                {isDark ? 'Light' : 'Dark'}
+              </button>
+              <button
+                onClick={handleAddVisual}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Visual
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() =>
+                  api.exportFilteredCsv(
+                    {
+                      dataset_id: analysis.dataset_id,
+                      filters: { categorical: catFilters, breadcrumbs },
+                      visuals: [],
+                    },
+                    `${analysis.dataset_name}_filtered.csv`
+                  )
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700 hover:bg-slate-50"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Filtered CSV
+              </button>
+              <button
+                onClick={() => window.print()}
+                style={{ backgroundColor: theme.primary }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-white text-xs font-medium"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Print / PDF
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
-            <select
-              value={selectedDim}
-              onChange={(e) => {
-                setSelectedDim(e.target.value);
-                setActiveFilterVal('ALL');
-              }}
-              className="px-2.5 py-1.5 rounded-lg bg-white/15 text-white border border-white/25 text-xs focus:outline-none"
-            >
-              {catCols.map((c) => (
-                <option key={c} value={c} className="text-slate-900">
-                  Dimension: {c}
-                </option>
-              ))}
-            </select>
-            <select
-              value={selectedMetric}
-              onChange={(e) => setSelectedMetric(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg bg-white/15 text-white border border-white/25 text-xs focus:outline-none"
-            >
-              {numCols.map((c) => (
-                <option key={c} value={c} className="text-slate-900">
-                  Metric: {c}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Interactive Power BI Slicer Bar */}
-        <div style={{ backgroundColor: theme.softBg }} className="px-6 py-3 border-b border-slate-200/80 flex items-center gap-2 flex-wrap">
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 mr-1">
-            <Filter className="w-3.5 h-3.5" style={{ color: theme.primary }} />
-            Slicer ({selectedDim}):
-          </span>
-          <button
-            onClick={() => setActiveFilterVal('ALL')}
-            style={activeFilterVal === 'ALL' ? { backgroundColor: theme.primary, color: '#fff' } : undefined}
-            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
-              activeFilterVal === 'ALL' ? '' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+          {/* Executive Branded Canvas */}
+          <div
+            className={`rounded-2xl overflow-hidden border shadow-sm transition-colors ${
+              isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
             }`}
           >
-            All
-          </button>
-          {filterOptions.map((opt) => (
-            <button
-              key={opt}
-              onClick={() => setActiveFilterVal(opt)}
-              style={activeFilterVal === opt ? { backgroundColor: theme.primary, color: '#fff' } : undefined}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
-                activeFilterVal === opt ? '' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+            {/* Header */}
+            <div
+              style={{ background: `linear-gradient(135deg, ${theme.secondary} 0%, ${theme.primary} 100%)` }}
+              className="px-6 py-4 text-white flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-3">
+                {logoUrl ? (
+                  <img src={logoUrl} alt={companyName} className="w-10 h-10 rounded-lg object-contain bg-white p-1 shadow" />
+                ) : (
+                  <div className="w-10 h-10 rounded-lg bg-white/15 flex items-center justify-center">
+                    <Sparkles className="w-5 h-5" />
+                  </div>
+                )}
+                <div>
+                  <div className="text-base font-bold">{companyName}</div>
+                  <div className="text-xs text-white/80">
+                    {dashboardName} • {analysis.dataset_name} ({analysis.detected_domain})
+                  </div>
+                </div>
+              </div>
+              <div className="text-xs bg-white/15 px-3 py-1.5 rounded-lg">
+                Showing <b>{queryResult?.kpis?.filtered_records ?? analysis.kpis.cleaned_records}</b> of{' '}
+                <b>{queryResult?.kpis?.total_records ?? analysis.kpis.cleaned_records}</b> records
+              </div>
+            </div>
+
+            {/* Multi-Filter Slicers & Drill-Down Breadcrumbs */}
+            <div
+              className={`px-6 py-3 border-b space-y-2.5 ${
+                isDark ? 'bg-slate-800/70 border-slate-700' : 'bg-slate-50 border-slate-200/80'
               }`}
             >
-              {opt}
-            </button>
-          ))}
-        </div>
-
-        {/* KPI Ribbon */}
-        <div className="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[
-            { label: `Total ${selectedMetric}`, value: biMetrics.total.toLocaleString(undefined, { maximumFractionDigits: 1 }) },
-            { label: `Average ${selectedMetric}`, value: biMetrics.avg.toLocaleString(undefined, { maximumFractionDigits: 2 }) },
-            { label: `Peak ${selectedMetric}`, value: biMetrics.max.toLocaleString(undefined, { maximumFractionDigits: 1 }) },
-            { label: 'Filtered Records', value: biMetrics.count.toLocaleString() },
-          ].map((k) => (
-            <div
-              key={k.label}
-              className="p-4 rounded-xl border border-slate-200/80 bg-white relative overflow-hidden"
-            >
-              <div style={{ backgroundColor: theme.primary }} className="absolute top-0 left-0 right-0 h-1" />
-              <div className="text-xs font-medium text-slate-500 uppercase tracking-wide">{k.label}</div>
-              <div className="mt-1.5 text-2xl font-bold" style={{ color: theme.secondary }}>
-                {k.value}
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold">
+                  <Filter className="w-3.5 h-3.5" style={{ color: theme.primary }} />
+                  Slicers:
+                </span>
+                {Object.entries(queryResult?.filter_options || {})
+                  .slice(0, 2)
+                  .map(([col, opts]: [string, any]) => (
+                    <div key={col} className="flex items-center gap-1 flex-wrap">
+                      <span className="text-[11px] opacity-70 font-medium">{col}:</span>
+                      {(opts as string[]).slice(0, 5).map((val) => {
+                        const active = (catFilters[col] || []).includes(val);
+                        return (
+                          <button
+                            key={val}
+                            onClick={() => toggleCatFilter(col, val)}
+                            style={active ? { backgroundColor: theme.primary, color: '#fff' } : undefined}
+                            className={`px-2 py-0.5 rounded text-[11px] font-medium border ${
+                              active
+                                ? 'border-transparent'
+                                : isDark
+                                ? 'border-slate-600 bg-slate-800 text-slate-200'
+                                : 'border-slate-200 bg-white text-slate-700'
+                            }`}
+                          >
+                            {val}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                <div className="flex items-center gap-1 text-[11px]">
+                  <span className="opacity-70">{primaryMetric}:</span>
+                  <input
+                    type="number"
+                    placeholder="Min"
+                    value={numMin}
+                    onChange={(e) => setNumMin(e.target.value)}
+                    className={`w-16 px-1.5 py-0.5 rounded border text-[11px] ${isDark ? 'bg-slate-800 border-slate-600' : 'bg-white border-slate-200'}`}
+                  />
+                  <input
+                    type="number"
+                    placeholder="Max"
+                    value={numMax}
+                    onChange={(e) => setNumMax(e.target.value)}
+                    className={`w-16 px-1.5 py-0.5 rounded border text-[11px] ${isDark ? 'bg-slate-800 border-slate-600' : 'bg-white border-slate-200'}`}
+                  />
+                </div>
+                {(Object.keys(catFilters).length > 0 || breadcrumbs.length > 0 || numMin || numMax) && (
+                  <button
+                    onClick={() => {
+                      setCatFilters({});
+                      setBreadcrumbs([]);
+                      setNumMin('');
+                      setNumMax('');
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] bg-rose-100 text-rose-700 font-medium"
+                  >
+                    <X className="w-3 h-3" />
+                    Clear All
+                  </button>
+                )}
               </div>
-            </div>
-          ))}
-        </div>
 
-        {/* Power BI Multi-Visual Grid */}
-        <div className="px-6 pb-6 grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {/* Bar Chart */}
-          <div className="p-4 rounded-xl border border-slate-200/80">
-            <h3 className="text-sm font-semibold text-slate-900 mb-3">
-              {selectedMetric} by {selectedDim}
-            </h3>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={groupedByDim}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748b' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
-                  <Tooltip />
-                  <Bar dataKey="total" name={selectedMetric} fill={theme.primary} radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+              {breadcrumbs.length > 0 && (
+                <div className="flex items-center gap-1.5 text-xs">
+                  <button
+                    onClick={handleDrillUp}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-medium"
+                  >
+                    <ArrowLeft className="w-3 h-3" />
+                    Drill Up
+                  </button>
+                  {breadcrumbs.map((b, idx) => (
+                    <span key={idx} className="inline-flex items-center gap-1 opacity-80">
+                      <ChevronRight className="w-3 h-3" />
+                      <b>{b.column}:</b> {b.value}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* KPI Ribbon */}
+            <div className="p-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
+              {[
+                { label: `Total ${primaryMetric}`, val: (queryResult?.kpis?.total ?? 0).toLocaleString() },
+                { label: `Average ${primaryMetric}`, val: (queryResult?.kpis?.average ?? 0).toLocaleString() },
+                { label: `Peak ${primaryMetric}`, val: (queryResult?.kpis?.max ?? 0).toLocaleString() },
+                { label: 'Filtered Records', val: (queryResult?.kpis?.filtered_records ?? 0).toLocaleString() },
+              ].map((k) => (
+                <div
+                  key={k.label}
+                  className={`p-3.5 rounded-xl border relative overflow-hidden ${
+                    isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200/80'
+                  }`}
+                >
+                  <div style={{ backgroundColor: theme.primary }} className="absolute top-0 left-0 right-0 h-1" />
+                  <div className="text-[11px] opacity-70 uppercase font-medium">{k.label}</div>
+                  <div className="mt-1 text-xl font-bold">{k.val}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* Customizable Visual Grid */}
+            <div className="px-5 pb-6 grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {visuals.map((v) => {
+                const vData: any[] = queryResult?.visual_data?.[v.id] || [];
+                const isEditing = editingVisualId === v.id;
+                return (
+                  <div
+                    key={v.id}
+                    className={`p-4 rounded-xl border ${v.span === 2 ? 'lg:col-span-2' : ''} ${
+                      isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-white border-slate-200/80'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <div>
+                        <h3 className="text-sm font-semibold">{v.title}</h3>
+                        <p className="text-[11px] opacity-60">
+                          Click any bar/slice to drill down • {v.agg.toUpperCase()}({v.measure}) by {v.dimension}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1 print:hidden">
+                        <button
+                          onClick={() => setEditingVisualId(isEditing ? null : v.id)}
+                          className="px-2 py-1 text-[11px] rounded border border-slate-300/60 hover:bg-slate-100/20"
+                        >
+                          {isEditing ? 'Done' : 'Edit'}
+                        </button>
+                        <button
+                          onClick={() =>
+                            setVisuals((prev) =>
+                              prev.map((item) => (item.id === v.id ? { ...item, span: item.span === 1 ? 2 : 1 } : item))
+                            )
+                          }
+                          title="Resize"
+                          className="p-1 rounded hover:bg-slate-100/20"
+                        >
+                          {v.span === 1 ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
+                        </button>
+                        <button
+                          onClick={() => setVisuals((prev) => [...prev, { ...v, id: `v_${Date.now()}`, title: `${v.title} (Copy)` }])}
+                          title="Duplicate"
+                          className="p-1 rounded hover:bg-slate-100/20"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => setVisuals((prev) => prev.filter((item) => item.id !== v.id))}
+                          title="Remove"
+                          className="p-1 rounded text-rose-500 hover:bg-rose-500/10"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {isEditing && (
+                      <div className="mb-3 p-3 rounded-lg bg-slate-500/10 grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+                        <input
+                          value={v.title}
+                          onChange={(e) => setVisuals((p) => p.map((x) => (x.id === v.id ? { ...x, title: e.target.value } : x)))}
+                          className="px-2 py-1 rounded border text-slate-900"
+                          placeholder="Title"
+                        />
+                        <select
+                          value={v.type}
+                          onChange={(e) => setVisuals((p) => p.map((x) => (x.id === v.id ? { ...x, type: e.target.value as any } : x)))}
+                          className="px-2 py-1 rounded border text-slate-900"
+                        >
+                          <option value="bar">Bar</option>
+                          <option value="horizontal_bar">Horizontal Bar</option>
+                          <option value="line">Line</option>
+                          <option value="area">Area</option>
+                          <option value="pie">Pie</option>
+                          <option value="donut">Donut</option>
+                          <option value="radar">Radar</option>
+                          <option value="table">Table</option>
+                        </select>
+                        <select
+                          value={v.dimension}
+                          onChange={(e) => setVisuals((p) => p.map((x) => (x.id === v.id ? { ...x, dimension: e.target.value } : x)))}
+                          className="px-2 py-1 rounded border text-slate-900"
+                        >
+                          {catCols.map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={v.measure}
+                          onChange={(e) => setVisuals((p) => p.map((x) => (x.id === v.id ? { ...x, measure: e.target.value } : x)))}
+                          className="px-2 py-1 rounded border text-slate-900"
+                        >
+                          {numCols.map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={v.agg}
+                          onChange={(e) => setVisuals((p) => p.map((x) => (x.id === v.id ? { ...x, agg: e.target.value as any } : x)))}
+                          className="px-2 py-1 rounded border text-slate-900"
+                        >
+                          <option value="sum">SUM</option>
+                          <option value="mean">AVG</option>
+                          <option value="count">COUNT</option>
+                          <option value="min">MIN</option>
+                          <option value="max">MAX</option>
+                        </select>
+                      </div>
+                    )}
+
+                    {v.type === 'table' ? (
+                      <div className="max-h-60 overflow-y-auto text-xs">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="border-b border-slate-200/50">
+                              <th className="py-1.5">{v.dimension}</th>
+                              <th className="py-1.5 text-right">{v.measure}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {vData.map((r, i) => (
+                              <tr key={i} className="border-b border-slate-200/30">
+                                <td className="py-1.5">{r.name}</td>
+                                <td className="py-1.5 text-right font-mono">{Number(r.value).toLocaleString()}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className="h-60">
+                        <ResponsiveContainer width="100%" height="100%">
+                          {v.type === 'bar' ? (
+                            <BarChart data={vData}>
+                              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} />
+                              <XAxis dataKey="name" tick={{ fontSize: 11, fill: isDark ? '#cbd5e1' : '#64748b' }} />
+                              <YAxis tick={{ fontSize: 11, fill: isDark ? '#cbd5e1' : '#64748b' }} />
+                              <Tooltip />
+                              <Bar
+                                dataKey="value"
+                                fill={theme.primary}
+                                radius={[5, 5, 0, 0]}
+                                onClick={(d: any) => d?.name && handleDrillClick(v, d.name)}
+                                className="cursor-pointer"
+                              />
+                            </BarChart>
+                          ) : v.type === 'horizontal_bar' ? (
+                            <BarChart data={vData} layout="vertical">
+                              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} />
+                              <XAxis type="number" tick={{ fontSize: 11 }} />
+                              <YAxis dataKey="name" type="category" width={90} tick={{ fontSize: 11 }} />
+                              <Tooltip />
+                              <Bar dataKey="value" fill={theme.accent} radius={[0, 5, 5, 0]} />
+                            </BarChart>
+                          ) : v.type === 'line' ? (
+                            <LineChart data={vData}>
+                              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} />
+                              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                              <YAxis tick={{ fontSize: 11 }} />
+                              <Tooltip />
+                              <Line type="monotone" dataKey="value" stroke={theme.primary} strokeWidth={2.5} />
+                            </LineChart>
+                          ) : v.type === 'area' ? (
+                            <AreaChart data={vData}>
+                              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} />
+                              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                              <YAxis tick={{ fontSize: 11 }} />
+                              <Tooltip />
+                              <Area type="monotone" dataKey="value" stroke={theme.primary} fill={theme.primary} fillOpacity={0.2} />
+                            </AreaChart>
+                          ) : v.type === 'radar' ? (
+                            <RadarChart data={vData}>
+                              <PolarGrid />
+                              <PolarAngleAxis dataKey="name" tick={{ fontSize: 10 }} />
+                              <Radar dataKey="value" stroke={theme.primary} fill={theme.primary} fillOpacity={0.35} />
+                              <Tooltip />
+                            </RadarChart>
+                          ) : (
+                            <PieChart>
+                              <Pie
+                                data={vData}
+                                dataKey="value"
+                                nameKey="name"
+                                cx="50%"
+                                cy="50%"
+                                innerRadius={v.type === 'donut' ? 48 : 0}
+                                outerRadius={82}
+                                onClick={(d: any) => d?.name && handleDrillClick(v, d.name)}
+                                className="cursor-pointer"
+                              >
+                                {vData.map((_, idx) => (
+                                  <Cell key={idx} fill={theme.palette[idx % theme.palette.length]} />
+                                ))}
+                              </Pie>
+                              <Tooltip />
+                              <Legend />
+                            </PieChart>
+                          )}
+                        </ResponsiveContainer>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* ==================== TAB 2: FORMULA STUDIO ==================== */}
+      {studioTab === 'formulas' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="card-surface p-5 space-y-4">
+            <h2 className="text-sm font-semibold text-slate-900">DAX-Like Safe Formula Studio</h2>
+            <p className="text-xs text-slate-500">
+              Supports SUM, AVERAGE, COUNT, DISTINCTCOUNT, MIN, MAX, COUNTROWS(), DIVIDE(a, b), and arithmetic (+ - * /).
+            </p>
+            <div className="flex gap-2">
+              <input
+                value={nlPrompt}
+                onChange={(e) => setNlPrompt(e.target.value)}
+                placeholder="Ask AI to generate formula (e.g. Calculate profit margin)"
+                className="flex-1 px-3 py-2 text-xs border border-slate-200 rounded-lg"
+              />
+              <button
+                onClick={async () => {
+                  if (!nlPrompt.trim()) return;
+                  const s = await api.suggestMeasure(analysis.dataset_id, nlPrompt);
+                  setMName(s.name);
+                  setMExpr(s.expression);
+                  setMFormat(s.format_type);
+                }}
+                className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700"
+              >
+                Generate
+              </button>
+            </div>
+            <div className="space-y-2.5 pt-2 border-t border-slate-100">
+              <input
+                value={mName}
+                onChange={(e) => setMName(e.target.value)}
+                placeholder="Measure Name (e.g. Profit Margin)"
+                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
+              />
+              <input
+                value={mExpr}
+                onChange={(e) => setMExpr(e.target.value)}
+                placeholder="Expression (e.g. DIVIDE(SUM(profit), SUM(revenue)))"
+                className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg bg-slate-50"
+              />
+              <div className="flex gap-2">
+                <select
+                  value={mFormat}
+                  onChange={(e) => setMFormat(e.target.value)}
+                  className="px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                >
+                  <option value="number">Number</option>
+                  <option value="currency">Currency</option>
+                  <option value="percent">Percentage</option>
+                </select>
+                <button
+                  onClick={async () => {
+                    setMError(null);
+                    try {
+                      await api.createMeasure(analysis.dataset_id, { name: mName, expression: mExpr, format_type: mFormat });
+                      setMeasures(await api.listMeasures(analysis.dataset_id));
+                      setMName('');
+                      setMExpr('');
+                    } catch (err: any) {
+                      setMError(err.message);
+                    }
+                  }}
+                  className="flex-1 py-2 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700"
+                >
+                  Validate &amp; Save Measure
+                </button>
+              </div>
+              {mError && <div className="p-2 rounded bg-rose-50 text-xs text-rose-700">{mError}</div>}
             </div>
           </div>
 
-          {/* Donut Share */}
-          <div className="p-4 rounded-xl border border-slate-200/80">
-            <h3 className="text-sm font-semibold text-slate-900 mb-3">
-              Share Breakdown ({selectedDim})
-            </h3>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={groupedByDim} dataKey="total" nameKey="name" cx="50%" cy="50%" innerRadius={52} outerRadius={86} paddingAngle={2}>
-                    {groupedByDim.map((_, i) => (
-                      <Cell key={i} fill={theme.palette[i % theme.palette.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
+          <div className="card-surface p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-slate-900">Saved Reusable Measures ({measures.length})</h2>
+            {measures.length === 0 ? (
+              <div className="text-xs text-slate-400">No saved measures yet. Generate or write one on the left.</div>
+            ) : (
+              <div className="space-y-2.5">
+                {measures.map((m) => (
+                  <div key={m.id} className="p-3 rounded-lg border border-slate-200/80 flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-semibold text-slate-900">{m.name}</div>
+                      <div className="text-[11px] font-mono text-slate-500">{m.expression}</div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-sm font-bold text-blue-700">
+                        {m.format_type === 'percent'
+                          ? `${(Number(m.value) * 100).toFixed(2)}%`
+                          : Number(m.value).toLocaleString()}
+                      </span>
+                      <button
+                        onClick={async () => {
+                          await api.deleteMeasure(m.id);
+                          setMeasures(await api.listMeasures(analysis.dataset_id));
+                        }}
+                        className="text-slate-400 hover:text-rose-600"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB 3: DATA MODELLING STUDIO ==================== */}
+      {studioTab === 'model' && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {(modelSchema?.tables || []).map((t: any) => (
+              <div key={t.id} className="card-surface p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="text-sm font-semibold text-slate-900 truncate">{t.name}</div>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-medium">
+                    {t.table_role}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-400">{t.row_count} rows</div>
+                <div className="divide-y divide-slate-100 max-h-40 overflow-y-auto text-xs">
+                  {t.columns.map((c: any) => (
+                    <div key={c.name} className="py-1 flex items-center justify-between">
+                      <span className="font-medium text-slate-700">
+                        {c.is_pk && <span className="text-amber-600 font-bold mr-1">PK</span>}
+                        {c.name}
+                      </span>
+                      <span className="text-[10px] text-slate-400 font-mono">{c.dtype}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
 
-          {/* Time Trend if available */}
-          {analysis.eda?.time_trends?.points?.length > 1 && (
-            <div className="p-4 rounded-xl border border-slate-200/80 lg:col-span-2">
-              <h3 className="text-sm font-semibold text-slate-900 mb-3">
-                Performance Trend ({analysis.eda.time_trends.metric})
-              </h3>
-              <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={analysis.eda.time_trends.points}>
-                    <defs>
-                      <linearGradient id="pbiBrandGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor={theme.primary} stopOpacity={0.3} />
-                        <stop offset="95%" stopColor={theme.primary} stopOpacity={0.02} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="period" tick={{ fontSize: 11, fill: '#64748b' }} />
-                    <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
-                    <Tooltip />
-                    <Area type="monotone" dataKey="total" stroke={theme.primary} strokeWidth={2.5} fill="url(#pbiBrandGrad)" />
-                  </AreaChart>
-                </ResponsiveContainer>
+          <div className="card-surface p-5 space-y-4">
+            <h2 className="text-sm font-semibold text-slate-900">Manage Table Relationships</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
+              <select
+                value={relSrcDs}
+                onChange={(e) => setRelSrcDs(e.target.value)}
+                className="px-2.5 py-2 border border-slate-200 rounded-lg"
+              >
+                <option value="">Source Table</option>
+                {(modelSchema?.tables || []).map((t: any) => (
+                  <option key={t.id} value={t.id}>{t.name}</option>
+                ))}
+              </select>
+              <input
+                value={relSrcCol}
+                onChange={(e) => setRelSrcCol(e.target.value)}
+                placeholder="Source Column"
+                className="px-2.5 py-2 border border-slate-200 rounded-lg"
+              />
+              <select
+                value={relTgtDs}
+                onChange={(e) => setRelTgtDs(e.target.value)}
+                className="px-2.5 py-2 border border-slate-200 rounded-lg"
+              >
+                <option value="">Target Table</option>
+                {(modelSchema?.tables || []).map((t: any) => (
+                  <option key={t.id} value={t.id}>{t.name}</option>
+                ))}
+              </select>
+              <input
+                value={relTgtCol}
+                onChange={(e) => setRelTgtCol(e.target.value)}
+                placeholder="Target Column"
+                className="px-2.5 py-2 border border-slate-200 rounded-lg"
+              />
+              <div className="flex gap-1.5">
+                <select
+                  value={relCard}
+                  onChange={(e) => setRelCard(e.target.value)}
+                  className="flex-1 px-2 py-2 border border-slate-200 rounded-lg"
+                >
+                  <option value="many_to_one">N:1</option>
+                  <option value="one_to_many">1:N</option>
+                  <option value="one_to_one">1:1</option>
+                  <option value="many_to_many">N:N</option>
+                </select>
+                <button
+                  onClick={async () => {
+                    setRelError(null);
+                    try {
+                      await api.createRelationship({
+                        source_dataset_id: relSrcDs,
+                        source_column: relSrcCol,
+                        target_dataset_id: relTgtDs,
+                        target_column: relTgtCol,
+                        cardinality: relCard,
+                      });
+                      setModelSchema(await api.getModelSchema());
+                    } catch (err: any) {
+                      setRelError(err.message);
+                    }
+                  }}
+                  className="px-3 py-2 rounded-lg bg-blue-600 text-white font-medium"
+                >
+                  Link
+                </button>
               </div>
             </div>
-          )}
+            {relError && <div className="p-2 rounded bg-rose-50 text-xs text-rose-700">{relError}</div>}
+
+            {(modelSchema?.relationships || []).length > 0 && (
+              <div className="space-y-2">
+                {modelSchema.relationships.map((r: any) => (
+                  <div key={r.id} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70 flex items-center justify-between text-xs">
+                    <span>
+                      <b>{r.source_column}</b> → <b>{r.target_column}</b> ({r.cardinality})
+                    </span>
+                    <button
+                      onClick={async () => {
+                        await api.deleteRelationship(r.id);
+                        setModelSchema(await api.getModelSchema());
+                      }}
+                      className="text-slate-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

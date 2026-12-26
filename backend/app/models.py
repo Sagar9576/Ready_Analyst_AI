@@ -139,3 +139,54 @@ class ChatMessage(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
     analysis = relationship("AnalysisRun", back_populates="chat_messages")
+
+
+class Dashboard(Base):
+    """Persisted Power BI-style customizable dashboard layout, visuals, filters, and theme."""
+    __tablename__ = "dashboards"
+
+    id = Column(String(36), primary_key=True, default=new_uuid)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    dataset_id = Column(String(36), ForeignKey("datasets.id"), nullable=False, index=True)
+    analysis_id = Column(String(36), ForeignKey("analysis_runs.id"), nullable=True, index=True)
+    name = Column(String(255), nullable=False)
+    description = Column(Text, default="")
+    template_domain = Column(String(128), default="General")
+    theme_config = Column(JSON, nullable=True)     # companyName, mode (light/dark), primary, accent, secondary, palette
+    filter_config = Column(JSON, nullable=True)    # active slicers (categorical, date range, numeric range)
+    visuals = Column(JSON, nullable=False, default=list)  # list of chart configs + layout span/order
+    version = Column(Integer, default=1)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class SavedMeasure(Base):
+    """Reusable calculated business metrics (DAX-like safe Python metric expressions)."""
+    __tablename__ = "saved_measures"
+
+    id = Column(String(36), primary_key=True, default=new_uuid)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    dataset_id = Column(String(36), ForeignKey("datasets.id"), nullable=False, index=True)
+    name = Column(String(128), nullable=False)
+    expression = Column(String(512), nullable=False)   # e.g. DIVIDE(SUM(profit), SUM(revenue))
+    description = Column(Text, default="")
+    format_type = Column(String(32), default="number")  # number, currency, percent
+    last_value = Column(Float, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class DataRelationship(Base):
+    """Validated relationships between multiple uploaded tables (Data Modelling Studio)."""
+    __tablename__ = "data_relationships"
+
+    id = Column(String(36), primary_key=True, default=new_uuid)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    source_dataset_id = Column(String(36), ForeignKey("datasets.id"), nullable=False, index=True)
+    source_column = Column(String(255), nullable=False)
+    target_dataset_id = Column(String(36), ForeignKey("datasets.id"), nullable=False, index=True)
+    target_column = Column(String(255), nullable=False)
+    cardinality = Column(String(32), default="many_to_one")  # one_to_one, one_to_many, many_to_one, many_to_many
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

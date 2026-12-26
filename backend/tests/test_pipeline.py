@@ -106,3 +106,59 @@ def test_full_7_agent_pipeline_and_user_isolation():
         headers=headers_a,
         json={"query": "SELECT region, SUM(revenue) AS total_rev FROM data GROUP BY region"},
     ).status_code == 200
+
+    # 5. Power BI Studio: Dashboard CRUD, Filtered Query, Drill-Down, Filtered CSV, Isolation
+    dash_res = client.post(
+        "/api/dashboards",
+        headers=headers_a,
+        json={
+            "dataset_id": dataset_id,
+            "analysis_id": analysis_id,
+            "name": "Executive Sales BI",
+            "visuals": [{"id": "v1", "title": "Revenue by Region", "type": "bar", "dimension": "region", "measure": "revenue", "agg": "sum", "span": 1}],
+        },
+    )
+    assert dash_res.status_code == 201, dash_res.text
+    dash_id = dash_res.json()["id"]
+    assert client.get("/api/dashboards", headers=headers_b).json() == []
+    assert client.put(f"/api/dashboards/{dash_id}", headers=headers_a, json={"name": "Executive Sales BI v2"}).status_code == 200
+
+    q_res = client.post(
+        "/api/dashboards/query",
+        headers=headers_a,
+        json={
+            "dataset_id": dataset_id,
+            "filters": {"categorical": {"region": ["North"]}},
+            "visuals": [{"id": "v1", "dimension": "product", "measure": "revenue", "agg": "sum"}],
+            "primary_metric": "revenue",
+        },
+    )
+    assert q_res.status_code == 200, q_res.text
+    assert q_res.json()["kpis"]["filtered_records"] < q_res.json()["kpis"]["total_records"]
+
+    csv_res = client.post(
+        "/api/dashboards/export-csv",
+        headers=headers_a,
+        json={"dataset_id": dataset_id, "filters": {"categorical": {"region": ["North"]}}, "visuals": []},
+    )
+    assert csv_res.status_code == 200
+    assert b"North" in csv_res.content
+
+    # 6. Formula Studio: Safe DAX-like measure evaluation & injection rejection
+    m_res = client.post(
+        f"/api/measures/{dataset_id}",
+        headers=headers_a,
+        json={"name": "Profit Margin", "expression": "DIVIDE(SUM(profit), SUM(revenue))", "format_type": "percent"},
+    )
+    assert m_res.status_code == 201, m_res.text
+    assert 0 < m_res.json()["value"] < 1
+    assert client.post(
+        f"/api/measures/{dataset_id}",
+        headers=headers_a,
+        json={"name": "Bad", "expression": "__import__('os').system('echo pwned')", "format_type": "number"},
+    ).status_code == 400
+
+    # 7. Data Modelling Studio: Schema & Relationship
+    schema_res = client.get("/api/models/schema", headers=headers_a)
+    assert schema_res.status_code == 200
+    assert len(schema_res.json()["tables"]) >= 1

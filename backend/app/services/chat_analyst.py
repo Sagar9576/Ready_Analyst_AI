@@ -79,6 +79,11 @@ def answer_analyst_question(analysis: AnalysisRun, dataset: Dataset, question: s
                 for _, r in grouped.iterrows()
             ]
             evidence["top_segments"] = top_items
+            evidence["chart"] = {
+                "type": "bar",
+                "title": f"{matched_num} by {matched_cat} (Top {len(top_items)})",
+                "data": [{"name": item[matched_cat], "value": item[f"total_{matched_num}"]} for item in top_items],
+            }
             leader = top_items[0] if top_items else None
             if leader:
                 computed_facts.append(

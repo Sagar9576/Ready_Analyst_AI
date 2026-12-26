@@ -120,4 +120,89 @@ export const api = {
     request<any>(`/bi/${analysisId}/forecast?periods=${periods}`),
 
   getMisTracker: (analysisId: string) => request<any>(`/bi/${analysisId}/mis-tracker`),
+
+  // Power BI Studio Dashboards
+  listDashboards: (datasetId?: string) =>
+    request<any[]>(datasetId ? `/dashboards?dataset_id=${datasetId}` : '/dashboards'),
+
+  createDashboard: (payload: any) =>
+    request<any>('/dashboards', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  updateDashboard: (id: string, payload: any) =>
+    request<any>(`/dashboards/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  deleteDashboard: (id: string) =>
+    fetch(`${API_BASE}/dashboards/${id}`, { method: 'DELETE', headers: getAuthHeaders() }),
+
+  queryDashboard: (payload: any) =>
+    request<any>('/dashboards/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  exportFilteredCsv: async (payload: any, filename = 'filtered_data.csv') => {
+    const res = await fetch(`${API_BASE}/dashboards/export-csv`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to export filtered CSV.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  // Formula Studio (Saved Measures)
+  listMeasures: (datasetId: string) => request<any[]>(`/measures/${datasetId}`),
+
+  createMeasure: (datasetId: string, payload: { name: string; expression: string; format_type: string; description?: string }) =>
+    request<any>(`/measures/${datasetId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  suggestMeasure: (datasetId: string, prompt: string) =>
+    request<any>(`/measures/${datasetId}/suggest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt }),
+    }),
+
+  deleteMeasure: (measureId: string) =>
+    fetch(`${API_BASE}/measures/${measureId}`, { method: 'DELETE', headers: getAuthHeaders() }),
+
+  // Data Modelling Studio
+  getModelSchema: () => request<any>('/models/schema'),
+
+  createRelationship: (payload: {
+    source_dataset_id: string;
+    source_column: string;
+    target_dataset_id: string;
+    target_column: string;
+    cardinality: string;
+  }) =>
+    request<any>('/models/relationships', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  deleteRelationship: (relId: string) =>
+    fetch(`${API_BASE}/models/relationships/${relId}`, { method: 'DELETE', headers: getAuthHeaders() }),
 };

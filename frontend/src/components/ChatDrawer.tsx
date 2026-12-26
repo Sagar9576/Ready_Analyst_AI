@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { MessageSquare, Send, Sparkles, X } from 'lucide-react';
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../lib/api';
 import type { ChatMessage } from '../types';
 
@@ -97,15 +98,30 @@ export const ChatDrawer: React.FC<{ analysisId: string; open: boolean; onClose: 
         )}
 
         {messages.map((m) => (
-          <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+          <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
             <div
-              className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+              className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                 m.role === 'user'
                   ? 'bg-blue-600 text-white'
                   : 'bg-slate-100 text-slate-800 border border-slate-200/60'
               }`}
             >
-              {m.content}
+              <div>{m.content}</div>
+              {m.evidence?.chart?.data?.length > 0 && (
+                <div className="mt-2.5 pt-2 border-t border-slate-200/80">
+                  <div className="text-[11px] font-semibold text-slate-600 mb-1.5">{m.evidence?.chart?.title}</div>
+                  <div className="h-36 w-64 bg-white rounded-lg p-1.5">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={m.evidence?.chart?.data}>
+                        <XAxis dataKey="name" tick={{ fontSize: 9 }} />
+                        <YAxis tick={{ fontSize: 9 }} />
+                        <Tooltip />
+                        <Bar dataKey="value" fill="#2563eb" radius={[3, 3, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         ))}

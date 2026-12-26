@@ -1,0 +1,417 @@
+from typing import Any, Dict, List, Optional
+import pandas as pd
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models import AnalysisRun, Dashboard, DataRelationship, Dataset, SavedMeasure, User
+from app.security import get_current_user
+from app.services.dashboard_engine import (
+    aggregate_visual_data,
+    apply_filters,
+    detect_hierarchies,
+    export_filtered_csv_bytes,
+    load_active_dataframe,
+)
+from app.services.file_processor import safe_to_python
+from app.services.formula_engine import evaluate_metric_expression, suggest_formula_from_nl
+
+router = APIRouter(tags=["Power BI Studio, Measures & Data Modelling"])
+
+
+# ---------- Schemas ----------
+class DashboardCreate(BaseModel):
+    dataset_id: str
+    analysis_id: Optional[str] = None
+    name: str = Field(min_length=1, max_length=200)
+    description: str = ""
+    template_domain: str = "General"
+    theme_config: Optional[Dict[str, Any]] = None
+    filter_config: Optional[Dict[str, Any]] = None
+    visuals: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class DashboardUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    theme_config: Optional[Dict[str, Any]] = None
+    filter_config: Optional[Dict[str, Any]] = None
+    visuals: Optional[List[Dict[str, Any]]] = None
+
+
+class DashboardQueryRequest(BaseModel):
+    dataset_id: str
+    filters: Optional[Dict[str, Any]] = None
+    visuals: List[Dict[str, Any]] = Field(default_factory=list)
+    primary_metric: Optional[str] = None
+
+
+class MeasureCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    expression: str = Field(min_length=3, max_length=500)
+    description: str = ""
+    format_type: str = "number"
+
+
+class MeasureSuggestRequest(BaseModel):
+    prompt: str = Field(min_length=2, max_length=300)
+
+
+class RelationshipCreate(BaseModel):
+    source_dataset_id: str
+    source_column: str
+    target_dataset_id: str
+    target_column: str
+    cardinality: str = "many_to_one"
+
+
+def _get_user_dataset(dataset_id: str, db: Session, user: User) -> Dataset:
+    ds = db.query(Dataset).filter(Dataset.id == dataset_id, Dataset.user_id == user.id).first()
+    if not ds:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+    return ds
+
+
+# ---------- Dashboards CRUD ----------
+@router.get("/api/dashboards")
+def list_dashboards(
+    dataset_id: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    q = db.query(Dashboard).filter(Dashboard.user_id == current_user.id)
+    if dataset_id:
+        q = q.filter(Dashboard.dataset_id == dataset_id)
+    items = q.order_by(Dashboard.updated_at.desc()).all()
+    return [
+        {
+            "id": d.id,
+            "dataset_id": d.dataset_id,
+            "analysis_id": d.analysis_id,
+            "name": d.name,
+            "description": d.description,
+            "template_domain": d.template_domain,
+            "theme_config": d.theme_config,
+            "filter_config": d.filter_config,
+            "visuals": d.visuals,
+            "version": d.version,
+            "created_at": d.created_at,
+            "updated_at": d.updated_at,
+        }
+        for d in items
+    ]
+
+
+@router.post("/api/dashboards", status_code=status.HTTP_201_CREATED)
+def create_dashboard(
+    payload: DashboardCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    _get_user_dataset(payload.dataset_id, db, current_user)
+    dash = Dashboard(
+        user_id=current_user.id,
+        dataset_id=payload.dataset_id,
+        analysis_id=payload.analysis_id,
+        name=payload.name.strip(),
+        description=payload.description,
+        template_domain=payload.template_domain,
+        theme_config=payload.theme_config,
+        filter_config=payload.filter_config,
+        visuals=payload.visuals,
+        version=1,
+    )
+    db.add(dash)
+    db.commit()
+    db.refresh(dash)
+    return {"id": dash.id, "name": dash.name, "version": dash.version}
+
+
+@router.put("/api/dashboards/{dashboard_id}")
+def update_dashboard(
+    dashboard_id: str,
+    payload: DashboardUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    dash = db.query(Dashboard).filter(Dashboard.id == dashboard_id, Dashboard.user_id == current_user.id).first()
+    if not dash:
+        raise HTTPException(status_code=404, detail="Dashboard not found.")
+    if payload.name is not None:
+        dash.name = payload.name.strip()
+    if payload.description is not None:
+        dash.description = payload.description
+    if payload.theme_config is not None:
+        dash.theme_config = payload.theme_config
+    if payload.filter_config is not None:
+        dash.filter_config = payload.filter_config
+    if payload.visuals is not None:
+        dash.visuals = payload.visuals
+    dash.version = (dash.version or 1) + 1
+    db.commit()
+    db.refresh(dash)
+    return {"id": dash.id, "name": dash.name, "version": dash.version}
+
+
+@router.delete("/api/dashboards/{dashboard_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_dashboard(
+    dashboard_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    dash = db.query(Dashboard).filter(Dashboard.id == dashboard_id, Dashboard.user_id == current_user.id).first()
+    if not dash:
+        raise HTTPException(status_code=404, detail="Dashboard not found.")
+    db.delete(dash)
+    db.commit()
+
+
+# ---------- Server-Side Filtered Query & CSV Export ----------
+@router.post("/api/dashboards/query")
+def query_dashboard_data(
+    payload: DashboardQueryRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ds = _get_user_dataset(payload.dataset_id, db, current_user)
+    df = load_active_dataframe(ds)
+    filtered = apply_filters(df, payload.filters)
+
+    cat_cols = [c for c in df.columns if df[c].dtype == object and 2 <= df[c].nunique(dropna=True) <= 40]
+    num_cols = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])]
+    metric = payload.primary_metric if payload.primary_metric in num_cols else (num_cols[0] if num_cols else None)
+
+    kpi_summary = {"total_records": len(df), "filtered_records": len(filtered), "total": 0, "average": 0, "max": 0}
+    if metric and len(filtered) > 0:
+        s = pd.to_numeric(filtered[metric], errors="coerce").dropna()
+        if len(s) > 0:
+            kpi_summary.update({
+                "total": safe_to_python(s.sum()),
+                "average": safe_to_python(s.mean()),
+                "max": safe_to_python(s.max()),
+            })
+
+    # Compute filter options from full dataset
+    filter_options = {c: sorted([str(v) for v in df[c].dropna().unique()[:25]]) for c in cat_cols[:6]}
+    hierarchies = detect_hierarchies(df, cat_cols)
+
+    visual_results = {}
+    for v in payload.visuals:
+        vid = v.get("id")
+        dim = v.get("dimension")
+        meas = v.get("measure") or metric
+        agg = v.get("agg", "sum")
+        sec = v.get("secondary_measure")
+        if vid and dim:
+            visual_results[vid] = aggregate_visual_data(filtered, dim, meas or "", agg, sec)
+
+    return {
+        "kpis": kpi_summary,
+        "filter_options": filter_options,
+        "hierarchies": hierarchies,
+        "visual_data": visual_results,
+    }
+
+
+@router.post("/api/dashboards/export-csv")
+def export_filtered_csv(
+    payload: DashboardQueryRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ds = _get_user_dataset(payload.dataset_id, db, current_user)
+    csv_bytes = export_filtered_csv_bytes(ds, payload.filters)
+    return Response(
+        content=csv_bytes,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{ds.name}_filtered.csv"'},
+    )
+
+
+# ---------- Formula Studio (Saved Measures) ----------
+@router.get("/api/measures/{dataset_id}")
+def list_measures(
+    dataset_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ds = _get_user_dataset(dataset_id, db, current_user)
+    df = load_active_dataframe(ds)
+    items = (
+        db.query(SavedMeasure)
+        .filter(SavedMeasure.dataset_id == dataset_id, SavedMeasure.user_id == current_user.id)
+        .order_by(SavedMeasure.created_at.desc())
+        .all()
+    )
+    out = []
+    for m in items:
+        try:
+            val = evaluate_metric_expression(m.expression, df)
+        except Exception:
+            val = m.last_value
+        out.append({
+            "id": m.id,
+            "name": m.name,
+            "expression": m.expression,
+            "description": m.description,
+            "format_type": m.format_type,
+            "value": val,
+            "created_at": m.created_at,
+        })
+    return out
+
+
+@router.post("/api/measures/{dataset_id}", status_code=status.HTTP_201_CREATED)
+def create_measure(
+    dataset_id: str,
+    payload: MeasureCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ds = _get_user_dataset(dataset_id, db, current_user)
+    df = load_active_dataframe(ds)
+    try:
+        val = evaluate_metric_expression(payload.expression, df)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    measure = SavedMeasure(
+        user_id=current_user.id,
+        dataset_id=dataset_id,
+        name=payload.name.strip(),
+        expression=payload.expression.strip(),
+        description=payload.description,
+        format_type=payload.format_type,
+        last_value=val,
+    )
+    db.add(measure)
+    db.commit()
+    db.refresh(measure)
+    return {"id": measure.id, "name": measure.name, "expression": measure.expression, "value": val, "format_type": measure.format_type}
+
+
+@router.post("/api/measures/{dataset_id}/suggest")
+def suggest_measure(
+    dataset_id: str,
+    payload: MeasureSuggestRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ds = _get_user_dataset(dataset_id, db, current_user)
+    df = load_active_dataframe(ds)
+    return suggest_formula_from_nl(payload.prompt, df)
+
+
+@router.delete("/api/measures/{measure_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_measure(
+    measure_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    m = db.query(SavedMeasure).filter(SavedMeasure.id == measure_id, SavedMeasure.user_id == current_user.id).first()
+    if not m:
+        raise HTTPException(status_code=404, detail="Measure not found.")
+    db.delete(m)
+    db.commit()
+
+
+# ---------- Data Modelling Studio ----------
+@router.get("/api/models/schema")
+def get_data_model_schema(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    datasets = db.query(Dataset).filter(Dataset.user_id == current_user.id).order_by(Dataset.created_at.desc()).all()
+    tables = []
+    for ds in datasets:
+        try:
+            df = load_active_dataframe(ds)
+            cols = []
+            num_count = 0
+            for c in df.columns:
+                is_num = bool(pd.api.types.is_numeric_dtype(df[c]))
+                if is_num:
+                    num_count += 1
+                is_pk = bool(df[c].nunique(dropna=True) == len(df) and len(df) > 0 and ("id" in str(c).lower() or df[c].dtype == object))
+                cols.append({"name": str(c), "dtype": str(df[c].dtype), "is_pk": is_pk, "unique_count": int(df[c].nunique(dropna=True))})
+            table_role = "Fact Table" if num_count >= 2 else "Dimension Table"
+            tables.append({
+                "id": ds.id,
+                "name": ds.name,
+                "row_count": len(df),
+                "table_role": table_role,
+                "columns": cols,
+            })
+        except Exception:
+            continue
+
+    rels = db.query(DataRelationship).filter(DataRelationship.user_id == current_user.id).all()
+    return {
+        "tables": tables,
+        "relationships": [
+            {
+                "id": r.id,
+                "source_dataset_id": r.source_dataset_id,
+                "source_column": r.source_column,
+                "target_dataset_id": r.target_dataset_id,
+                "target_column": r.target_column,
+                "cardinality": r.cardinality,
+                "is_active": r.is_active,
+            }
+            for r in rels
+        ],
+    }
+
+
+@router.post("/api/models/relationships", status_code=status.HTTP_201_CREATED)
+def create_relationship(
+    payload: RelationshipCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    src = _get_user_dataset(payload.source_dataset_id, db, current_user)
+    tgt = _get_user_dataset(payload.target_dataset_id, db, current_user)
+    src_df = load_active_dataframe(src)
+    tgt_df = load_active_dataframe(tgt)
+
+    if payload.source_column not in src_df.columns:
+        raise HTTPException(status_code=400, detail=f"Column '{payload.source_column}' not found in '{src.name}'.")
+    if payload.target_column not in tgt_df.columns:
+        raise HTTPException(status_code=400, detail=f"Column '{payload.target_column}' not found in '{tgt.name}'.")
+
+    # Data type compatibility check
+    src_num = pd.api.types.is_numeric_dtype(src_df[payload.source_column])
+    tgt_num = pd.api.types.is_numeric_dtype(tgt_df[payload.target_column])
+    if src_num != tgt_num:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Incompatible data types between {src.name}.{payload.source_column} and {tgt.name}.{payload.target_column}.",
+        )
+
+    rel = DataRelationship(
+        user_id=current_user.id,
+        source_dataset_id=payload.source_dataset_id,
+        source_column=payload.source_column,
+        target_dataset_id=payload.target_dataset_id,
+        target_column=payload.target_column,
+        cardinality=payload.cardinality,
+        is_active=True,
+    )
+    db.add(rel)
+    db.commit()
+    db.refresh(rel)
+    return {"id": rel.id, "cardinality": rel.cardinality, "is_active": rel.is_active}
+
+
+@router.delete("/api/models/relationships/{rel_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_relationship(
+    rel_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    rel = db.query(DataRelationship).filter(DataRelationship.id == rel_id, DataRelationship.user_id == current_user.id).first()
+    if not rel:
+        raise HTTPException(status_code=404, detail="Relationship not found.")
+    db.delete(rel)
+    db.commit()

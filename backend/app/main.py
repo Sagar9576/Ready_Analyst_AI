@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.database import init_db
-from app.routers import analyses, auth, bi, chat, datasets, reports
+from app.routers import analyses, auth, bi, chat, dashboards, datasets, reports
 from app.services.llm_service import llm_service
 
 logging.basicConfig(
@@ -43,6 +43,7 @@ app.include_router(analyses.router)
 app.include_router(chat.router)
 app.include_router(reports.router)
 app.include_router(bi.router)
+app.include_router(dashboards.router)
 
 
 @app.get("/api/health")
