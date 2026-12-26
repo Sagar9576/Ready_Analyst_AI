@@ -97,8 +97,12 @@ def test_full_7_agent_pipeline_and_user_isolation():
     assert len(dashboard["agents"]) == 7
     assert all(a["status"] == "completed" for a in dashboard["agents"])
 
-    # 4. Authenticated PDF, Excel, Chat, and BI Studio checks for Alice
+    # 4. Authenticated PDF, Excel, Chat (max profit + typo + strategy), and BI Studio checks for Alice
     assert client.post(f"/api/chat/{analysis_id}", headers=headers_a, json={"question": "What are the major data quality problems?"}).status_code == 200
+    max_p = client.post(f"/api/chat/{analysis_id}", headers=headers_a, json={"question": "max profir"})
+    assert max_p.status_code == 200 and "maximum" in max_p.json()["content"].lower()
+    strat = client.post(f"/api/chat/{analysis_id}", headers=headers_a, json={"question": "how to increase sales and make maximum profit"})
+    assert strat.status_code == 200 and "double down" in strat.json()["content"].lower()
     assert client.get(f"/api/reports/{analysis_id}/pdf", headers=headers_a).status_code == 200
     assert client.get(f"/api/reports/{analysis_id}/excel", headers=headers_a).status_code == 200
     assert client.post(
