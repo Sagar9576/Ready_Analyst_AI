@@ -30,7 +30,7 @@ def _register_user(prefix: str) -> dict:
     email = f"{prefix}_{uuid.uuid4().hex[:8]}@example.com"
     res = client.post(
         "/api/auth/register",
-        json={"email": email, "full_name": f"User {prefix}", "password": "password123"},
+        json={"email": email, "full_name": f"User {prefix}", "password": "Password@123"},
     )
     assert res.status_code == 201, res.text
     token = res.json()["access_token"]
@@ -173,16 +173,22 @@ def test_full_7_agent_pipeline_and_user_isolation():
     assert schema_res.status_code == 200
     assert len(schema_res.json()["tables"]) >= 1
 
-    # 8. Change Password flow
+    # 8. Change Password flow (strong policy enforced)
+    weak_pw = client.post(
+        "/api/auth/change-password",
+        headers=headers_a,
+        json={"current_password": "Password@123", "new_password": "weakpassword"},
+    )
+    assert weak_pw.status_code == 400
     bad_pw = client.post(
         "/api/auth/change-password",
         headers=headers_a,
-        json={"current_password": "wrongpassword", "new_password": "newpassword123"},
+        json={"current_password": "wrongpassword", "new_password": "NewPassword@456"},
     )
     assert bad_pw.status_code == 400
     ok_pw = client.post(
         "/api/auth/change-password",
         headers=headers_a,
-        json={"current_password": "password123", "new_password": "newpassword123"},
+        json={"current_password": "Password@123", "new_password": "NewPassword@456"},
     )
     assert ok_pw.status_code == 200

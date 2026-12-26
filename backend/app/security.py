@@ -25,6 +25,21 @@ def hash_password(password: str) -> str:
     return f"pbkdf2_sha256${salt}${dk.hex()}"
 
 
+def validate_strong_password(password: str) -> None:
+    """Enforce strong password: min 8 chars, uppercase, lowercase, number, and special symbol."""
+    if (
+        len(password) < 8
+        or not re.search(r"[A-Z]", password)
+        or not re.search(r"[a-z]", password)
+        or not re.search(r"[0-9]", password)
+        or not re.search(r"[^A-Za-z0-9]", password)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password must be at least 8 characters and include uppercase, lowercase, a number, and a special symbol.",
+        )
+
+
 def verify_password(password: str, stored_hash: str) -> bool:
     try:
         scheme, salt, hex_hash = stored_hash.split("$", 2)

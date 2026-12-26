@@ -19,8 +19,14 @@ export const SettingsPage: React.FC = () => {
     e.preventDefault();
     setPwError(null);
     setPwMessage(null);
-    if (newPassword.length < 6) {
-      setPwError('New password must be at least 6 characters.');
+    if (
+      newPassword.length < 8 ||
+      !/[A-Z]/.test(newPassword) ||
+      !/[a-z]/.test(newPassword) ||
+      !/[0-9]/.test(newPassword) ||
+      !/[^A-Za-z0-9]/.test(newPassword)
+    ) {
+      setPwError('Password must be at least 8 characters and include uppercase, lowercase, a number, and a special symbol.');
       return;
     }
     if (newPassword !== confirmPassword) {

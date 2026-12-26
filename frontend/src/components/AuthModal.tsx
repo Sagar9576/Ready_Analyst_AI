@@ -114,13 +114,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
+                placeholder="Min 8 chars: A-Z, a-z, 0-9, symbol"
                 className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
               />
             </div>
+            {mode === 'register' && (
+              <p className="mt-1 text-[11px] text-slate-400">
+                Must include uppercase, lowercase, number, and special symbol (min 8 chars).
+              </p>
+            )}
           </div>
 
           {error && <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">{error}</div>}

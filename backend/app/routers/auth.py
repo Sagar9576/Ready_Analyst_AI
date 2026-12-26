@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import User
 from app.schemas import AuthResponse, UserLogin, UserOut, UserRegister
-from app.security import create_access_token, get_current_user, hash_password, verify_password
+from app.security import create_access_token, get_current_user, hash_password, validate_strong_password, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
@@ -22,6 +22,7 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="An account with this email already exists.",
         )
+    validate_strong_password(payload.password)
     user = User(
         email=payload.email.lower(),
         full_name=payload.full_name.strip(),
@@ -67,6 +68,7 @@ def change_password(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="New password must be different from current password.",
         )
+    validate_strong_password(payload.new_password)
     current_user.hashed_password = hash_password(payload.new_password)
     db.commit()
     return {"status": "ok", "message": "Password updated successfully."}
