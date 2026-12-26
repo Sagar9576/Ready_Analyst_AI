@@ -27,7 +27,7 @@ interface SidebarProps {
 const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'upload', label: 'Upload Dataset', icon: UploadCloud },
-  { id: 'powerbi', label: 'Ready Dash', icon: PieChart },
+  { id: 'powerbi', label: 'Ready Dash Studio', icon: PieChart },
   { id: 'bi', label: 'BI & MIS Studio', icon: Table2 },
   { id: 'history', label: 'Analysis History', icon: History },
   { id: 'agents', label: 'AI Agents', icon: Bot },

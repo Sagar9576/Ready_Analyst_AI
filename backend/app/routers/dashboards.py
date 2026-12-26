@@ -17,7 +17,7 @@ from app.services.dashboard_engine import (
 from app.services.file_processor import safe_to_python
 from app.services.formula_engine import evaluate_metric_expression, suggest_formula_from_nl
 
-router = APIRouter(tags=["Power BI Studio, Measures & Data Modelling"])
+router = APIRouter(tags=["Ready Dash Studio, Measures & Data Modelling"])
 
 
 # ---------- Schemas ----------

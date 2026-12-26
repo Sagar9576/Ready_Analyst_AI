@@ -18,8 +18,8 @@ KPI summary cards, domain detection, executive summary, key findings, prioritize
 
 ![Executive Overview Dashboard](docs/screenshots/overview.png)
 
-### 2. Ready Dash — Branded Executive Dashboard Builder
-Upload a company name and logo to automatically extract the brand color palette and dynamically theme an interactive executive dashboard with custom visuals, cross-filtering slicers, drill-down, Formula Studio, Data Modelling, and print-ready export.
+### 2. Ready Dash Studio — Branded Executive Dashboard Builder
+Upload a company name and logo to automatically extract the brand color palette and dynamically theme an interactive executive dashboard with a 3-pane Manual Dashboard Editor, custom visuals, cross-filtering slicers, drill-down, Formula Studio, Data Modelling, and print-ready export.
 
 ![Ready Dash Studio](docs/screenshots/powerbi_studio.png)
 
