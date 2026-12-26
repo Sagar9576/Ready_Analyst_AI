@@ -206,8 +206,10 @@ def answer_analyst_question(analysis: AnalysisRun, dataset: Dataset, question: s
     if is_strategy_q:
         bullets: List[str] = []
         if matched_cat and primary_metric:
+            temp_df = df[[matched_cat, primary_metric]].copy()
+            temp_df[matched_cat] = temp_df[matched_cat].astype(str).str.strip().str.title()
             grouped = (
-                df.groupby(matched_cat, dropna=True)[primary_metric]
+                temp_df.groupby(matched_cat, dropna=True)[primary_metric]
                 .sum()
                 .reset_index()
                 .sort_values(primary_metric, ascending=False)
@@ -216,16 +218,14 @@ def answer_analyst_question(analysis: AnalysisRun, dataset: Dataset, question: s
                 top_seg = grouped.iloc[0]
                 low_seg = grouped.iloc[-1]
                 bullets.append(
-                    f"1. Double down on top performer: '{top_seg[matched_cat]}' leads {primary_metric} at {safe_to_python(top_seg[primary_metric]):,.2f}. "
-                    f"Expand inventory, marketing, and upsell bundles here."
+                    f"• Focus on your winner: '{top_seg[matched_cat]}' brings the highest {primary_metric} ({safe_to_python(top_seg[primary_metric]):,.0f}). Put more stock and ads here."
                 )
                 bullets.append(
-                    f"2. Close the gap on underperformer: '{low_seg[matched_cat]}' has the lowest {primary_metric} ({safe_to_python(low_seg[primary_metric]):,.2f}). "
-                    f"Audit pricing, conversion friction, or regional demand."
+                    f"• Fix the weakest area: '{low_seg[matched_cat]}' is lowest ({safe_to_python(low_seg[primary_metric]):,.0f}). Check its pricing, offers, or demand."
                 )
                 evidence["chart"] = {
                     "type": "bar",
-                    "title": f"{primary_metric} by {matched_cat} (Focus Areas)",
+                    "title": f"{primary_metric} by {matched_cat}",
                     "data": [{"name": str(r[matched_cat]), "value": safe_to_python(r[primary_metric])} for _, r in grouped.head(5).iterrows()],
                 }
 
@@ -233,18 +233,16 @@ def answer_analyst_question(analysis: AnalysisRun, dataset: Dataset, question: s
         if sig_corrs:
             c0 = sig_corrs[0]
             bullets.append(
-                f"3. Leverage key statistical driver: {c0['feature_a']} and {c0['feature_b']} are strongly linked "
-                f"(r={c0['pearson_r']}, p={c0['p_value']}) — optimize {c0['feature_a']} to lift {c0['feature_b']}."
+                f"• Boost your main driver: {c0['feature_a']} strongly drives {c0['feature_b']}. Growing {c0['feature_a']} will directly increase results."
             )
 
         recs = insights.get("recommendations", [])
         if recs:
-            bullets.append(f"4. Priority action: [{recs[0]['priority']}] {recs[0]['title']} — {recs[0]['action']}")
+            bullets.append(f"• Next step: {recs[0]['title']} — review performance separately by {matched_cat or 'segment'}.")
 
         evidence["strategy_points"] = bullets
         response_parts.append(
-            f"Based on your {analysis.detected_domain} dataset ({len(df):,} records), here is where to focus to grow {primary_metric}:\n"
-            + "\n".join(bullets)
+            f"Here are simple steps to grow your {primary_metric}:\n" + "\n".join(bullets)
         )
 
     # 6. Correlation / Why questions

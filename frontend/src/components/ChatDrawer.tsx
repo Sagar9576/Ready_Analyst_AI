@@ -106,7 +106,7 @@ export const ChatDrawer: React.FC<{ analysisId: string; open: boolean; onClose: 
                   : 'bg-slate-100 text-slate-800 border border-slate-200/60'
               }`}
             >
-              <div>{m.content}</div>
+              <div className="whitespace-pre-line">{m.content}</div>
               {m.evidence?.chart?.data?.length > 0 && (
                 <div className="mt-2.5 pt-2 border-t border-slate-200/80">
                   <div className="text-[11px] font-semibold text-slate-600 mb-1.5">{m.evidence?.chart?.title}</div>

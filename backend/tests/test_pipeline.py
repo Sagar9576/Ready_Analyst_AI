@@ -102,7 +102,7 @@ def test_full_7_agent_pipeline_and_user_isolation():
     max_p = client.post(f"/api/chat/{analysis_id}", headers=headers_a, json={"question": "max profir"})
     assert max_p.status_code == 200 and "maximum" in max_p.json()["content"].lower()
     strat = client.post(f"/api/chat/{analysis_id}", headers=headers_a, json={"question": "how to increase sales and make maximum profit"})
-    assert strat.status_code == 200 and "double down" in strat.json()["content"].lower()
+    assert strat.status_code == 200 and "focus on your winner" in strat.json()["content"].lower()
     assert client.get(f"/api/reports/{analysis_id}/pdf", headers=headers_a).status_code == 200
     assert client.get(f"/api/reports/{analysis_id}/excel", headers=headers_a).status_code == 200
     assert client.post(
