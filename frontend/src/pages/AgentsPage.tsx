@@ -10,7 +10,7 @@ export const AgentsPage: React.FC<{ analysis: AnalysisDashboard | null; onRefres
   if (!analysis) {
     return (
       <div className="card-surface p-8 text-center text-sm text-slate-500">
-        Upload a dataset to monitor the 7 specialized AI agents in real time.
+        Upload a dataset to monitor the 4 cost-optimized AI agents in real time.
       </div>
     );
   }
@@ -43,7 +43,7 @@ export const AgentsPage: React.FC<{ analysis: AnalysisDashboard | null; onRefres
       {/* Overall progress */}
       <div className="card-surface p-5">
         <div className="flex items-center justify-between text-xs font-medium text-slate-700 mb-2">
-          <span>Overall 7-Stage Pipeline Progress</span>
+          <span>Overall 4-Agent Consolidated Pipeline Progress</span>
           <span>{analysis.progress_percent}%</span>
         </div>
         <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">

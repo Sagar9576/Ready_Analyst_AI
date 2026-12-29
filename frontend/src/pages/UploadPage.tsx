@@ -33,7 +33,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({ onUploaded }) => {
       <div>
         <h1 className="text-xl font-bold text-slate-900">Upload Dataset</h1>
         <p className="text-sm text-slate-500 mt-1">
-          Drop a CSV, XLSX, XLS, or JSON file. Ready Analyst AI will automatically run all 7 specialized agents.
+          Drop a CSV, XLSX, XLS, or JSON file. Ready Analyst AI will automatically run all 4 consolidated AI agents.
         </p>
       </div>
 
@@ -105,7 +105,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({ onUploaded }) => {
           disabled={!file || uploading}
           className="w-full py-2.5 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors"
         >
-          {uploading ? 'Uploading & Launching 7 AI Agents...' : 'Start Autonomous 7-Step Analysis'}
+          {uploading ? 'Uploading & Launching 4 AI Agents...' : 'Start Autonomous 4-Agent Analysis'}
         </button>
       </form>
 

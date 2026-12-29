@@ -35,7 +35,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
         </div>
         <h2 className="text-lg font-bold text-slate-900">Welcome to Ready Analyst AI</h2>
         <p className="text-sm text-slate-500 mt-2">
-          Upload any CSV, Excel, or JSON dataset and our 7 autonomous AI agents will clean, transform, analyze, visualize,
+          Upload any CSV, Excel, or JSON dataset and our 4 cost-optimized AI agents will clean, transform, analyze, visualize,
           and generate executive insights automatically.
         </p>
         <button
@@ -67,7 +67,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
           </div>
           <p className="text-xs text-slate-500 mt-1">
             {analysis.status === 'completed'
-              ? 'All 7 autonomous agents completed successfully.'
+              ? 'All 4 autonomous agents completed successfully.'
               : `Workflow status: ${analysis.status} (${analysis.progress_percent}%)`}
           </p>
         </div>
@@ -106,7 +106,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
       {analysis.status !== 'completed' && (
         <div className="card-surface p-4">
           <div className="flex items-center justify-between text-xs font-medium text-slate-700 mb-2">
-            <span>Autonomous 7-Agent Pipeline Running (Step {analysis.current_step}/7)</span>
+            <span>Autonomous 4-Agent Pipeline Running (Step {analysis.current_step}/4)</span>
             <span>{analysis.progress_percent}%</span>
           </div>
           <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -339,7 +339,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
       {/* Agent Execution Logs Summary */}
       {section === 'quality' && agents && agents.length > 0 && (
         <div className="card-surface p-5">
-          <h2 className="text-sm font-semibold text-slate-900 mb-3">Agent Execution Logs (7-Stage Pipeline)</h2>
+          <h2 className="text-sm font-semibold text-slate-900 mb-3">Agent Execution Logs (4-Agent Consolidated Pipeline)</h2>
           <div className="overflow-x-auto border border-slate-200/80 rounded-lg">
             <table className="w-full text-xs text-left border-collapse">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">

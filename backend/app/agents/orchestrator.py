@@ -6,12 +6,8 @@ from typing import Any, Dict, List, TypedDict
 from sqlalchemy.orm import Session
 
 from app.agents.base import BaseAgent
-from app.agents.data_cleaning import DataCleaningAgent
-from app.agents.data_transformation import DataTransformationAgent
-from app.agents.data_understanding import DataUnderstandingAgent
-from app.agents.eda_agent import EDAAgent
+from app.agents.consolidated_agents import AnalyticsStatsAgent, DataPrepAgent
 from app.agents.insight_reporting import InsightReportingAgent
-from app.agents.statistical_analysis import StatisticalAnalysisAgent
 from app.agents.visualization_agent import VisualizationAgent
 from app.config import get_settings
 from app.database import SessionLocal
@@ -20,25 +16,26 @@ from app.services.file_processor import load_dataset, save_dataframe
 
 logger = logging.getLogger(__name__)
 
-AGENTS: List[BaseAgent] = [
-    DataUnderstandingAgent(),
-    DataCleaningAgent(),
-    DataTransformationAgent(),
-    EDAAgent(),
-    StatisticalAnalysisAgent(),
-    VisualizationAgent(),
-    InsightReportingAgent(),
-]
 
-STEP_FIELD_MAP = {
-    1: "understanding_output",
-    2: "cleaning_output",
-    3: "transformation_output",
-    4: "eda_output",
-    5: "statistical_output",
-    6: "visualization_output",
-    7: "insights_output",
-}
+def _make_viz_agent() -> BaseAgent:
+    a = VisualizationAgent()
+    a.step_number = 3
+    return a
+
+
+def _make_insight_agent() -> BaseAgent:
+    a = InsightReportingAgent()
+    a.step_number = 4
+    return a
+
+
+# 4 Cost-Optimized Consolidated Agents covering the full 7-stage analytics lifecycle
+AGENTS: List[BaseAgent] = [
+    DataPrepAgent(),        # Step 1: Understanding + Cleaning + Transformation
+    AnalyticsStatsAgent(),  # Step 2: EDA + Statistical Hypothesis Testing
+    _make_viz_agent(),      # Step 3: Dynamic Visualization Selection
+    _make_insight_agent(),  # Step 4: Executive Insights & Reporting
+]
 
 
 class PipelineState(TypedDict, total=False):
@@ -49,7 +46,7 @@ class PipelineState(TypedDict, total=False):
 
 
 class AgentOrchestrator:
-    """Controls the 7-step autonomous workflow using LangGraph when available."""
+    """Controls the 4-agent autonomous workflow using LangGraph when available."""
 
     def __init__(self):
         self.settings = get_settings()
@@ -71,6 +68,30 @@ class AgentOrchestrator:
             )
         db.commit()
 
+    def _is_step_cached(self, analysis: AnalysisRun, step_number: int) -> bool:
+        if step_number == 1:
+            return analysis.understanding_output is not None and analysis.cleaning_output is not None and analysis.transformation_output is not None
+        if step_number == 2:
+            return analysis.eda_output is not None and analysis.statistical_output is not None
+        if step_number == 3:
+            return analysis.visualization_output is not None
+        if step_number == 4:
+            return analysis.insights_output is not None
+        return False
+
+    def _hydrate_context_from_db(self, analysis: AnalysisRun, step_number: int, context: Dict[str, Any]) -> None:
+        if step_number == 1:
+            context["understanding_output"] = analysis.understanding_output
+            context["cleaning_output"] = analysis.cleaning_output
+            context["transformation_output"] = analysis.transformation_output
+        elif step_number == 2:
+            context["eda_output"] = analysis.eda_output
+            context["statistical_output"] = analysis.statistical_output
+        elif step_number == 3:
+            context["visualization_output"] = analysis.visualization_output
+        elif step_number == 4:
+            context["insights_output"] = analysis.insights_output
+
     def _execute_single_agent(self, db: Session, analysis: AnalysisRun, dataset: Dataset, agent: BaseAgent, context: Dict[str, Any]) -> None:
         log = (
             db.query(AgentExecutionLog)
@@ -80,10 +101,8 @@ class AgentOrchestrator:
             )
             .first()
         )
-        # Skip already-completed steps when resuming a workflow
-        field_name = STEP_FIELD_MAP[agent.step_number]
-        if log and log.status == "completed" and getattr(analysis, field_name) is not None:
-            context[field_name] = getattr(analysis, field_name)
+        if log and log.status == "completed" and self._is_step_cached(analysis, agent.step_number):
+            self._hydrate_context_from_db(analysis, agent.step_number, context)
             return
 
         start_ts = time.perf_counter()
@@ -99,27 +118,35 @@ class AgentOrchestrator:
         analysis.progress_percent = int(((agent.step_number - 1) / len(AGENTS)) * 100) + 5
         db.commit()
 
-        # Retry up to 2 times for resilience
         last_exc = None
         for attempt in range(2):
             try:
                 output = agent.run(context)
                 duration = round(time.perf_counter() - start_ts, 3)
-                context[field_name] = output.data
-                setattr(analysis, field_name, output.data)
 
-                # Persist cleaned & transformed datasets without touching original file
                 if agent.step_number == 1:
-                    domain = output.data.get("detected_domain", "General Analytics")
+                    analysis.understanding_output = output.data["understanding_output"]
+                    analysis.cleaning_output = output.data["cleaning_output"]
+                    analysis.transformation_output = output.data["transformation_output"]
+                    domain = analysis.understanding_output.get("detected_domain", "General Analytics")
                     analysis.detected_domain = domain
                     dataset.detected_domain = domain
-                elif agent.step_number == 2 and "cleaned_df" in context:
-                    cleaned_path = self.settings.storage_path / "cleaned" / f"{dataset.id}_cleaned.csv"
-                    dataset.cleaned_path = save_dataframe(context["cleaned_df"], cleaned_path)
-                    analysis.data_quality_score = float(output.data.get("data_quality_score", 0.0))
-                elif agent.step_number == 3 and "transformed_df" in context:
-                    transformed_path = self.settings.storage_path / "transformed" / f"{dataset.id}_transformed.csv"
-                    dataset.transformed_path = save_dataframe(context["transformed_df"], transformed_path)
+                    if "cleaned_df" in context:
+                        cleaned_path = self.settings.storage_path / "cleaned" / f"{dataset.id}_cleaned.csv"
+                        dataset.cleaned_path = save_dataframe(context["cleaned_df"], cleaned_path)
+                        analysis.data_quality_score = float(analysis.cleaning_output.get("data_quality_score", 0.0))
+                    if "transformed_df" in context:
+                        transformed_path = self.settings.storage_path / "transformed" / f"{dataset.id}_transformed.csv"
+                        dataset.transformed_path = save_dataframe(context["transformed_df"], transformed_path)
+                elif agent.step_number == 2:
+                    analysis.eda_output = output.data["eda_output"]
+                    analysis.statistical_output = output.data["statistical_output"]
+                elif agent.step_number == 3:
+                    context["visualization_output"] = output.data
+                    analysis.visualization_output = output.data
+                elif agent.step_number == 4:
+                    context["insights_output"] = output.data
+                    analysis.insights_output = output.data
 
                 if log:
                     log.status = "completed"
@@ -149,7 +176,7 @@ class AgentOrchestrator:
         raise RuntimeError(analysis.error_message)
 
     def run_workflow(self, analysis_id: str) -> None:
-        """Execute (or resume) the full 7-step autonomous workflow in a fresh DB session."""
+        """Execute (or resume) the 4-agent autonomous workflow in a fresh DB session."""
         db = SessionLocal()
         try:
             analysis = db.query(AnalysisRun).filter(AnalysisRun.id == analysis_id).first()
@@ -176,7 +203,6 @@ class AgentOrchestrator:
                 "transformed_df": load_dataset(dataset.transformed_path, "csv") if dataset.transformed_path and Path(dataset.transformed_path).exists() else original_df.copy(),
             }
 
-            # Build and execute LangGraph StateGraph if installed, else sequential fallback
             try:
                 from langgraph.graph import END, StateGraph
 

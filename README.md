@@ -37,14 +37,11 @@ Real-time visibility into all 7 LangGraph-orchestrated agents, including executi
 
 ## Core Capabilities
 
-- **7-Stage Autonomous Pipeline**:
-  1. `DataUnderstandingAgent` — Schema profiling, semantic type inference, domain detection, and target identification.
-  2. `DataCleaningAgent` — Non-destructive cleaning (original file preserved), deduplication, median/mode imputation, IQR outlier flagging, and transparent Data Quality Score.
-  3. `DataTransformationAgent` — Datetime decomposition, domain feature engineering, encoding validation, and Z-score standardization.
-  4. `EDAAgent` — Descriptive statistics, histogram distributions, correlation matrices, categorical breakdowns, and time-series trends.
-  5. `StatisticalAnalysisAgent` — Pearson correlation significance, Welch's t-test / One-way ANOVA, Shapiro-Wilk normality tests, and statistical limitations.
-  6. `VisualizationAgent` — Dynamic chart selection (area, bar, histogram, donut, scatter, quartile summary, and correlation heatmap).
-  7. `InsightReportingAgent` — Executive summary, risks, opportunities, recommendations, and downloadable PDF & Excel reports.
+- **4-Agent Cost-Optimized Autonomous Pipeline** (covering all 7 analytics stages in 4 streamlined LangGraph nodes):
+  1. `DataPrepAgent` — Schema profiling, domain detection, non-destructive cleaning, deduplication, imputation, IQR outlier flagging, Data Quality Score, and feature engineering.
+  2. `AnalyticsStatsAgent` — Descriptive statistics, distributions, correlation matrices, time trends, Pearson significance, Welch's t-test / One-way ANOVA, and Shapiro-Wilk normality tests.
+  3. `VisualizationAgent` — Dynamic chart selection (area, bar, histogram, donut, scatter, quartile summary, and correlation heatmap).
+  4. `InsightReportingAgent` — Executive summary, risks, opportunities, recommendations, and downloadable PDF & Excel reports.
 - **Natural Language Data Analyst**: Grounded Q&A chat backed by deterministic dataset calculations (no fabricated metrics).
 - **Enterprise Authentication & Isolation**: Strict JWT authentication with PBKDF2-HMAC-SHA256 hashing and complete per-user data isolation.
 
