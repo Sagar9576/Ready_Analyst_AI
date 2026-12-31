@@ -1,22 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bot,
+  Cpu,
   Database,
   FileSpreadsheet,
-  History,
+  FolderKanban,
   LayoutDashboard,
   MessageSquareText,
-  Moon,
   PieChart,
   PlayCircle,
   Search,
   Settings,
-  Sun,
   Table2,
   UploadCloud,
   X,
 } from 'lucide-react';
-import { useTheme } from '../lib/theme';
 import type { AnalysisSummary, User } from '../types';
 import type { NavTab } from './Sidebar';
 
@@ -51,7 +48,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const [query, setQuery] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const { setMode } = useTheme();
   const canWrite = (user.role || 'analyst') !== 'viewer';
 
   useEffect(() => {
@@ -64,20 +60,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   const commands = useMemo<CommandItem[]>(() => {
     const navItems: CommandItem[] = [
-      { id: 'nav-overview', label: 'Go to Overview Dashboard', group: 'Navigation', keywords: 'home kpi summary', icon: LayoutDashboard, action: () => onNavigate('overview') },
+      { id: 'nav-overview', label: 'Overview Dashboard', group: 'Navigation', keywords: 'home kpi summary', icon: LayoutDashboard, action: () => onNavigate('overview') },
       ...(canWrite
         ? [{ id: 'nav-upload', label: 'Upload New Dataset', group: 'Actions', keywords: 'csv excel json import', icon: UploadCloud, action: () => onNavigate('upload') }]
         : []),
-      { id: 'nav-history', label: 'My Datasets & Analysis History', group: 'Navigation', keywords: 'datasets history files', icon: History, action: () => onNavigate('history') },
-      { id: 'nav-agents', label: 'AI Analysis Pipeline (7 Stages)', group: 'Navigation', keywords: 'agents workflow status', icon: Bot, action: () => onNavigate('agents') },
-      { id: 'nav-dash', label: 'Ready Dash Studio (Dashboard Builder)', group: 'Navigation', keywords: 'dashboards charts powerbi', icon: PieChart, action: () => onNavigate('powerbi') },
-      { id: 'nav-bi', label: 'BI & MIS Studio (SQL, Pivot, Automation)', group: 'Navigation', keywords: 'sql pivot schedule automation', icon: Table2, action: () => onNavigate('bi') },
+      { id: 'nav-history', label: 'My Datasets & Analysis History', group: 'Navigation', keywords: 'datasets history files', icon: FolderKanban, action: () => onNavigate('history') },
+      { id: 'nav-agents', label: 'AI Analysis Pipeline (7 Stages)', group: 'Navigation', keywords: 'agents workflow status', icon: Cpu, action: () => onNavigate('agents') },
+      { id: 'nav-dash', label: 'Dashboards Studio (Ready Dash)', group: 'Navigation', keywords: 'dashboards charts builder', icon: PieChart, action: () => onNavigate('powerbi') },
+      { id: 'nav-bi', label: 'BI / MIS Studio (SQL, Pivot, Automation)', group: 'Navigation', keywords: 'sql pivot schedule automation', icon: Table2, action: () => onNavigate('bi') },
       { id: 'nav-reports', label: 'Reports & Exports (PDF / Excel)', group: 'Navigation', keywords: 'pdf excel export download', icon: FileSpreadsheet, action: () => onNavigate('reports') },
-      { id: 'nav-demo', label: 'Open LinkedIn Demo Studio', group: 'Actions', keywords: 'demo walkthrough presentation', icon: PlayCircle, action: () => onNavigate('demo') },
-      { id: 'nav-settings', label: 'Workspace Settings & Security', group: 'Navigation', keywords: 'password profile theme', icon: Settings, action: () => onNavigate('settings') },
-      { id: 'act-chat', label: 'Ask AI Analyst (Natural Language)', group: 'Actions', keywords: 'chat question ai', icon: MessageSquareText, action: onOpenChat },
-      { id: 'theme-dark', label: 'Switch to Midnight Emerald Dark Theme', group: 'Appearance', keywords: 'dark mode night', icon: Moon, action: () => setMode('dark') },
-      { id: 'theme-light', label: 'Switch to Soft Mint Light Theme', group: 'Appearance', keywords: 'light mode day', icon: Sun, action: () => setMode('light') },
+      { id: 'nav-demo', label: 'Open Showcase Mode', group: 'Actions', keywords: 'demo walkthrough presentation linkedin', icon: PlayCircle, action: () => onNavigate('demo') },
+      { id: 'nav-settings', label: 'Workspace Settings & Security', group: 'Navigation', keywords: 'password profile', icon: Settings, action: () => onNavigate('settings') },
+      { id: 'act-chat', label: 'Ask AI Analyst', group: 'Actions', keywords: 'chat question ai', icon: MessageSquareText, action: onOpenChat },
     ];
 
     const datasetItems: CommandItem[] = analyses.slice(0, 8).map((a) => ({
@@ -90,7 +84,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     }));
 
     return [...navItems, ...datasetItems];
-  }, [analyses, canWrite, onNavigate, onOpenChat, onSelectAnalysis, setMode]);
+  }, [analyses, canWrite, onNavigate, onOpenChat, onSelectAnalysis]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -133,30 +127,30 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-[#25352D]/35 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label="Command palette"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-2xl border border-ra-border bg-ra-surface shadow-2xl overflow-hidden"
+        className="w-full max-w-xl rounded-xl border border-ed-border bg-ed-surface shadow-editorial-lg overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-ra-border">
-          <Search className="w-4 h-4 text-emeraldBrand-primary shrink-0" />
+        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-ed-border bg-ed-canvasSoft">
+          <Search className="w-4 h-4 text-ed-forest shrink-0" />
           <input
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search pages, datasets, actions, or theme..."
-            className="w-full bg-transparent text-sm text-ra-text placeholder:text-ra-textMuted focus:outline-none border-none"
+            placeholder="Jump to a page, dataset, or analytical action..."
+            className="w-full bg-transparent text-sm text-ed-ink placeholder:text-ed-inkMuted focus:outline-none border-none"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label="Close command palette"
-            className="p-1 rounded-md text-ra-textMuted hover:text-ra-text"
+            className="p-1 rounded-md text-ed-inkMuted hover:text-ed-ink"
           >
             <X className="w-4 h-4" />
           </button>
@@ -164,7 +158,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
         <div className="max-h-80 overflow-y-auto p-2 space-y-1">
           {filtered.length === 0 ? (
-            <div className="py-8 text-center text-xs text-ra-textMuted">No matching commands found.</div>
+            <div className="py-8 text-center text-xs text-ed-inkMuted">No matching commands found.</div>
           ) : (
             filtered.map((item, idx) => {
               const Icon = item.icon;
@@ -178,17 +172,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     item.action();
                     onClose();
                   }}
-                  className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left text-xs transition-colors ${
+                  className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-left text-xs transition-colors ${
                     active
-                      ? 'bg-emerald-500/15 text-emeraldBrand-primary font-semibold'
-                      : 'text-ra-textSecondary hover:bg-ra-bgSecondary'
+                      ? 'bg-ed-forest text-[#FDFDFC] font-semibold'
+                      : 'text-ed-inkSecondary hover:bg-ed-canvasSoft'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     <Icon className="w-4 h-4 shrink-0" />
                     <span className="truncate">{item.label}</span>
                   </span>
-                  <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-ra-bgSecondary text-ra-textMuted shrink-0">
+                  <span
+                    className={`text-[10px] uppercase tracking-wider px-2 py-0.5 rounded shrink-0 ${
+                      active ? 'bg-white/15 text-[#B9D6C5]' : 'bg-ed-canvasSoft text-ed-inkMuted'
+                    }`}
+                  >
                     {item.group}
                   </span>
                 </button>
@@ -197,7 +195,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           )}
         </div>
 
-        <div className="px-4 py-2 border-t border-ra-border bg-ra-bgSecondary flex items-center justify-between text-[11px] text-ra-textMuted">
+        <div className="px-4 py-2 border-t border-ed-border bg-ed-canvasSoft flex items-center justify-between text-[11px] text-ed-inkMuted">
           <span>Use ↑↓ to navigate, Enter to run</span>
           <span>ESC to close</span>
         </div>

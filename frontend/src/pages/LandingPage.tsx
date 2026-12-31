@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   BarChart3,
-  Bot,
   CheckCircle2,
   Database,
   FileSpreadsheet,
@@ -10,11 +9,9 @@ import {
   MessageSquareText,
   Play,
   ShieldCheck,
-  Sparkles,
+  SlidersHorizontal,
   Table2,
   TrendingUp,
-  UploadCloud,
-  Wand2,
 } from 'lucide-react';
 import {
   Area,
@@ -27,8 +24,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { BrandMark, ThemeSwitcher } from '../components/BrandMark';
-import { CHART_PALETTE, getChartTheme, useTheme } from '../lib/theme';
+import { BrandMark } from '../components/BrandMark';
+import { CHART_PALETTE, EDITORIAL_CHART_THEME } from '../lib/theme';
 
 interface LandingPageProps {
   onSignIn: () => void;
@@ -36,25 +33,14 @@ interface LandingPageProps {
   onExploreDemo: () => void;
 }
 
-const PIPELINE_STEPS = [
-  { step: '01', name: 'Upload', desc: 'CSV, XLSX, XLS, JSON, SQLite, REST' },
-  { step: '02', name: 'Understand', desc: 'Schema, semantic types & domain' },
-  { step: '03', name: 'Clean', desc: 'Nulls, duplicates, dates & outliers' },
-  { step: '04', name: 'Transform', desc: 'Features, time parts & encoding' },
-  { step: '05', name: 'Analyze', desc: 'EDA, correlations & hypothesis tests' },
-  { step: '06', name: 'Visualize', desc: 'Dynamic domain-matched charts' },
-  { step: '07', name: 'Insights', desc: 'Executive findings, PDF & Excel' },
-];
-
-const FEATURES = [
-  { icon: Database, title: 'AI-Powered Data Understanding', desc: 'Automatically detects schema, numeric/categorical/date semantics, identifiers, and business domain.' },
-  { icon: ShieldCheck, title: 'Automated Data Cleaning', desc: 'Reconciles duplicates, invalid values, and missing cells while preserving the original uploaded dataset.' },
-  { icon: BarChart3, title: 'Exploratory Data Analysis', desc: 'Computes distributions, quartiles, trends, group comparisons, and anomalies deterministically in Python.' },
-  { icon: TrendingUp, title: 'Statistical Analysis', desc: 'Runs Pearson/Spearman correlations, ANOVA, t-tests, chi-square, regression, and forecasting with effect sizes.' },
-  { icon: Layers, title: 'Dynamic Dashboard Builder', desc: 'Auto-generates Ready Dash layouts with drag-and-drop editing, slicers, drill-down, and saved versions.' },
-  { icon: Table2, title: 'BI & MIS Studio', desc: 'Interactive SQL Lab, Pivot Tables, multi-table JOINs, DAX-like formula studio, and scheduled reports.' },
-  { icon: MessageSquareText, title: 'Natural-Language Analytics', desc: 'Ask plain-English questions and receive evidence-backed answers, charts, and statistical caveats.' },
-  { icon: FileSpreadsheet, title: 'Validated Report Exports', desc: 'Exports multi-page PDF and Excel workbooks with formula-injection protection and reconciliation checks.' },
+const SEVEN_AGENTS = [
+  { step: '01', name: 'Data Understanding', desc: 'Infers schema, semantic column roles, identifiers & business domain.' },
+  { step: '02', name: 'Data Cleaning', desc: 'Tracks nulls, removes duplicates, reconciles invalid entries & outliers.' },
+  { step: '03', name: 'Data Transformation', desc: 'Standardizes dates, extracts time features & prepares clean structures.' },
+  { step: '04', name: 'Exploratory Analysis', desc: 'Computes distributions, quartiles, group comparisons & trends.' },
+  { step: '05', name: 'Statistical Analysis', desc: 'Runs Pearson/Spearman, ANOVA, t-tests, chi-square & effect sizes.' },
+  { step: '06', name: 'Visualization Engine', desc: 'Selects domain-appropriate charts, KPIs & interactive slicers.' },
+  { step: '07', name: 'Insight Reporting', desc: 'Synthesizes findings, recommendations & validated PDF/Excel reports.' },
 ];
 
 type DemoDomain = 'hr' | 'railway' | 'ecommerce' | 'healthcare' | 'entertainment' | 'sports';
@@ -64,21 +50,39 @@ const DEMO_DASHBOARDS: Record<
   {
     label: string;
     subtitle: string;
-    kpis: { label: string; value: string; delta: string }[];
+    kpis: { label: string; value: string; note: string }[];
     seriesLabel: string;
     data: { name: string; primary: number; secondary: number }[];
   }
 > = {
+  ecommerce: {
+    label: 'E-Commerce',
+    subtitle: 'Sample demonstration dataset — Sales, repeat orders & channel efficiency',
+    kpis: [
+      { label: 'Gross Sales', value: '₹2.18M', note: '+14.2% vs prior' },
+      { label: 'Repeat Rate', value: '30.2%', note: '+3.4 pts' },
+      { label: 'Avg Order Value', value: '₹1,840', note: '+5.1%' },
+      { label: 'Blended CAC', value: '₹298', note: '-8.2% cost' },
+    ],
+    seriesLabel: 'Category Revenue vs Prior Period (₹K)',
+    data: [
+      { name: 'Skincare', primary: 620, secondary: 490 },
+      { name: 'Electronics', primary: 540, secondary: 460 },
+      { name: 'Apparel', primary: 430, secondary: 375 },
+      { name: 'Home', primary: 350, secondary: 310 },
+      { name: 'Wellness', primary: 240, secondary: 205 },
+    ],
+  },
   hr: {
     label: 'HR Analytics',
-    subtitle: 'Demonstration dataset — Headcount, attrition & department retention',
+    subtitle: 'Sample demonstration dataset — Workforce retention & department distribution',
     kpis: [
-      { label: 'Total Employees', value: '1,240', delta: '+4.8% YoY' },
-      { label: 'Attrition Rate', value: '6.5%', delta: '-0.9 pts' },
-      { label: 'Avg Satisfaction', value: '4.2 / 5', delta: '+0.3 pts' },
-      { label: 'Open Roles Filled', value: '92%', delta: 'On target' },
+      { label: 'Total Employees', value: '1,240', note: '+4.8% YoY' },
+      { label: 'Attrition Rate', value: '6.5%', note: '-0.9 pts' },
+      { label: 'Satisfaction', value: '4.2 / 5', note: '+0.3 pts' },
+      { label: 'Roles Filled', value: '92%', note: 'On target' },
     ],
-    seriesLabel: 'Headcount vs Retained by Department',
+    seriesLabel: 'Active Headcount vs Retained by Department',
     data: [
       { name: 'Engineering', primary: 320, secondary: 304 },
       { name: 'Operations', primary: 280, secondary: 261 },
@@ -88,15 +92,15 @@ const DEMO_DASHBOARDS: Record<
     ],
   },
   railway: {
-    label: 'Railway Analytics',
-    subtitle: 'Demonstration dataset — Bookings, occupancy & route revenue',
+    label: 'Railway & Transport',
+    subtitle: 'Sample demonstration dataset — Corridor bookings & occupancy',
     kpis: [
-      { label: 'Total Bookings', value: '20,480', delta: '+10.3%' },
-      { label: 'Route Revenue', value: '₹5.3Cr', delta: '+10.7%' },
-      { label: 'Avg Occupancy', value: '79.9%', delta: '+2.1%' },
-      { label: 'On-Time Rate', value: '91.4%', delta: '+1.4%' },
+      { label: 'Total Bookings', value: '20,480', note: '+10.3%' },
+      { label: 'Route Revenue', value: '₹5.3Cr', note: '+10.7%' },
+      { label: 'Occupancy', value: '79.9%', note: '+2.1 pts' },
+      { label: 'On-Time Rate', value: '91.4%', note: '+1.4 pts' },
     ],
-    seriesLabel: 'Bookings by Top Corridor',
+    seriesLabel: 'Bookings by Major Corridor',
     data: [
       { name: 'DEL-MUM', primary: 4400, secondary: 3980 },
       { name: 'MUM-PUN', primary: 3820, secondary: 3510 },
@@ -105,34 +109,16 @@ const DEMO_DASHBOARDS: Record<
       { name: 'HYD-BLR', primary: 2180, secondary: 1990 },
     ],
   },
-  ecommerce: {
-    label: 'E-Commerce',
-    subtitle: 'Demonstration dataset — GMV, repeat customers & channel CAC',
-    kpis: [
-      { label: 'Gross Sales', value: '₹2.18M', delta: '+14.2%' },
-      { label: 'Repeat Rate', value: '30.2%', delta: '+3.4%' },
-      { label: 'Avg Order Value', value: '₹1,840', delta: '+5.1%' },
-      { label: 'Blended CAC', value: '₹298', delta: '-8.2%' },
-    ],
-    seriesLabel: 'Revenue by Product Category (₹K)',
-    data: [
-      { name: 'Skincare', primary: 620, secondary: 490 },
-      { name: 'Electronics', primary: 540, secondary: 460 },
-      { name: 'Apparel', primary: 430, secondary: 375 },
-      { name: 'Home', primary: 350, secondary: 310 },
-      { name: 'Wellness', primary: 240, secondary: 205 },
-    ],
-  },
   healthcare: {
     label: 'Healthcare',
-    subtitle: 'Demonstration dataset — Admissions, bed utilization & wait time',
+    subtitle: 'Sample demonstration dataset — Admissions, bed utilization & wait times',
     kpis: [
-      { label: 'Monthly Admissions', value: '3,420', delta: '+3.1%' },
-      { label: 'Bed Utilization', value: '84.6%', delta: 'Optimal' },
-      { label: 'Avg Wait Time', value: '18 min', delta: '-4 min' },
-      { label: 'Discharge Rate', value: '96.2%', delta: '+0.8%' },
+      { label: 'Admissions', value: '3,420', note: '+3.1%' },
+      { label: 'Bed Utilization', value: '84.6%', note: 'Optimal band' },
+      { label: 'Avg Wait Time', value: '18 min', note: '-4 min' },
+      { label: 'Discharge Rate', value: '96.2%', note: '+0.8 pts' },
     ],
-    seriesLabel: 'Patient Volume by Department',
+    seriesLabel: 'Patient Volume by Clinical Department',
     data: [
       { name: 'Cardiology', primary: 810, secondary: 760 },
       { name: 'Orthopedics', primary: 690, secondary: 640 },
@@ -143,14 +129,14 @@ const DEMO_DASHBOARDS: Record<
   },
   entertainment: {
     label: 'Entertainment',
-    subtitle: 'Demonstration dataset — Catalog titles, genre share & viewer ratings',
+    subtitle: 'Sample demonstration dataset — Catalog growth & viewer scores',
     kpis: [
-      { label: 'Catalog Titles', value: '8,807', delta: '+620 new' },
-      { label: 'Movies Share', value: '69.6%', delta: '6,131 titles' },
-      { label: 'TV Series Share', value: '30.4%', delta: '2,676 titles' },
-      { label: 'Avg Viewer Score', value: '7.4 / 10', delta: '+0.2 pts' },
+      { label: 'Catalog Titles', value: '8,807', note: '+620 added' },
+      { label: 'Movies Share', value: '69.6%', note: '6,131 titles' },
+      { label: 'Series Share', value: '30.4%', note: '2,676 titles' },
+      { label: 'Avg Score', value: '7.4 / 10', note: '+0.2 pts' },
     ],
-    seriesLabel: 'Titles Added by Genre',
+    seriesLabel: 'Catalog Additions by Genre',
     data: [
       { name: 'Drama', primary: 2420, secondary: 1980 },
       { name: 'Comedy', primary: 1670, secondary: 1410 },
@@ -161,102 +147,93 @@ const DEMO_DASHBOARDS: Record<
   },
   sports: {
     label: 'Cricket & Sports',
-    subtitle: 'Demonstration dataset — Runs, strike rate, wickets & venue scoring',
+    subtitle: 'Sample demonstration dataset — Phase scoring & bowling economy',
     kpis: [
-      { label: 'Total Runs', value: '14,820', delta: '74 matches' },
-      { label: 'Avg Strike Rate', value: '142.6', delta: '+6.4' },
-      { label: 'Total Wickets', value: '892', delta: '12.1 / match' },
-      { label: 'Boundary Share', value: '61.4%', delta: '+2.3%' },
+      { label: 'Total Runs', value: '14,820', note: '74 matches' },
+      { label: 'Strike Rate', value: '142.6', note: '+6.4' },
+      { label: 'Wickets', value: '892', note: '12.1 / match' },
+      { label: 'Boundary %', value: '61.4%', note: '+2.3 pts' },
     ],
-    seriesLabel: 'Runs Scored by Phase (Demo Season)',
+    seriesLabel: 'Runs Scored by Match Phase',
     data: [
       { name: 'Powerplay', primary: 4210, secondary: 3920 },
-      { name: 'Middle 7-15', primary: 5890, secondary: 5410 },
-      { name: 'Death 16-20', primary: 4720, secondary: 4180 },
+      { name: 'Middle Overs', primary: 5890, secondary: 5410 },
+      { name: 'Death Overs', primary: 4720, secondary: 4180 },
     ],
   },
 };
 
-const HERO_PREVIEW_DATA = [
-  { month: 'Jan', revenue: 420, forecast: 410 },
-  { month: 'Feb', revenue: 465, forecast: 455 },
-  { month: 'Mar', revenue: 510, forecast: 495 },
-  { month: 'Apr', revenue: 495, forecast: 515 },
-  { month: 'May', revenue: 585, forecast: 560 },
-  { month: 'Jun', revenue: 640, forecast: 625 },
+const HERO_TREND = [
+  { period: 'Jan', revenue: 410, margin: 280 },
+  { period: 'Feb', revenue: 455, margin: 310 },
+  { period: 'Mar', revenue: 498, margin: 335 },
+  { period: 'Apr', revenue: 486, margin: 325 },
+  { period: 'May', revenue: 562, margin: 380 },
+  { period: 'Jun', revenue: 628, margin: 420 },
 ];
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted, onExploreDemo }) => {
-  const { resolvedTheme } = useTheme();
-  const ct = getChartTheme(resolvedTheme);
   const [activeDomain, setActiveDomain] = useState<DemoDomain>('ecommerce');
   const domainData = DEMO_DASHBOARDS[activeDomain];
+  const ct = EDITORIAL_CHART_THEME;
 
   return (
-    <div className="min-h-screen bg-ra-bg text-ra-text relative overflow-x-hidden">
-      {/* Subtle Ambient Emerald Glow */}
-      <div
-        className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[900px] h-[440px] rounded-full opacity-20 blur-3xl"
-        style={{ background: 'radial-gradient(circle, #10B981 0%, transparent 68%)' }}
-      />
-
-      {/* Sticky Navigation */}
-      <header className="sticky top-0 z-40 border-b border-ra-border/80 bg-ra-bg/90 backdrop-blur-md">
+    <div className="min-h-screen bg-ed-canvas text-ed-ink overflow-x-hidden">
+      {/* Editorial Top Bar */}
+      <header className="sticky top-0 z-40 border-b border-ed-border bg-ed-canvas/92 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <BrandMark />
 
-          <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-ra-textSecondary">
-            <a href="#product" className="hover:text-emeraldBrand-primary transition-colors">Product</a>
-            <a href="#features" className="hover:text-emeraldBrand-primary transition-colors">Features</a>
-            <a href="#solutions" className="hover:text-emeraldBrand-primary transition-colors">Solutions</a>
-            <a href="#technology" className="hover:text-emeraldBrand-primary transition-colors">Technology</a>
+          <nav className="hidden md:flex items-center gap-7 text-xs font-medium text-ed-inkSecondary">
+            <a href="#pipeline" className="hover:text-ed-forest transition-colors">Pipeline</a>
+            <a href="#dashboards" className="hover:text-ed-forest transition-colors">Dashboards</a>
+            <a href="#workspace" className="hover:text-ed-forest transition-colors">AI & BI Studio</a>
+            <a href="#architecture" className="hover:text-ed-forest transition-colors">Architecture</a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
-            <ThemeSwitcher compact />
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onSignIn}
-              className="px-3.5 py-2 rounded-lg text-xs font-semibold text-ra-textSecondary hover:text-ra-text transition-colors"
+              className="px-3 py-2 rounded-lg text-xs font-semibold text-ed-inkSecondary hover:text-ed-forest transition-colors whitespace-nowrap"
             >
               Sign in
             </button>
             <button
               type="button"
               onClick={onGetStarted}
-              className="btn-emerald px-4 py-2 text-xs inline-flex items-center gap-1.5"
+              className="btn-forest px-3.5 py-2 text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               Get started
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             </button>
           </div>
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-20 lg:pt-24 lg:pb-24">
+      {/* 1. Editorial Hero Section */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-20 lg:pt-20 lg:pb-24">
         <div className="grid lg:grid-cols-12 gap-12 items-center">
           <div className="lg:col-span-6 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emeraldBrand-primary text-xs font-semibold">
-              <Sparkles className="w-3.5 h-3.5" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-ed-sage border border-[#C6D8CB] text-ed-forest text-[11px] font-semibold tracking-wide">
+              <span className="w-1.5 h-1.5 rounded-full bg-ed-forest" />
               Your Data. Your AI Analyst. Your Decisions.
             </div>
 
-            <h1 className="text-4xl sm:text-5xl lg:text-[3.4rem] font-extrabold tracking-tight text-ra-text leading-[1.08]">
-              Turn Raw Data Into{' '}
-              <span className="text-emeraldBrand-primary">Business Intelligence.</span>
+            <h1 className="font-editorial text-4xl sm:text-5xl lg:text-[3.6rem] font-semibold tracking-tight text-ed-ink leading-[1.06]">
+              Make Your Data Work <span className="text-ed-forest italic">Smarter.</span>
             </h1>
 
-            <p className="text-base sm:text-lg text-ra-textSecondary leading-relaxed max-w-xl">
-              Upload your data. Let AI analyze, clean, visualize and explain it. Make better decisions with Ready
-              Analyst AI.
+            <p className="text-base sm:text-lg text-ed-inkSecondary leading-relaxed max-w-xl">
+              An intelligent analytics workspace that transforms raw datasets into clear insights, interactive
+              dashboards and better business decisions.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="button"
                 onClick={onGetStarted}
-                className="btn-emerald px-6 py-3 text-sm inline-flex items-center gap-2 shadow-emerald-glow"
+                className="btn-forest px-6 py-3 text-sm inline-flex items-center gap-2 shadow-editorial"
               >
                 Start Analyzing
                 <ArrowRight className="w-4 h-4" />
@@ -264,114 +241,129 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted
               <button
                 type="button"
                 onClick={onExploreDemo}
-                className="px-6 py-3 rounded-xl border border-ra-border bg-ra-surface hover:border-emeraldBrand-primary/50 text-sm font-semibold text-ra-text inline-flex items-center gap-2 transition-colors"
+                className="px-6 py-3 rounded-lg border border-ed-border bg-ed-surface hover:border-ed-emerald text-sm font-semibold text-ed-ink inline-flex items-center gap-2 transition-colors"
               >
-                <Play className="w-4 h-4 text-emeraldBrand-primary" />
-                Explore Demo
+                <Play className="w-4 h-4 text-ed-forest" />
+                Explore Dashboards
               </button>
             </div>
 
-            <div className="pt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-ra-textMuted">
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emeraldBrand-primary" />
-                Deterministic Python calculations
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emeraldBrand-primary" />
-                Zero-cost local analytics mode
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emeraldBrand-primary" />
-                Tenant-isolated JWT workspaces
-              </span>
+            <div className="pt-4 grid grid-cols-3 gap-4 border-t border-ed-border max-w-lg">
+              <div>
+                <div className="font-editorial text-xl font-semibold text-ed-forest">7 Stages</div>
+                <div className="text-[11px] text-ed-inkMuted">Autonomous lifecycle</div>
+              </div>
+              <div>
+                <div className="font-editorial text-xl font-semibold text-ed-forest">100%</div>
+                <div className="text-[11px] text-ed-inkMuted">Deterministic Python math</div>
+              </div>
+              <div>
+                <div className="font-editorial text-xl font-semibold text-ed-forest">Zero Cost</div>
+                <div className="text-[11px] text-ed-inkMuted">No mandatory paid LLM</div>
+              </div>
             </div>
           </div>
 
-          {/* Interactive Hero Dashboard Preview */}
+          {/* Layered Editorial Workspace Preview */}
           <div className="lg:col-span-6">
-            <div className="card-surface p-5 sm:p-6 shadow-emerald-glow border-emerald-500/25 space-y-4">
-              <div className="flex items-center justify-between border-b border-ra-border pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emeraldBrand-primary" />
-                  <span className="text-xs font-bold text-ra-text">Ready Dash Preview</span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emeraldBrand-primary">
-                    Demonstration Data
+            <div className="p-3 rounded-2xl bg-ed-sage/75 border border-[#C8D8CC] shadow-editorial-lg">
+              <div className="card-surface p-5 sm:p-6 space-y-5">
+                <div className="flex items-center justify-between border-b border-ed-border pb-3.5">
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase tracking-widest text-ed-inkMuted">
+                      Executive Intelligence Brief
+                    </div>
+                    <div className="text-sm font-semibold text-ed-ink mt-0.5">
+                      Quarterly Performance & Margin Analysis
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-ed-sage text-ed-forest">
+                    Sample Preview
                   </span>
                 </div>
-                <span className="text-[11px] text-ra-textMuted">Quality Score: 96.4 / 100</span>
-              </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div className="p-3 rounded-xl bg-ra-bgSecondary border border-ra-border">
-                  <div className="text-[10px] uppercase text-ra-textMuted font-semibold">Revenue</div>
-                  <div className="text-lg font-bold text-ra-text mt-1 tabular-nums">$3.12M</div>
-                  <div className="text-[11px] text-emeraldBrand-primary font-medium">+18.4% trend</div>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="p-3.5 rounded-xl bg-ed-canvasSoft border border-ed-border">
+                    <div className="text-[10px] uppercase tracking-wider text-ed-inkMuted font-semibold">Revenue</div>
+                    <div className="font-editorial text-xl font-semibold text-ed-ink mt-1 tabular-nums">$3.04M</div>
+                    <div className="text-[11px] text-ed-success font-medium mt-0.5">+18.4% trend</div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-ed-sage/60 border border-[#C8D8CC]">
+                    <div className="text-[10px] uppercase tracking-wider text-ed-forest font-semibold">Quality Score</div>
+                    <div className="font-editorial text-xl font-semibold text-ed-forest mt-1 tabular-nums">96.4</div>
+                    <div className="text-[11px] text-ed-inkSecondary mt-0.5">Verified audit</div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-[#E6B878]/20 border border-[#E6B878]/45">
+                    <div className="text-[10px] uppercase tracking-wider text-[#8C5E1A] font-semibold">Anomalies</div>
+                    <div className="font-editorial text-xl font-semibold text-ed-ink mt-1 tabular-nums">12</div>
+                    <div className="text-[11px] text-ed-inkSecondary mt-0.5">Flagged safely</div>
+                  </div>
                 </div>
-                <div className="p-3 rounded-xl bg-ra-bgSecondary border border-ra-border">
-                  <div className="text-[10px] uppercase text-ra-textMuted font-semibold">Cleaned Rows</div>
-                  <div className="text-lg font-bold text-ra-text mt-1 tabular-nums">10,000</div>
-                  <div className="text-[11px] text-ra-textSecondary">0 duplicates left</div>
-                </div>
-                <div className="p-3 rounded-xl bg-ra-bgSecondary border border-ra-border">
-                  <div className="text-[10px] uppercase text-ra-textMuted font-semibold">Pipeline</div>
-                  <div className="text-lg font-bold text-emeraldBrand-primary mt-1">7 Stages</div>
-                  <div className="text-[11px] text-ra-textSecondary">Verified output</div>
-                </div>
-              </div>
 
-              <div className="h-52 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={HERO_PREVIEW_DATA}>
-                    <defs>
-                      <linearGradient id="heroEmerald" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
-                        <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
-                    <XAxis dataKey="month" tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
-                    <YAxis tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: ct.tooltipBg,
-                        borderColor: ct.tooltipBorder,
-                        color: ct.tooltipText,
-                        borderRadius: '10px',
-                        fontSize: '12px',
-                      }}
-                    />
-                    <Area type="monotone" dataKey="revenue" name="Actual ($K)" stroke="#10B981" strokeWidth={2.4} fill="url(#heroEmerald)" />
-                    <Area type="monotone" dataKey="forecast" name="Baseline ($K)" stroke="#3B82F6" strokeWidth={1.8} fill="none" strokeDasharray="4 4" />
-                  </AreaChart>
-                </ResponsiveContainer>
+                <div className="h-52 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={HERO_TREND}>
+                      <defs>
+                        <linearGradient id="edForestGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#174B3A" stopOpacity={0.22} />
+                          <stop offset="95%" stopColor="#174B3A" stopOpacity={0.01} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
+                      <XAxis dataKey="period" tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
+                      <YAxis tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: ct.tooltipBg,
+                          borderColor: ct.tooltipBorder,
+                          color: ct.tooltipText,
+                          borderRadius: '10px',
+                          fontSize: '12px',
+                        }}
+                      />
+                      <Area type="monotone" dataKey="revenue" name="Revenue ($K)" stroke="#174B3A" strokeWidth={2.2} fill="url(#edForestGrad)" />
+                      <Area type="monotone" dataKey="margin" name="Gross Margin ($K)" stroke="#4D8B72" strokeWidth={1.8} fill="none" strokeDasharray="4 4" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* How It Works — 7-Stage Pipeline */}
-      <section id="product" className="border-y border-ra-border bg-ra-bgSecondary/60 py-16">
+      {/* 2 & 3. How It Works + Seven-Agent Analytics Pipeline */}
+      <section id="pipeline" className="border-y border-ed-border bg-ed-canvasSoft py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-          <div className="text-center max-w-2xl mx-auto space-y-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-emeraldBrand-primary">
-              Autonomous Analytics Lifecycle
+          <div className="max-w-2xl space-y-2">
+            <span className="text-[11px] font-semibold uppercase tracking-widest text-ed-emerald">
+              Seven-Stage Autonomous Pipeline
             </span>
-            <h2 className="text-2xl sm:text-3xl font-bold text-ra-text">
-              From Raw Spreadsheet to Executive Report in 7 Transparent Stages
+            <h2 className="font-editorial text-3xl sm:text-4xl font-semibold text-ed-ink leading-tight">
+              Every dataset passes through a transparent, auditable analytical workflow.
             </h2>
-            <p className="text-sm text-ra-textSecondary">
-              Every transformation, statistical test, and visualization is logged and independently reconciled.
+            <p className="text-sm text-ed-inkSecondary">
+              Raw files are never overwritten. Every cleaning action, statistical test, and visualization is logged and
+              reconciled against deterministic Python computations.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-            {PIPELINE_STEPS.map((s) => (
-              <div key={s.step} className="card-surface p-4 flex flex-col justify-between hover:border-emeraldBrand-primary/50">
-                <div>
-                  <span className="text-[11px] font-mono font-bold text-emeraldBrand-primary">STAGE {s.step}</span>
-                  <h3 className="text-sm font-bold text-ra-text mt-1">{s.name}</h3>
-                  <p className="text-xs text-ra-textSecondary mt-1 leading-relaxed">{s.desc}</p>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-7 gap-3">
+            {SEVEN_AGENTS.map((a, idx) => (
+              <div
+                key={a.step}
+                className={`p-4 rounded-xl border flex flex-col justify-between gap-3 ${
+                  idx % 2 === 0
+                    ? 'bg-ed-surface border-ed-border shadow-editorial'
+                    : 'bg-ed-sage/55 border-[#C8D8CC]'
+                }`}
+              >
+                <div className="space-y-1.5">
+                  <span className="text-[10px] font-mono font-bold tracking-wider text-ed-forest">
+                    STAGE {a.step}
+                  </span>
+                  <h3 className="text-sm font-semibold text-ed-ink leading-snug">{a.name}</h3>
+                  <p className="text-xs text-ed-inkSecondary leading-relaxed">{a.desc}</p>
                 </div>
               </div>
             ))}
@@ -379,157 +371,175 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted
         </div>
       </section>
 
-      {/* Feature Grid */}
-      <section id="features" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 space-y-10">
-        <div className="text-center max-w-2xl mx-auto space-y-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-emeraldBrand-primary">Platform Capabilities</span>
-          <h2 className="text-2xl sm:text-3xl font-bold text-ra-text">Built for Analysts, Developers & Decision Makers</h2>
+      {/* 4. Interactive Dashboards Showcase */}
+      <section id="dashboards" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 space-y-8">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+          <div className="space-y-2 max-w-xl">
+            <span className="text-[11px] font-semibold uppercase tracking-widest text-ed-emerald">
+              Ready Dash Studio
+            </span>
+            <h2 className="font-editorial text-3xl sm:text-4xl font-semibold text-ed-ink">
+              Domain-aware dashboards built automatically from your columns.
+            </h2>
+            <p className="text-xs text-ed-inkSecondary">
+              Interactive previews below use clearly labelled demonstration datasets to illustrate domain templates.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {(Object.keys(DEMO_DASHBOARDS) as DemoDomain[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setActiveDomain(key)}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  activeDomain === key
+                    ? 'bg-ed-forest text-[#FDFDFC]'
+                    : 'bg-ed-surface border border-ed-border text-ed-inkSecondary hover:text-ed-forest'
+                }`}
+              >
+                {DEMO_DASHBOARDS[key].label}
+              </button>
+            ))}
+          </div>
         </div>
 
+        <div className="card-surface p-6 sm:p-7 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ed-border pb-4">
+            <div>
+              <h3 className="font-editorial text-xl font-semibold text-ed-ink">{domainData.label} Brief</h3>
+              <p className="text-xs text-ed-inkMuted mt-0.5">{domainData.subtitle}</p>
+            </div>
+            <span className="px-3 py-1 rounded-full text-[11px] font-semibold bg-[#E6B878]/25 text-[#8C5E1A] border border-[#E6B878]/50">
+              Demonstration Data
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {domainData.kpis.map((k, i) => (
+              <div
+                key={k.label}
+                className={`p-4 rounded-xl border ${
+                  i === 0 ? 'bg-ed-sage/60 border-[#C8D8CC]' : 'bg-ed-canvasSoft border-ed-border'
+                }`}
+              >
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-ed-inkMuted">{k.label}</div>
+                <div className="font-editorial text-2xl font-semibold text-ed-ink mt-1 tabular-nums">{k.value}</div>
+                <div className="text-xs text-ed-emerald font-medium mt-0.5">{k.note}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="h-64 w-full">
+            <div className="text-xs font-semibold text-ed-inkSecondary mb-2">{domainData.seriesLabel}</div>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={domainData.data}>
+                <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
+                <YAxis tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: ct.tooltipBg,
+                    borderColor: ct.tooltipBorder,
+                    color: ct.tooltipText,
+                    borderRadius: '10px',
+                    fontSize: '12px',
+                  }}
+                />
+                <Bar dataKey="primary" name="Current Period" fill={CHART_PALETTE[0]} radius={[5, 5, 0, 0]} />
+                <Bar dataKey="secondary" name="Prior Baseline" fill={CHART_PALETTE[1]} radius={[5, 5, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </section>
+
+      {/* 5, 6 & 7. AI Analyst + BI/MIS Studio + Use Cases */}
+      <section id="workspace" className="border-y border-ed-border bg-ed-surfaceAlt/60 py-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid md:grid-cols-3 gap-6">
+          <div className="card-surface p-6 space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-ed-sage text-ed-forest flex items-center justify-center">
+              <MessageSquareText className="w-5 h-5" />
+            </div>
+            <h3 className="font-editorial text-xl font-semibold text-ed-ink">AI Analyst Assistant</h3>
+            <p className="text-xs text-ed-inkSecondary leading-relaxed">
+              Ask natural-language questions about trends, top categories, outliers, and growth drivers. Every answer
+              cites verified dataset evidence and explicitly notes statistical limitations.
+            </p>
+          </div>
+
+          <div className="card-surface p-6 space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-[#B8D2E8]/45 text-[#2D5A85] flex items-center justify-center">
+              <Table2 className="w-5 h-5" />
+            </div>
+            <h3 className="font-editorial text-xl font-semibold text-ed-ink">BI & MIS Studio</h3>
+            <p className="text-xs text-ed-inkSecondary leading-relaxed">
+              Build pivot tables, run read-only SQL queries, execute cardinality-checked multi-table JOINs, author
+              DAX-style measures, and schedule recurring quality-monitored jobs.
+            </p>
+          </div>
+
+          <div className="card-surface p-6 space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-[#D9C9E8]/55 text-[#5D4978] flex items-center justify-center">
+              <FileSpreadsheet className="w-5 h-5" />
+            </div>
+            <h3 className="font-editorial text-xl font-semibold text-ed-ink">Validated Executive Reports</h3>
+            <p className="text-xs text-ed-inkSecondary leading-relaxed">
+              Export 10-section PDF briefs and formula-injection-safe Excel workbooks backed by independent raw vs.
+              cleaned reconciliation checks.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* 8. Technology Architecture */}
+      <section id="architecture" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {FEATURES.map((f) => {
-            const Icon = f.icon;
+          {[
+            { icon: Database, title: 'Multi-Source Ingestion', desc: 'CSV, XLSX, XLS, JSON, SQLite & authenticated REST JSON connectors.' },
+            { icon: TrendingUp, title: 'Scientific Python Core', desc: 'Pandas, NumPy, SciPy, Scikit-learn, Statsmodels & LangGraph.' },
+            { icon: SlidersHorizontal, title: 'Visual Report Builder', desc: 'Drag-and-drop canvas, slicers, drill-down & saved dashboard versions.' },
+            { icon: ShieldCheck, title: 'Enterprise Security', desc: 'JWT refresh rotation, RBAC, atomic rate limiting & Alembic migrations.' },
+          ].map((item) => {
+            const Icon = item.icon;
             return (
-              <div key={f.title} className="card-surface p-5 space-y-3 hover:border-emeraldBrand-primary/40">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emeraldBrand-primary flex items-center justify-center border border-emerald-500/25">
-                  <Icon className="w-5 h-5" />
-                </div>
-                <h3 className="text-sm font-bold text-ra-text">{f.title}</h3>
-                <p className="text-xs text-ra-textSecondary leading-relaxed">{f.desc}</p>
+              <div key={item.title} className="card-surface p-5 space-y-2.5">
+                <Icon className="w-4 h-4 text-ed-forest" />
+                <h4 className="text-sm font-semibold text-ed-ink">{item.title}</h4>
+                <p className="text-xs text-ed-inkSecondary leading-relaxed">{item.desc}</p>
               </div>
             );
           })}
         </div>
       </section>
 
-      {/* 6-Domain Interactive Dashboard Showcase */}
-      <section id="solutions" className="border-y border-ra-border bg-ra-bgSecondary/60 py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <div className="space-y-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-emeraldBrand-primary">
-                Dynamic Domain Dashboards
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-bold text-ra-text">
-                Adapts Automatically to Your Industry Dataset
-              </h2>
-              <p className="text-xs text-ra-textSecondary">
-                Interactive previews below use clearly labelled demonstration data to illustrate domain layouts.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {(Object.keys(DEMO_DASHBOARDS) as DemoDomain[]).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setActiveDomain(key)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    activeDomain === key
-                      ? 'bg-emeraldBrand-primary text-white'
-                      : 'bg-ra-surface border border-ra-border text-ra-textSecondary hover:text-ra-text'
-                  }`}
-                >
-                  {DEMO_DASHBOARDS[key].label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="card-surface p-6 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ra-border pb-4">
-              <div>
-                <h3 className="text-base font-bold text-ra-text">{domainData.label} Dashboard</h3>
-                <p className="text-xs text-ra-textMuted">{domainData.subtitle}</p>
-              </div>
-              <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-500 border border-amber-500/30">
-                Sample Demonstration Data
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              {domainData.kpis.map((k) => (
-                <div key={k.label} className="p-4 rounded-xl bg-ra-bgSecondary border border-ra-border">
-                  <div className="text-[11px] font-semibold text-ra-textMuted uppercase">{k.label}</div>
-                  <div className="text-xl font-bold text-ra-text mt-1 tabular-nums">{k.value}</div>
-                  <div className="text-xs text-emeraldBrand-primary mt-0.5 font-medium">{k.delta}</div>
-                </div>
-              ))}
-            </div>
-
-            <div className="h-64 w-full">
-              <div className="text-xs font-semibold text-ra-textSecondary mb-2">{domainData.seriesLabel}</div>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={domainData.data}>
-                  <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
-                  <YAxis tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: ct.tooltipBg,
-                      borderColor: ct.tooltipBorder,
-                      color: ct.tooltipText,
-                      borderRadius: '10px',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Bar dataKey="primary" name="Current" fill={CHART_PALETTE[0]} radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="secondary" name="Baseline" fill={CHART_PALETTE[1]} radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Technology Strip */}
-      <section id="technology" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="card-surface p-8 grid md:grid-cols-3 gap-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-emeraldBrand-primary uppercase">
-              <Bot className="w-4 h-4" /> Multi-Agent Orchestration
-            </div>
-            <p className="text-xs text-ra-textSecondary leading-relaxed">
-              LangGraph-orchestrated pipeline backed by Pandas, NumPy, SciPy, Scikit-learn, and Statsmodels for reproducible calculations.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-emeraldBrand-primary uppercase">
-              <Wand2 className="w-4 h-4" /> Hardened Enterprise Backend
-            </div>
-            <p className="text-xs text-ra-textSecondary leading-relaxed">
-              FastAPI, SQLAlchemy, Alembic migrations, atomic refresh-token rotation, RBAC, SSRF guards, and formula-safe exports.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-emeraldBrand-primary uppercase">
-              <UploadCloud className="w-4 h-4" /> Private & Portable
-            </div>
-            <p className="text-xs text-ra-textSecondary leading-relaxed">
-              Runs locally or in Docker Compose with PostgreSQL & Redis. Deterministic analytics work with zero paid API dependency.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Final CTA */}
+      {/* 9. Final Editorial CTA */}
       <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
-        <div className="card-surface p-10 text-center space-y-5 border-emerald-500/30 shadow-emerald-glow">
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-ra-text">
+        <div className="rounded-2xl bg-ed-forest text-[#FDFDFC] p-10 sm:p-12 text-center space-y-5 shadow-editorial-lg">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#B9D6C5] text-[11px] font-semibold">
+            <Layers className="w-3.5 h-3.5" />
+            Ready Analyst AI
+          </div>
+          <h2 className="font-editorial text-3xl sm:text-4xl font-semibold leading-tight">
             Your next business insight starts with your data.
           </h2>
-          <p className="text-sm text-ra-textSecondary max-w-lg mx-auto">
-            Create an isolated workspace in seconds, upload your dataset, and generate interactive dashboards and validated reports.
+          <p className="text-sm text-[#DCE8DF] max-w-lg mx-auto">
+            Create your isolated workspace, upload a dataset, and move from raw records to an executive-ready
+            analytics brief in minutes.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <button type="button" onClick={onGetStarted} className="btn-emerald px-6 py-3 text-sm inline-flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onGetStarted}
+              className="px-6 py-3 rounded-lg bg-[#FDFDFC] text-ed-forest hover:bg-ed-sage text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+            >
               Create Free Workspace
               <ArrowRight className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={onSignIn}
-              className="px-6 py-3 rounded-xl border border-ra-border bg-ra-bgSecondary text-sm font-semibold text-ra-text hover:border-emeraldBrand-primary/50"
+              className="px-6 py-3 rounded-lg border border-white/25 text-[#FDFDFC] hover:bg-white/10 text-sm font-semibold transition-colors"
             >
               Sign In
             </button>
@@ -537,8 +547,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted
         </div>
       </section>
 
-      <footer className="border-t border-ra-border py-8 text-center text-xs text-ra-textMuted">
-        Ready Analyst AI — Midnight Emerald Visual Identity • Autonomous Data Analytics & Business Intelligence
+      <footer className="border-t border-ed-border bg-ed-canvasSoft py-8 px-4 text-center text-xs text-ed-inkMuted">
+        Ready Analyst AI — Modern Editorial Intelligence • Your Data. Your AI Analyst. Your Decisions.
       </footer>
     </div>
   );

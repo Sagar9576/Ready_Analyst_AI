@@ -151,7 +151,7 @@ function AppContent() {
           onSignIn={() => setPublicView('login')}
           onGetStarted={() => setPublicView('register')}
           onExploreDemo={() => {
-            const el = document.getElementById('solutions');
+            const el = document.getElementById('dashboards');
             if (el) el.scrollIntoView({ behavior: 'smooth' });
           }}
         />
@@ -215,8 +215,8 @@ function AppContent() {
             {activeTab === 'explorer' && (
               <div className="space-y-4 ra-page-enter">
                 <div>
-                  <h1 className="text-2xl font-bold text-ra-text">Data Explorer</h1>
-                  <p className="text-xs text-ra-textSecondary mt-1">
+                  <h1 className="font-editorial text-3xl font-semibold text-ed-ink">Data Explorer</h1>
+                  <p className="text-xs text-ed-inkSecondary mt-1">
                     Inspect original vs. cleaned records, search, sort, and verify data transformations.
                   </p>
                 </div>

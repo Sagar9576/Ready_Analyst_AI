@@ -16,12 +16,11 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { CHART_PALETTE, getChartTheme, useTheme } from '../lib/theme';
+import { CHART_PALETTE, EDITORIAL_CHART_THEME } from '../lib/theme';
 import type { ChartSpec } from '../types';
 
 export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
-  const { resolvedTheme } = useTheme();
-  const ct = getChartTheme(resolvedTheme);
+  const ct = EDITORIAL_CHART_THEME;
 
   if (!spec.data || spec.data.length === 0) return null;
 
@@ -34,10 +33,10 @@ export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
   };
 
   return (
-    <div className="card-surface p-5 flex flex-col hover:border-emeraldBrand-primary/35 transition-colors">
+    <div className="card-surface p-5 flex flex-col hover:border-ed-emerald/45 transition-colors">
       <div className="mb-4">
-        <h3 className="text-sm font-semibold text-ra-text">{spec.title}</h3>
-        <p className="text-xs text-ra-textSecondary mt-0.5">{spec.subtitle}</p>
+        <h3 className="text-sm font-semibold text-ed-ink">{spec.title}</h3>
+        <p className="text-xs text-ed-inkSecondary mt-0.5">{spec.subtitle}</p>
       </div>
 
       <div className="h-64 w-full">
@@ -46,7 +45,7 @@ export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
             <AreaChart data={spec.data}>
               <defs>
                 <linearGradient id={`grad-${spec.id}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={ct.primarySeries} stopOpacity={0.3} />
+                  <stop offset="5%" stopColor={ct.primarySeries} stopOpacity={0.24} />
                   <stop offset="95%" stopColor={ct.primarySeries} stopOpacity={0.02} />
                 </linearGradient>
               </defs>
@@ -72,8 +71,8 @@ export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
               <Legend wrapperStyle={{ fontSize: '12px', color: ct.tick }} />
               <Bar
                 dataKey={spec.y_keys[0]}
-                fill={spec.type === 'histogram' ? CHART_PALETTE[1] : ct.primarySeries}
-                radius={[6, 6, 0, 0]}
+                fill={spec.type === 'histogram' ? CHART_PALETTE[1] : CHART_PALETTE[0]}
+                radius={[5, 5, 0, 0]}
               />
             </BarChart>
           ) : spec.type === 'pie' ? (
@@ -101,7 +100,7 @@ export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
               <XAxis type="number" dataKey="x" name={spec.x_label} tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
               <YAxis type="number" dataKey="y" name={spec.y_label} tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
               <Tooltip cursor={{ strokeDasharray: '3 3' }} contentStyle={tooltipStyle} />
-              <Scatter name={`${spec.x_label} vs ${spec.y_label}`} data={spec.data} fill={ct.primarySeries} />
+              <Scatter name={`${spec.x_label} vs ${spec.y_label}`} data={spec.data} fill={CHART_PALETTE[1]} />
             </ScatterChart>
           ) : (
             <BarChart data={spec.data}>
@@ -110,9 +109,9 @@ export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
               <YAxis tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
               <Tooltip contentStyle={tooltipStyle} />
               <Legend wrapperStyle={{ fontSize: '12px', color: ct.tick }} />
-              <Bar dataKey="q25" fill={CHART_PALETTE[6]} name="Q1 (25%)" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="q25" fill={CHART_PALETTE[2]} name="Q1 (25%)" radius={[4, 4, 0, 0]} />
               <Bar dataKey="median" fill={CHART_PALETTE[0]} name="Median" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="q75" fill={CHART_PALETTE[1]} name="Q3 (75%)" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="q75" fill={CHART_PALETTE[3]} name="Q3 (75%)" radius={[4, 4, 0, 0]} />
             </BarChart>
           )}
         </ResponsiveContainer>

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Info, MessageSquare, Send, Sparkles, X } from 'lucide-react';
+import { BarChart3, Info, MessageSquare, Send, X } from 'lucide-react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../lib/api';
-import { getChartTheme, useTheme } from '../lib/theme';
+import { EDITORIAL_CHART_THEME } from '../lib/theme';
 import type { ChatMessage } from '../types';
 
 const SUGGESTED_QUESTIONS = [
@@ -18,8 +18,7 @@ export const ChatDrawer: React.FC<{ analysisId: string; open: boolean; onClose: 
   open,
   onClose,
 }) => {
-  const { resolvedTheme } = useTheme();
-  const ct = getChartTheme(resolvedTheme);
+  const ct = EDITORIAL_CHART_THEME;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -53,7 +52,7 @@ export const ChatDrawer: React.FC<{ analysisId: string; open: boolean; onClose: 
           role: 'assistant',
           content:
             err.message ||
-            'AI service is currently unavailable. Deterministic summary metrics remain available in Overview, BI Studio, and PDF/Excel Reports.',
+            'AI service is unavailable right now. Deterministic analytics remain available in Overview, BI Studio, and Reports.',
           created_at: new Date().toISOString(),
         },
       ]);
@@ -66,50 +65,50 @@ export const ChatDrawer: React.FC<{ analysisId: string; open: boolean; onClose: 
 
   return (
     <div
-      className="fixed inset-y-0 right-0 w-full max-w-md bg-ra-surface border-l border-ra-border shadow-2xl z-50 flex flex-col"
+      className="fixed inset-y-0 right-0 w-full max-w-md bg-ed-surface border-l border-ed-border shadow-editorial-lg z-50 flex flex-col"
       role="dialog"
-      aria-label="AI Analyst Command Centre"
+      aria-label="AI Analyst Assistant"
     >
-      <div className="h-16 px-4 border-b border-ra-border flex items-center justify-between bg-ra-bgSecondary">
+      <div className="h-16 px-4 border-b border-ed-border flex items-center justify-between bg-ed-canvasSoft">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emeraldBrand-primary flex items-center justify-center border border-emerald-500/30">
-            <Sparkles className="w-4 h-4" />
+          <div className="w-8 h-8 rounded-lg bg-ed-forest text-[#FDFDFC] flex items-center justify-center">
+            <BarChart3 className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-sm font-bold text-ra-text">AI Analyst Command Centre</div>
-            <div className="text-[11px] text-ra-textMuted">Grounded in verified dataset calculations</div>
+            <div className="text-sm font-semibold text-ed-ink">AI Analyst Assistant</div>
+            <div className="text-[11px] text-ed-inkMuted">Grounded in deterministic dataset evidence</div>
           </div>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close AI Analyst"
-          className="p-1.5 rounded-lg text-ra-textMuted hover:text-ra-text hover:bg-ra-surface"
+          className="p-1.5 rounded-lg text-ed-inkMuted hover:text-ed-ink hover:bg-ed-surfaceAlt"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-ed-canvas/40">
         {messages.length === 0 && (
           <div className="space-y-3">
-            <div className="p-3.5 rounded-xl bg-ra-bgSecondary border border-ra-border text-xs text-ra-textSecondary flex items-start gap-2.5">
-              <MessageSquare className="w-4 h-4 text-emeraldBrand-primary shrink-0 mt-0.5" />
+            <div className="p-3.5 rounded-xl bg-ed-sage/70 border border-[#C8D8CC] text-xs text-ed-ink flex items-start gap-2.5">
+              <MessageSquare className="w-4 h-4 text-ed-forest shrink-0 mt-0.5" />
               <span>
-                Ask any business question about trends, top categories, outliers, or executive summaries. Every answer
-                is backed by deterministic Python calculations.
+                Ask any business question about trends, top categories, outliers, or executive summaries. Responses cite
+                computed dataset figures.
               </span>
             </div>
             <div className="space-y-1.5">
-              <div className="text-[10px] font-semibold text-ra-textMuted uppercase tracking-wider">
-                Suggested Questions
+              <div className="text-[10px] font-semibold text-ed-inkMuted uppercase tracking-widest">
+                Suggested Inquiries
               </div>
               {SUGGESTED_QUESTIONS.map((q) => (
                 <button
                   key={q}
                   type="button"
                   onClick={() => handleSend(q)}
-                  className="w-full text-left text-xs px-3 py-2.5 rounded-xl border border-ra-border bg-ra-bgSecondary/60 hover:border-emeraldBrand-primary/50 hover:text-emeraldBrand-primary text-ra-textSecondary transition-colors"
+                  className="w-full text-left text-xs px-3.5 py-2.5 rounded-lg border border-ed-border bg-ed-surface hover:border-ed-emerald hover:bg-ed-sage/40 text-ed-inkSecondary hover:text-ed-forest transition-colors"
                 >
                   {q}
                 </button>
@@ -121,19 +120,17 @@ export const ChatDrawer: React.FC<{ analysisId: string; open: boolean; onClose: 
         {messages.map((m) => (
           <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
             <div
-              className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+              className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${
                 m.role === 'user'
-                  ? 'bg-emeraldBrand-deep text-white'
-                  : 'bg-ra-bgSecondary text-ra-text border border-ra-border'
+                  ? 'bg-ed-forest text-[#FDFDFC]'
+                  : 'bg-ed-sage/65 text-ed-ink border border-[#C8D8CC]'
               }`}
             >
               <div className="whitespace-pre-line">{m.content}</div>
               {m.evidence?.chart?.data?.length > 0 && (
-                <div className="mt-2.5 pt-2.5 border-t border-ra-border">
-                  <div className="text-[11px] font-semibold text-ra-textSecondary mb-1.5">
-                    {m.evidence?.chart?.title}
-                  </div>
-                  <div className="h-36 w-64 bg-ra-surface rounded-lg p-2 border border-ra-border">
+                <div className="mt-2.5 pt-2.5 border-t border-[#C8D8CC]">
+                  <div className="text-[11px] font-semibold text-ed-forest mb-1.5">{m.evidence?.chart?.title}</div>
+                  <div className="h-36 w-64 bg-ed-surface rounded-lg p-2 border border-ed-border">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={m.evidence?.chart?.data}>
                         <XAxis dataKey="name" tick={{ fontSize: 9, fill: ct.tick }} />
@@ -153,9 +150,9 @@ export const ChatDrawer: React.FC<{ analysisId: string; open: boolean; onClose: 
                 </div>
               )}
               {m.role === 'assistant' && (
-                <div className="mt-2 pt-1.5 border-t border-ra-border/60 flex items-center gap-1.5 text-[10px] text-ra-textMuted">
-                  <Info className="w-3 h-3 text-emeraldBrand-primary shrink-0" />
-                  Evidence computed from cleaned dataset; statistical patterns do not imply causation.
+                <div className="mt-2 pt-1.5 border-t border-[#C8D8CC]/80 flex items-center gap-1.5 text-[10px] text-ed-inkSecondary">
+                  <Info className="w-3 h-3 text-ed-forest shrink-0" />
+                  Calculated from cleaned dataset; correlation does not imply causation.
                 </div>
               )}
             </div>
@@ -163,7 +160,7 @@ export const ChatDrawer: React.FC<{ analysisId: string; open: boolean; onClose: 
         ))}
 
         {sending && (
-          <div className="text-xs text-emeraldBrand-primary animate-pulse px-2">Analyzing dataset evidence...</div>
+          <div className="text-xs text-ed-forest font-medium animate-pulse px-2">Computing analytical evidence...</div>
         )}
       </div>
 
@@ -172,19 +169,19 @@ export const ChatDrawer: React.FC<{ analysisId: string; open: boolean; onClose: 
           e.preventDefault();
           handleSend();
         }}
-        className="p-3 border-t border-ra-border bg-ra-bgSecondary flex items-center gap-2"
+        className="p-3 border-t border-ed-border bg-ed-canvasSoft flex items-center gap-2"
       >
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask about trends, outliers, or KPIs..."
-          className="flex-1 text-xs px-3 py-2.5 rounded-xl border border-ra-border bg-ra-surface text-ra-text focus:outline-none focus:ring-2 focus:ring-emeraldBrand-primary/30"
+          className="flex-1 text-xs px-3 py-2.5 rounded-lg border border-ed-border bg-ed-surface text-ed-ink focus:outline-none focus:ring-2 focus:ring-ed-emerald/25 focus:border-ed-emerald"
         />
         <button
           type="submit"
           disabled={sending || !input.trim()}
           aria-label="Send question"
-          className="btn-emerald p-2.5 disabled:opacity-50"
+          className="btn-forest p-2.5 disabled:opacity-50"
         >
           <Send className="w-4 h-4" />
         </button>

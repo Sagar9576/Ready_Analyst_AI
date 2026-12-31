@@ -1,10 +1,10 @@
 import React from 'react';
 import {
   BarChart3,
-  Bot,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Cpu,
   Database,
   FileSpreadsheet,
   FolderKanban,
@@ -64,7 +64,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'overview', label: 'Overview', icon: LayoutDashboard },
       { id: 'upload', label: 'Upload Dataset', icon: UploadCloud, writeOnly: true },
       { id: 'history', label: 'My Datasets', icon: FolderKanban },
-      { id: 'agents', label: 'AI Analysis', icon: Bot },
+      { id: 'agents', label: 'AI Analysis', icon: Cpu },
     ],
   },
   {
@@ -80,7 +80,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Workspace',
     items: [
-      { id: 'demo', label: 'Demo Studio', icon: PlayCircle },
+      { id: 'demo', label: 'Showcase Mode', icon: PlayCircle },
       { id: 'settings', label: 'Settings', icon: Settings },
     ],
   },
@@ -107,19 +107,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const sidebarContent = (
     <aside
-      className={`h-full bg-ra-surface border-r border-ra-border flex flex-col transition-all duration-200 ${
+      className={`h-full bg-ed-canvasSoft border-r border-ed-border flex flex-col transition-all duration-200 ${
         collapsed ? 'w-[76px]' : 'w-64'
       }`}
       aria-label="Primary navigation"
     >
-      {/* Header */}
-      <div className="h-16 px-4 flex items-center justify-between border-b border-ra-border shrink-0">
+      <div className="h-16 px-4 flex items-center justify-between border-b border-ed-border shrink-0">
         <BrandMark compact={collapsed} />
         <button
           type="button"
           onClick={onToggleCollapse}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="hidden lg:inline-flex p-1.5 rounded-lg text-ra-textMuted hover:text-ra-text hover:bg-ra-bgSecondary transition-colors"
+          className="hidden lg:inline-flex p-1.5 rounded-lg text-ed-inkMuted hover:text-ed-forest hover:bg-ed-surfaceAlt transition-colors"
         >
           {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
         </button>
@@ -127,13 +126,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           onClick={onCloseMobile}
           aria-label="Close mobile menu"
-          className="lg:hidden p-1.5 rounded-lg text-ra-textMuted hover:text-ra-text"
+          className="lg:hidden p-1.5 rounded-lg text-ed-inkMuted hover:text-ed-forest"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Navigation Groups */}
       <nav className="flex-1 overflow-y-auto p-3 space-y-5">
         {NAV_GROUPS.map((group) => {
           const visibleItems = group.items.filter((item) => {
@@ -145,7 +143,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           return (
             <div key={group.title} className="space-y-1">
               {!collapsed && (
-                <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-ra-textMuted">
+                <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-ed-inkMuted">
                   {group.title}
                 </div>
               )}
@@ -161,13 +159,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     aria-current={active ? 'page' : undefined}
                     className={`w-full flex items-center ${
                       collapsed ? 'justify-center px-2' : 'gap-3 px-3'
-                    } py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                    } py-2.5 rounded-lg text-sm font-medium transition-colors ${
                       active
-                        ? 'bg-emerald-500/15 text-emeraldBrand-primary border border-emerald-500/30'
-                        : 'text-ra-textSecondary hover:bg-ra-bgSecondary hover:text-ra-text border border-transparent'
+                        ? 'bg-ed-forest text-[#FDFDFC] shadow-sm'
+                        : 'text-ed-inkSecondary hover:bg-ed-surfaceAlt hover:text-ed-ink'
                     }`}
                   >
-                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-emeraldBrand-primary' : 'text-ra-textMuted'}`} />
+                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#B9D6C5]' : 'text-ed-inkMuted'}`} />
                     {!collapsed && <span className="truncate">{item.label}</span>}
                   </button>
                 );
@@ -177,24 +175,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
         })}
       </nav>
 
-      {/* Active Dataset Badge */}
       {activeDatasetName && !collapsed && (
-        <div className="p-3 mx-3 mb-2 rounded-xl bg-ra-bgSecondary border border-ra-border">
-          <div className="flex items-center gap-1.5 text-[10px] font-semibold text-emeraldBrand-primary uppercase tracking-wider mb-1">
+        <div className="p-3 mx-3 mb-2 rounded-xl bg-ed-sage/75 border border-[#C8D8CC]">
+          <div className="flex items-center gap-1.5 text-[10px] font-semibold text-ed-forest uppercase tracking-wider mb-1">
             <BarChart3 className="w-3.5 h-3.5" />
             Active Dataset
           </div>
-          <div className="text-xs font-semibold text-ra-text truncate">{activeDatasetName}</div>
+          <div className="text-xs font-semibold text-ed-ink truncate">{activeDatasetName}</div>
         </div>
       )}
 
-      {/* User Footer */}
       {user && (
-        <div className="p-3 border-t border-ra-border flex items-center justify-between gap-2 shrink-0">
+        <div className="p-3 border-t border-ed-border flex items-center justify-between gap-2 shrink-0 bg-ed-surface/60">
           {!collapsed && (
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-ra-text truncate">{user.full_name}</div>
-              <div className="text-[11px] text-ra-textMuted truncate">{user.email}</div>
+              <div className="text-xs font-semibold text-ed-ink truncate">{user.full_name}</div>
+              <div className="text-[11px] text-ed-inkMuted truncate">{user.email}</div>
             </div>
           )}
           {onLogout && (
@@ -203,7 +199,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               onClick={onLogout}
               title="Sign Out"
               aria-label="Sign Out"
-              className="p-2 rounded-lg text-ra-textMuted hover:text-rose-500 hover:bg-rose-500/10 transition-colors mx-auto lg:mx-0"
+              className="p-2 rounded-lg text-ed-inkMuted hover:text-ed-error hover:bg-[#C65C55]/10 transition-colors mx-auto lg:mx-0"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -215,13 +211,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      {/* Desktop Sticky Sidebar */}
       <div className="hidden lg:block h-screen sticky top-0 shrink-0">{sidebarContent}</div>
-
-      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onCloseMobile} />
+          <div className="fixed inset-0 bg-[#25352D]/40 backdrop-blur-xs" onClick={onCloseMobile} />
           <div className="relative z-10 h-full">{sidebarContent}</div>
         </div>
       )}

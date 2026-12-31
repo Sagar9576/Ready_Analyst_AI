@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
-  Bot,
   CheckCircle2,
+  Cpu,
   Download,
   MessageSquareText,
   PieChart,
   PlayCircle,
   ShieldCheck,
-  Sparkles,
   UploadCloud,
 } from 'lucide-react';
 import type { AnalysisDashboard } from '../types';
@@ -21,12 +20,12 @@ interface DemoStudioPageProps {
 }
 
 const WALKTHROUGH_STEPS = [
-  { id: 1, title: 'Upload or Select Dataset', desc: 'Load a CSV, Excel, or JSON dataset cleanly without exposing private credentials.', tab: 'upload' as NavTab, icon: UploadCloud },
-  { id: 2, title: 'Inspect Data Quality & Reconciliation', desc: 'Review missing values, duplicates removed, and documented quality score.', tab: 'overview' as NavTab, icon: ShieldCheck },
-  { id: 3, title: 'Monitor 7-Stage AI Pipeline', desc: 'Show live execution status, duration, and reasoning for every analytical stage.', tab: 'agents' as NavTab, icon: Bot },
-  { id: 4, title: 'Customize in Ready Dash Builder', desc: 'Drag, resize, switch chart types, apply slicers, and save dashboard layouts.', tab: 'powerbi' as NavTab, icon: PieChart },
-  { id: 5, title: 'Ask AI Analyst Questions', desc: 'Demonstrate grounded natural-language Q&A with evidence charts and caveats.', tab: 'overview' as NavTab, icon: MessageSquareText, openChat: true },
-  { id: 6, title: 'Export Validated PDF / Excel Report', desc: 'Download an audit-checked executive report ready for stakeholders.', tab: 'reports' as NavTab, icon: Download },
+  { id: 1, title: 'Upload a Dataset', desc: 'Load a CSV, Excel, or JSON file without exposing credentials or private keys.', tab: 'upload' as NavTab, icon: UploadCloud },
+  { id: 2, title: 'Display Data Quality Audit', desc: 'Present original vs. cleaned counts, missing-value imputation, and quality score.', tab: 'overview' as NavTab, icon: ShieldCheck },
+  { id: 3, title: 'Run 7-Stage AI Pipeline', desc: 'Show live backend execution status, timing, and analytical decision logs.', tab: 'agents' as NavTab, icon: Cpu },
+  { id: 4, title: 'Build Interactive Dashboard', desc: 'Customize charts, apply slicers, drill down, and save your Ready Dash layout.', tab: 'powerbi' as NavTab, icon: PieChart },
+  { id: 5, title: 'Ask the AI Analyst', desc: 'Demonstrate natural-language Q&A backed by verified dataset charts and caveats.', tab: 'overview' as NavTab, icon: MessageSquareText, openChat: true },
+  { id: 6, title: 'Export Executive Report', desc: 'Download a validated 10-section PDF brief or formula-safe Excel workbook.', tab: 'reports' as NavTab, icon: Download },
 ];
 
 export const DemoStudioPage: React.FC<DemoStudioPageProps> = ({ analysis, onNavigate, onOpenChat }) => {
@@ -38,52 +37,53 @@ export const DemoStudioPage: React.FC<DemoStudioPageProps> = ({ analysis, onNavi
 
   return (
     <div className="space-y-6 ra-page-enter">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emeraldBrand-primary text-[11px] font-semibold mb-2">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-ed-sage text-ed-forest text-[11px] font-semibold mb-2">
             <PlayCircle className="w-3.5 h-3.5" />
-            LinkedIn Screen-Recording Walkthrough
+            LinkedIn Showcase Mode
           </div>
-          <h1 className="text-2xl font-bold text-ra-text">Demo Studio</h1>
-          <p className="text-xs text-ra-textSecondary mt-1">
-            Follow this clean 6-step presenter flow to showcase Ready Analyst AI end-to-end using your real backend workspace.
+          <h1 className="font-editorial text-3xl font-semibold text-ed-ink">Product Walkthrough Studio</h1>
+          <p className="text-xs text-ed-inkSecondary mt-1">
+            A calm, presenter-ready sequence for recording Ready Analyst AI end-to-end against your live backend.
           </p>
         </div>
 
-        <div className="card-surface px-4 py-2.5 text-xs flex items-center gap-3">
-          <Sparkles className="w-4 h-4 text-emeraldBrand-primary" />
+        <div className="card-sage px-4 py-3 text-xs flex items-center gap-3">
           <div>
-            <div className="font-semibold text-ra-text">
-              Active Demo Dataset: {analysis?.dataset_name || 'None uploaded yet'}
+            <div className="font-semibold text-ed-forest">
+              Active Dataset: {analysis?.dataset_name || 'Select or upload a sample dataset'}
             </div>
-            <div className="text-[11px] text-ra-textMuted">
-              Safe presenter mode — API keys and credentials are never rendered.
+            <div className="text-[11px] text-ed-inkSecondary mt-0.5">
+              Safe presenter view — credentials and private keys are never rendered.
             </div>
           </div>
         </div>
       </div>
 
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {WALKTHROUGH_STEPS.map((step) => {
+        {WALKTHROUGH_STEPS.map((step, idx) => {
           const Icon = step.icon;
           const done = completedSteps.includes(step.id);
           return (
             <div
               key={step.id}
-              className={`card-surface p-5 flex flex-col justify-between gap-4 ${
-                done ? 'border-emeraldBrand-primary/60' : ''
+              className={`p-5 rounded-xl border flex flex-col justify-between gap-4 transition-all ${
+                done
+                  ? 'bg-ed-sage/70 border-ed-emerald'
+                  : idx % 2 === 0
+                  ? 'card-surface'
+                  : 'bg-ed-canvasSoft border-ed-border'
               }`}
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold text-emeraldBrand-primary">
-                    STEP 0{step.id}
-                  </span>
+                  <span className="text-[11px] font-mono font-bold text-ed-forest">STEP 0{step.id}</span>
                   <button
                     type="button"
                     onClick={() => toggleStep(step.id)}
                     className={`p-1 rounded-full transition-colors ${
-                      done ? 'text-emeraldBrand-primary' : 'text-ra-textMuted hover:text-ra-text'
+                      done ? 'text-ed-forest' : 'text-ed-inkMuted hover:text-ed-ink'
                     }`}
                     title={done ? 'Mark incomplete' : 'Mark complete'}
                   >
@@ -91,12 +91,12 @@ export const DemoStudioPage: React.FC<DemoStudioPageProps> = ({ analysis, onNavi
                   </button>
                 </div>
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emeraldBrand-primary flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-lg bg-ed-sage text-ed-forest flex items-center justify-center shrink-0">
                     <Icon className="w-4 h-4" />
                   </div>
-                  <h3 className="text-sm font-bold text-ra-text">{step.title}</h3>
+                  <h3 className="text-sm font-semibold text-ed-ink">{step.title}</h3>
                 </div>
-                <p className="text-xs text-ra-textSecondary leading-relaxed">{step.desc}</p>
+                <p className="text-xs text-ed-inkSecondary leading-relaxed">{step.desc}</p>
               </div>
 
               <button
@@ -109,9 +109,9 @@ export const DemoStudioPage: React.FC<DemoStudioPageProps> = ({ analysis, onNavi
                     onNavigate(step.tab);
                   }
                 }}
-                className="w-full py-2 px-3 rounded-xl border border-ra-border bg-ra-bgSecondary hover:border-emeraldBrand-primary/50 hover:text-emeraldBrand-primary text-xs font-semibold text-ra-text inline-flex items-center justify-center gap-1.5 transition-colors"
+                className="w-full py-2 px-3 rounded-lg border border-ed-border bg-ed-surface hover:bg-ed-forest hover:text-[#FDFDFC] hover:border-ed-forest text-xs font-semibold text-ed-ink inline-flex items-center justify-center gap-1.5 transition-colors"
               >
-                Launch Step
+                Open Step
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
