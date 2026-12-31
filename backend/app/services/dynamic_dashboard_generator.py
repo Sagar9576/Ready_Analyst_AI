@@ -1,64 +1,28 @@
-"""Requirement-driven, 7-Industry Dynamic Dashboard Generator (zero hardcoded dataset values)."""
+"""Requirement-driven, 7-Industry Dynamic Dashboard Generator (zero hardcoded dataset values).
+
+Content (KPIs, charts, dimensions, measures, titles, layout) is generated dynamically per dataset
+and user prompt, while brand colours always inherit the official Ready Analyst AI design system.
+"""
 from typing import Any, Dict, List, Optional
 import pandas as pd
 
+OFFICIAL_BRAND_THEME: Dict[str, Any] = {
+    "mode": "light",
+    "primary": "#174B3A",
+    "secondary": "#25352D",
+    "accent": "#2E8060",
+    "softBg": "#E3EAE3",
+    "palette": ["#174B3A", "#2E8060", "#4D8B72", "#D8A76A", "#AFC5CE", "#D9C9E8"],
+}
+
 DOMAIN_THEMES: Dict[str, Dict[str, Any]] = {
-    "HR Analytics": {
-        "mode": "dark",
-        "primary": "#8b5cf6",
-        "secondary": "#1e1b4b",
-        "accent": "#06b6d4",
-        "softBg": "#1e1b4b",
-        "palette": ["#8b5cf6", "#06b6d4", "#ec4899", "#10b981", "#f59e0b", "#6366f1"],
-    },
-    "Railway & Transportation": {
-        "mode": "light",
-        "primary": "#ea580c",
-        "secondary": "#1e3a8a",
-        "accent": "#0284c7",
-        "softBg": "#fff7ed",
-        "palette": ["#ea580c", "#1e3a8a", "#0284c7", "#f59e0b", "#10b981", "#6366f1"],
-    },
-    "E-Commerce Analytics": {
-        "mode": "light",
-        "primary": "#db2777",
-        "secondary": "#831843",
-        "accent": "#f43f5e",
-        "softBg": "#fdf2f8",
-        "palette": ["#db2777", "#f43f5e", "#a855f7", "#0ea5e9", "#f59e0b", "#10b981"],
-    },
-    "Healthcare Analytics": {
-        "mode": "light",
-        "primary": "#0d9488",
-        "secondary": "#134e4a",
-        "accent": "#0284c7",
-        "softBg": "#f0fdfa",
-        "palette": ["#0d9488", "#0284c7", "#6366f1", "#f59e0b", "#ef4444", "#10b981"],
-    },
-    "Sports & Cricket": {
-        "mode": "dark",
-        "primary": "#6366f1",
-        "secondary": "#1e1b4b",
-        "accent": "#f59e0b",
-        "softBg": "#1e1b4b",
-        "palette": ["#6366f1", "#f59e0b", "#ec4899", "#10b981", "#06b6d4", "#8b5cf6"],
-    },
-    "Entertainment & Media": {
-        "mode": "dark",
-        "primary": "#e11d48",
-        "secondary": "#18181b",
-        "accent": "#f59e0b",
-        "softBg": "#27272a",
-        "palette": ["#e11d48", "#f59e0b", "#06b6d4", "#8b5cf6", "#10b981", "#ec4899"],
-    },
-    "Sales Analytics": {
-        "mode": "light",
-        "primary": "#1d4ed8",
-        "secondary": "#0f172a",
-        "accent": "#0ea5e9",
-        "softBg": "#eff6ff",
-        "palette": ["#1d4ed8", "#0ea5e9", "#6366f1", "#10b981", "#f59e0b", "#ec4899"],
-    },
+    "HR Analytics": dict(OFFICIAL_BRAND_THEME),
+    "Railway & Transportation": dict(OFFICIAL_BRAND_THEME),
+    "E-Commerce Analytics": dict(OFFICIAL_BRAND_THEME),
+    "Healthcare Analytics": dict(OFFICIAL_BRAND_THEME),
+    "Sports & Cricket": dict(OFFICIAL_BRAND_THEME),
+    "Entertainment & Media": dict(OFFICIAL_BRAND_THEME),
+    "Sales Analytics": dict(OFFICIAL_BRAND_THEME),
 }
 
 

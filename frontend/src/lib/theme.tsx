@@ -18,13 +18,23 @@ const ThemeContext = createContext<ThemeContextValue>({
  */
 export const CHART_PALETTE = [
   '#174B3A', // Forest green
-  '#4D8B72', // Muted teal
-  '#5586B8', // Editorial blue
-  '#C58B35', // Warm amber
-  '#8B7AA8', // Muted lavender
   '#2E8060', // Primary emerald
-  '#87938A', // Warm muted slate
+  '#4D8B72', // Muted teal
+  '#D8A76A', // Warm amber
+  '#AFC5CE', // Soft blue
+  '#D9C9E8', // Soft lavender
+  '#65736B', // Warm muted slate
 ];
+
+/** Central Ready Analyst AI Dashboard Theme — inherited by all generated & saved dashboards */
+export const READY_ANALYST_DASHBOARD_THEME = {
+  mode: 'light' as 'light' | 'dark',
+  primary: '#174B3A',
+  secondary: '#25352D',
+  accent: '#2E8060',
+  softBg: '#E3EAE3',
+  palette: ['#174B3A', '#2E8060', '#4D8B72', '#D8A76A', '#AFC5CE', '#D9C9E8'],
+};
 
 export const EDITORIAL_CHART_THEME = {
   grid: '#E2E8E2',

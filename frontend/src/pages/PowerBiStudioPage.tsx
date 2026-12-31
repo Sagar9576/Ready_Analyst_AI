@@ -45,6 +45,7 @@ import {
   YAxis,
 } from 'recharts';
 import { api } from '../lib/api';
+import { READY_ANALYST_DASHBOARD_THEME } from '../lib/theme';
 import type { AnalysisDashboard } from '../types';
 
 interface BrandTheme {
@@ -66,14 +67,7 @@ interface VisualConfig {
   span: 1 | 2;
 }
 
-const DEFAULT_THEME: BrandTheme = {
-  mode: 'light',
-  primary: '#174B3A',
-  secondary: '#25352D',
-  accent: '#2E8060',
-  softBg: '#E3EAE3',
-  palette: ['#174B3A', '#2E8060', '#4D8B72', '#D8A76A', '#8B7AA8', '#5586B8'],
-};
+const DEFAULT_THEME: BrandTheme = { ...READY_ANALYST_DASHBOARD_THEME };
 
 function rgbToHex(r: number, g: number, b: number): string {
   return '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
@@ -302,7 +296,11 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
     if (d.visuals?.length) setVisuals(d.visuals);
     if (d.theme_config) {
       setCompanyName(d.theme_config.companyName || companyName);
-      setTheme((prev) => ({ ...prev, ...d.theme_config }));
+      // Preserve light/dark mode while enforcing the official Ready Analyst AI brand palette
+      setTheme((prev) => ({
+        ...READY_ANALYST_DASHBOARD_THEME,
+        mode: d.theme_config.mode === 'dark' ? 'dark' : prev.mode,
+      }));
     }
     if (d.filter_config?.categorical) setCatFilters(d.filter_config.categorical);
     if (d.filter_config?.breadcrumbs) setBreadcrumbs(d.filter_config.breadcrumbs);
@@ -450,7 +448,8 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                     requirement,
                   });
                   if (gen.dashboard_name) setDashboardName(gen.dashboard_name);
-                  if (gen.theme_config) setTheme((prev) => ({ ...prev, ...gen.theme_config }));
+                  // Keep fixed Ready Analyst AI brand colours regardless of prompt/domain
+                  setTheme((prev) => ({ ...READY_ANALYST_DASHBOARD_THEME, mode: prev.mode }));
                   if (gen.visuals?.length) setVisuals(gen.visuals);
                   setSaveMessage(`Generated ${gen.detected_domain} layout!`);
                   setTimeout(() => setSaveMessage(null), 2500);
@@ -458,7 +457,7 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                   setGenerating(false);
                 }
               }}
-              className="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-50 whitespace-nowrap"
+              className="btn-forest px-3.5 py-1.5 text-xs disabled:opacity-50 whitespace-nowrap"
             >
               {generating ? 'Generating...' : 'Generate Dynamic Dashboard'}
             </button>
