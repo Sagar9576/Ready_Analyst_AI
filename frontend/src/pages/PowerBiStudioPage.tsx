@@ -68,11 +68,11 @@ interface VisualConfig {
 
 const DEFAULT_THEME: BrandTheme = {
   mode: 'light',
-  primary: '#1d4ed8',
-  secondary: '#0f172a',
-  accent: '#0ea5e9',
-  softBg: '#eff6ff',
-  palette: ['#1d4ed8', '#0ea5e9', '#6366f1', '#10b981', '#f59e0b', '#ec4899'],
+  primary: '#174B3A',
+  secondary: '#25352D',
+  accent: '#2E8060',
+  softBg: '#E3EAE3',
+  palette: ['#174B3A', '#2E8060', '#4D8B72', '#D8A76A', '#8B7AA8', '#5586B8'],
 };
 
 function rgbToHex(r: number, g: number, b: number): string {
@@ -541,53 +541,71 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
 
           {/* Executive Branded Canvas */}
           <div
-            className={`rounded-2xl overflow-hidden border shadow-sm transition-colors ${
-              isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+            className={`rounded-2xl overflow-hidden border shadow-editorial transition-colors ${
+              isDark ? 'bg-[#1D2420] border-[#2E3A34] text-[#F5F2EA]' : 'bg-[#F5F2EA] border-[#D9E1DA] text-[#25352D]'
             }`}
           >
-            {/* Header */}
+            {/* Refined Forest Green Enterprise Header */}
             <div
               style={{ background: `linear-gradient(135deg, ${theme.secondary} 0%, ${theme.primary} 100%)` }}
               className="px-6 py-4 text-white flex flex-wrap items-center justify-between gap-3"
             >
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 {logoUrl ? (
-                  <img src={logoUrl} alt={companyName} className="w-10 h-10 rounded-lg object-contain bg-white p-1 shadow" />
+                  <img src={logoUrl} alt={companyName} className="w-10 h-10 rounded-lg object-contain bg-white p-1 shadow shrink-0" />
                 ) : (
-                  <div className="w-10 h-10 rounded-lg bg-white/15 flex items-center justify-center">
-                    <Sparkles className="w-5 h-5" />
+                  <div className="w-10 h-10 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                    <Sparkles className="w-5 h-5 text-[#C7D8C5]" />
                   </div>
                 )}
-                <div>
-                  <div className="text-base font-bold">{companyName}</div>
-                  <div className="text-xs text-white/80">
+                <div className="min-w-0">
+                  <div className="font-display text-base font-bold tracking-tight text-white truncate">{companyName}</div>
+                  <div className="text-xs text-[#E3EAE3] truncate">
                     {dashboardName} • {analysis.dataset_name} ({analysis.detected_domain})
                   </div>
                 </div>
               </div>
-              <div className="text-xs bg-white/15 px-3 py-1.5 rounded-lg">
-                Showing <b>{queryResult?.kpis?.filtered_records ?? analysis.kpis.cleaned_records}</b> of{' '}
-                <b>{queryResult?.kpis?.total_records ?? analysis.kpis.cleaned_records}</b> records
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="text-xs bg-white/15 border border-white/20 px-3 py-1.5 rounded-lg text-white tabular-nums">
+                  Showing <b>{queryResult?.kpis?.filtered_records ?? analysis.kpis.cleaned_records}</b> of{' '}
+                  <b>{queryResult?.kpis?.total_records ?? analysis.kpis.cleaned_records}</b> records
+                </div>
+                <button
+                  type="button"
+                  onClick={() => api.downloadReport(analysis.id, 'pdf', `${analysis.dataset_name}_Report.pdf`)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-medium text-white transition-colors print:hidden"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => api.downloadReport(analysis.id, 'excel', `${analysis.dataset_name}_Report.xlsx`)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-medium text-white transition-colors print:hidden"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Excel
+                </button>
               </div>
             </div>
 
             {/* Multi-Filter Slicers & Drill-Down Breadcrumbs */}
             <div
-              className={`px-6 py-3 border-b space-y-2.5 ${
-                isDark ? 'bg-slate-800/70 border-slate-700' : 'bg-slate-50 border-slate-200/80'
+              className={`px-6 py-3.5 border-b space-y-2.5 ${
+                isDark ? 'bg-[#252E29] border-[#2E3A34]' : 'bg-[#EDEBE3]/85 border-[#D9E1DA]'
               }`}
             >
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-1 text-xs font-semibold">
-                  <Filter className="w-3.5 h-3.5" style={{ color: theme.primary }} />
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ed-ink">
+                  <Filter className="w-3.5 h-3.5" style={{ color: isDark ? '#C7D8C5' : theme.primary }} />
                   Slicers:
                 </span>
                 <input
                   value={slicerSearch}
                   onChange={(e) => setSlicerSearch(e.target.value)}
                   placeholder="Search slicers..."
-                  className={`search-expand px-2 py-0.5 rounded-md border text-[11px] focus:outline-none focus:border-blue-500 ${
-                    isDark ? 'bg-slate-800 border-slate-600 text-slate-100' : 'bg-white border-slate-200 text-slate-700'
+                  className={`search-expand px-2.5 py-1 rounded-md border text-[11px] focus:outline-none focus:border-[#2E8060] ${
+                    isDark ? 'bg-[#1D2420] border-[#384740] text-[#F5F2EA]' : 'bg-white border-[#D9E1DA] text-[#25352D]'
                   }`}
                 />
                 {Object.entries(queryResult?.filter_options || {})
@@ -597,21 +615,23 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                       (val) => !slicerSearch.trim() || val.toLowerCase().includes(slicerSearch.trim().toLowerCase())
                     );
                     return (
-                    <div key={col} className="flex items-center gap-1 flex-wrap">
-                      <span className="text-[11px] opacity-70 font-medium">{col}:</span>
+                    <div key={col} className="flex items-center gap-1.5 flex-wrap">
+                      <span className={`text-[11px] font-semibold ${isDark ? 'text-[#C7D8C5]' : 'text-[#48574E]'}`}>{col}:</span>
                       {visibleOpts.map((val) => {
                         const active = (catFilters[col] || []).includes(val);
                         return (
                           <button
                             key={val}
+                            type="button"
+                            aria-pressed={active}
                             onClick={() => toggleCatFilter(col, val)}
-                            style={active ? { backgroundColor: theme.primary, color: '#fff' } : undefined}
-                            className={`tab-pill-glide px-2 py-0.5 rounded text-[11px] font-medium border ${
+                            style={active ? { backgroundColor: theme.primary, color: '#FFFFFF', borderColor: theme.primary } : undefined}
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
                               active
-                                ? 'border-transparent'
+                                ? 'shadow-sm'
                                 : isDark
-                                ? 'border-slate-600 bg-slate-800 text-slate-200'
-                                : 'border-slate-200 bg-white text-slate-700'
+                                ? 'border-[#384740] bg-[#1D2420] text-[#E3EAE3] hover:bg-[#2B3731]'
+                                : 'border-[#D9E1DA] bg-[#DCE8DF]/70 text-[#25352D] hover:bg-[#E3EAE3]'
                             }`}
                           >
                             {val}
@@ -621,32 +641,33 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                     </div>
                   );
                   })}
-                <div className="flex items-center gap-1 text-[11px]">
-                  <span className="opacity-70">{primaryMetric}:</span>
+                <div className="flex items-center gap-1.5 text-[11px]">
+                  <span className={`font-semibold ${isDark ? 'text-[#C7D8C5]' : 'text-[#48574E]'}`}>{primaryMetric}:</span>
                   <input
                     type="number"
                     placeholder="Min"
                     value={numMin}
                     onChange={(e) => setNumMin(e.target.value)}
-                    className={`w-16 px-1.5 py-0.5 rounded border text-[11px] ${isDark ? 'bg-slate-800 border-slate-600' : 'bg-white border-slate-200'}`}
+                    className={`w-16 px-2 py-1 rounded-md border text-[11px] ${isDark ? 'bg-[#1D2420] border-[#384740] text-[#F5F2EA]' : 'bg-white border-[#D9E1DA] text-[#25352D]'}`}
                   />
                   <input
                     type="number"
                     placeholder="Max"
                     value={numMax}
                     onChange={(e) => setNumMax(e.target.value)}
-                    className={`w-16 px-1.5 py-0.5 rounded border text-[11px] ${isDark ? 'bg-slate-800 border-slate-600' : 'bg-white border-slate-200'}`}
+                    className={`w-16 px-2 py-1 rounded-md border text-[11px] ${isDark ? 'bg-[#1D2420] border-[#384740] text-[#F5F2EA]' : 'bg-white border-[#D9E1DA] text-[#25352D]'}`}
                   />
                 </div>
                 {(Object.keys(catFilters).length > 0 || breadcrumbs.length > 0 || numMin || numMax) && (
                   <button
+                    type="button"
                     onClick={() => {
                       setCatFilters({});
                       setBreadcrumbs([]);
                       setNumMin('');
                       setNumMax('');
                     }}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] bg-rose-100 text-rose-700 font-medium"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] bg-[#C65C55]/15 text-[#8C2F2A] border border-[#C65C55]/30 font-semibold hover:bg-[#C65C55]/25 transition-colors"
                   >
                     <X className="w-3 h-3" />
                     Clear All
@@ -657,14 +678,15 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
               {breadcrumbs.length > 0 && (
                 <div className="flex items-center gap-1.5 text-xs">
                   <button
+                    type="button"
                     onClick={handleDrillUp}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-medium"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#DCE8DF] text-[#174B3A] border border-[#B9D6C5] font-semibold hover:bg-[#C7D8C5]"
                   >
                     <ArrowLeft className="w-3 h-3" />
                     Drill Up
                   </button>
                   {breadcrumbs.map((b, idx) => (
-                    <span key={idx} className="inline-flex items-center gap-1 opacity-80">
+                    <span key={idx} className="inline-flex items-center gap-1 text-[#48574E]">
                       <ChevronRight className="w-3 h-3" />
                       <b>{b.column}:</b> {b.value}
                     </span>
@@ -673,23 +695,27 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
               )}
             </div>
 
-            {/* KPI Ribbon */}
+            {/* KPI Ribbon — Coordinated Multi-Accent Editorial Cards */}
             <div className="p-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
               {[
-                { label: `Total ${primaryMetric}`, val: (queryResult?.kpis?.total ?? 0).toLocaleString() },
-                { label: `Average ${primaryMetric}`, val: (queryResult?.kpis?.average ?? 0).toLocaleString() },
-                { label: `Peak ${primaryMetric}`, val: (queryResult?.kpis?.max ?? 0).toLocaleString() },
-                { label: 'Filtered Records', val: (queryResult?.kpis?.filtered_records ?? 0).toLocaleString() },
+                { label: `Total ${primaryMetric}`, val: (queryResult?.kpis?.total ?? 0).toLocaleString(), bar: theme.primary },
+                { label: `Average ${primaryMetric}`, val: (queryResult?.kpis?.average ?? 0).toLocaleString(), bar: '#2E8060' },
+                { label: `Peak ${primaryMetric}`, val: (queryResult?.kpis?.max ?? 0).toLocaleString(), bar: '#D8A76A' },
+                { label: 'Filtered Records', val: (queryResult?.kpis?.filtered_records ?? 0).toLocaleString(), bar: '#4D8B72' },
               ].map((k) => (
                 <div
                   key={k.label}
-                  className={`p-3.5 rounded-xl border relative overflow-hidden ${
-                    isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200/80'
+                  className={`p-4 rounded-xl border relative overflow-hidden transition-all ${
+                    isDark
+                      ? 'bg-[#252E29] border-[#34423B] text-[#F5F2EA]'
+                      : 'bg-white border-[#D9E1DA] text-[#25352D] hover:border-[#B9D6C5] shadow-editorial'
                   }`}
                 >
-                  <div style={{ backgroundColor: theme.primary }} className="absolute top-0 left-0 right-0 h-1" />
-                  <div className="text-[11px] opacity-70 uppercase font-medium">{k.label}</div>
-                  <div className="mt-1 text-xl font-bold">{k.val}</div>
+                  <div style={{ backgroundColor: k.bar }} className="absolute top-0 left-0 right-0 h-1" />
+                  <div className={`font-sans text-[11px] uppercase font-semibold tracking-wider ${isDark ? 'text-[#C7D8C5]' : 'text-[#5B6A62]'}`}>
+                    {k.label}
+                  </div>
+                  <div className="font-display mt-1.5 text-2xl font-bold tracking-tight tabular-nums">{k.val}</div>
                 </div>
               ))}
             </div>
@@ -702,46 +728,61 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                 return (
                   <div
                     key={v.id}
-                    className={`p-4 rounded-xl border ${v.span === 2 ? 'lg:col-span-2' : ''} ${
-                      isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-white border-slate-200/80'
+                    className={`p-4 rounded-xl border transition-colors ${v.span === 2 ? 'lg:col-span-2' : ''} ${
+                      isDark
+                        ? 'bg-[#252E29] border-[#34423B] text-[#F5F2EA]'
+                        : 'bg-white border-[#D9E1DA] text-[#25352D] shadow-editorial'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-3">
-                      <div>
-                        <h3 className="text-sm font-semibold">{v.title}</h3>
-                        <p className="text-[11px] opacity-60">
+                      <div className="min-w-0">
+                        <h3 className="font-display text-sm font-semibold truncate">{v.title}</h3>
+                        <p className={`text-[11px] truncate ${isDark ? 'text-[#C7D8C5]' : 'text-[#5B6A62]'}`}>
                           Click any bar/slice to drill down • {v.agg.toUpperCase()}({v.measure}) by {v.dimension}
                         </p>
                       </div>
-                      <div className="flex items-center gap-1 print:hidden">
+                      <div className="flex items-center gap-1 print:hidden shrink-0">
                         <button
+                          type="button"
                           onClick={() => setEditingVisualId(isEditing ? null : v.id)}
-                          className="px-2 py-1 text-[11px] rounded border border-slate-300/60 hover:bg-slate-100/20"
+                          className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors ${
+                            isEditing
+                              ? 'bg-[#174B3A] text-white border-[#174B3A]'
+                              : isDark
+                              ? 'border-[#384740] text-[#E3EAE3] hover:bg-white/10'
+                              : 'border-[#D9E1DA] text-[#35483D] hover:bg-[#E3EAE3]'
+                          }`}
                         >
                           {isEditing ? 'Done' : 'Edit'}
                         </button>
                         <button
+                          type="button"
                           onClick={() =>
                             setVisuals((prev) =>
                               prev.map((item) => (item.id === v.id ? { ...item, span: item.span === 1 ? 2 : 1 } : item))
                             )
                           }
-                          title="Resize"
-                          className="p-1 rounded hover:bg-slate-100/20"
+                          title="Expand / Collapse"
+                          aria-label="Toggle chart width"
+                          className="p-1.5 rounded-md hover:bg-[#E3EAE3]/60 transition-colors"
                         >
                           {v.span === 1 ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
                         </button>
                         <button
+                          type="button"
                           onClick={() => setVisuals((prev) => [...prev, { ...v, id: `v_${Date.now()}`, title: `${v.title} (Copy)` }])}
-                          title="Duplicate"
-                          className="p-1 rounded hover:bg-slate-100/20"
+                          title="Duplicate chart"
+                          aria-label="Duplicate chart"
+                          className="p-1.5 rounded-md hover:bg-[#E3EAE3]/60 transition-colors"
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => setVisuals((prev) => prev.filter((item) => item.id !== v.id))}
-                          title="Remove"
-                          className="p-1 rounded text-rose-500 hover:bg-rose-500/10"
+                          title="Remove chart"
+                          aria-label="Remove chart"
+                          className="p-1.5 rounded-md text-[#A3423C] hover:bg-[#C65C55]/15 transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

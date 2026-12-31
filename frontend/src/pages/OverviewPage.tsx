@@ -73,32 +73,44 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
           </span>
         </div>
       )}
-      {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <h1
-              className="font-display text-xl font-bold tracking-[-0.02em] leading-snug text-ed-ink truncate max-w-md lg:max-w-xl"
-              title={analysis.dataset_name}
-            >
-              {analysis.dataset_name}
-            </h1>
-            <span className="shrink-0 px-2.5 py-0.5 rounded-full text-xs font-medium bg-ed-sage text-ed-forest border border-[#C8D8CC]">
-              {analysis.detected_domain}
-            </span>
+      {/* Unified Forest Green Enterprise Dashboard Header */}
+      <div
+        className="rounded-2xl px-6 py-4 text-white flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-editorial"
+        style={{ background: 'linear-gradient(135deg, #25352D 0%, #174B3A 100%)' }}
+      >
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+            <Sparkles className="w-5 h-5 text-[#C7D8C5]" />
           </div>
-          <p className="font-sans text-xs text-ed-inkSecondary mt-1">
-            {analysis.status === 'completed'
-              ? 'All 4 autonomous agents completed successfully.'
-              : `Workflow status: ${analysis.status} (${analysis.progress_percent}%)`}
-          </p>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <h1
+                className="font-display text-xl font-bold tracking-[-0.02em] leading-snug text-white truncate max-w-md lg:max-w-xl"
+                title={analysis.dataset_name}
+              >
+                {analysis.dataset_name}
+              </h1>
+              <span className="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/15 text-[#E3EAE3] border border-white/20">
+                {analysis.detected_domain}
+              </span>
+              <span className="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#D8A76A]/25 text-[#F5F2EA] border border-[#D8A76A]/40 tabular-nums">
+                {kpis.cleaned_records.toLocaleString()} records
+              </span>
+            </div>
+            <p className="font-sans text-xs text-[#C7D8C5] mt-1">
+              {analysis.status === 'completed'
+                ? 'Ready Analyst Enterprise · All 4 autonomous agents completed successfully.'
+                : `Workflow status: ${analysis.status} (${analysis.progress_percent}%)`}
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
+            type="button"
             onClick={onOpenChat}
             disabled={analysis.status !== 'completed'}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#F5F2EA] text-[#174B3A] text-xs font-semibold hover:bg-white disabled:opacity-50 transition-colors"
           >
             <MessageSquareText className="w-4 h-4" />
             Ask AI Analyst
@@ -106,15 +118,17 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
           {analysis.status === 'completed' && (
             <>
               <button
+                type="button"
                 onClick={() => api.downloadReport(analysis.id, 'pdf', `${analysis.dataset_name}_Report.pdf`)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/25 bg-white/12 text-white text-xs font-medium hover:bg-white/20 transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
                 PDF
               </button>
               <button
+                type="button"
                 onClick={() => api.downloadReport(analysis.id, 'excel', `${analysis.dataset_name}_Report.xlsx`)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/25 bg-white/12 text-white text-xs font-medium hover:bg-white/20 transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
                 Excel
