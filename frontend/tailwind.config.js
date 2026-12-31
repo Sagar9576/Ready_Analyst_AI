@@ -6,9 +6,22 @@ export default {
       fontFamily: {
         sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
         display: ['Manrope', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        serifDisplay: ['"DM Serif Display"', 'Georgia', 'serif'],
         editorial: ['Manrope', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
       },
       colors: {
+        cine: {
+          stone: '#EDEBE3',
+          ivory: '#F5F2EA',
+          warmGrey: '#D9DBD2',
+          charcoal: '#252923',
+          forest: '#314C3C',
+          sage: '#A6B49B',
+          mint: '#C7D8C5',
+          amber: '#D8A76A',
+          blue: '#AFC5CE',
+          ink: '#242B25',
+        },
         ed: {
           canvas: '#EDEFE9',
           canvasSoft: '#F4F5F0',
