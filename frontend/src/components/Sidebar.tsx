@@ -107,7 +107,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const sidebarContent = (
     <aside
-      className={`h-full bg-ed-canvasSoft border-r border-ed-border flex flex-col transition-all duration-200 ${
+      style={{ backgroundColor: '#F4F5F0' }}
+      className={`h-full bg-[#F4F5F0] border-r border-[#D9E1DA] flex flex-col transition-all duration-200 ${
         collapsed ? 'w-[76px]' : 'w-64'
       }`}
       aria-label="Primary navigation"

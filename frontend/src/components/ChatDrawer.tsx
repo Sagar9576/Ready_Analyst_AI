@@ -203,10 +203,11 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({ analysisId, datasetName,
         ref={panelRef}
         role="dialog"
         aria-label="AI Analyst Assistant"
-        className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-ed-surface md:inset-y-0 md:left-auto md:right-0 md:w-[380px] md:max-w-[88vw] md:border-l md:border-ed-border md:shadow-editorial-lg xl:static xl:z-10 xl:h-full xl:w-[400px] xl:max-w-[36vw] xl:shrink-0 xl:shadow-none overflow-hidden"
+        style={{ backgroundColor: '#FDFDFC' }}
+        className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#FDFDFC] md:inset-y-0 md:left-auto md:right-0 md:w-[380px] md:max-w-[88vw] md:border-l md:border-[#D9E1DA] md:shadow-editorial-lg xl:static xl:z-10 xl:h-full xl:w-[400px] xl:max-w-[36vw] xl:shrink-0 xl:shadow-none overflow-hidden"
       >
         {/* Fixed Header */}
-        <div className="h-16 px-4 border-b border-ed-border flex items-center justify-between gap-2 bg-ed-canvasSoft shrink-0">
+        <div className="h-16 px-4 border-b border-[#D9E1DA] flex items-center justify-between gap-2 bg-[#F4F5F0] shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[#174B3A] text-white flex items-center justify-center shrink-0">
               <BarChart3 className="w-4 h-4" />
@@ -372,7 +373,7 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({ analysisId, datasetName,
             e.preventDefault();
             handleSend();
           }}
-          className="p-3 border-t border-ed-border bg-ed-canvasSoft flex items-center gap-2 shrink-0"
+          className="p-3 border-t border-[#D9E1DA] bg-[#F4F5F0] flex items-center gap-2 shrink-0"
         >
           <input
             ref={inputRef}

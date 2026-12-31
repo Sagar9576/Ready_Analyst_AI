@@ -296,6 +296,38 @@
   color: var(--ra-text-muted);
 }
 
+/* ============================================================================
+   SOLID OPAQUE OVERLAY, POPOVER, MODAL & AVATAR PRIMITIVES
+   Guaranteed 100% opaque backgrounds independent of Tailwind config cache.
+   ============================================================================ */
+.ra-backdrop {
+  background-color: rgba(25, 34, 29, 0.52);
+  backdrop-filter: blur(4px);
+}
+
+.ra-modal-surface {
+  background-color: #FDFDFC !important;
+  color: #25352D !important;
+  border: 1px solid #C8D4CA !important;
+  box-shadow: 0 20px 50px -12px rgba(23, 35, 29, 0.28), 0 4px 14px rgba(23, 35, 29, 0.12);
+}
+
+.ra-popover-surface {
+  background-color: #FDFDFC !important;
+  color: #25352D !important;
+  border: 1px solid #C8D4CA !important;
+  box-shadow: 0 14px 36px -8px rgba(23, 35, 29, 0.22), 0 2px 8px rgba(23, 35, 29, 0.08);
+}
+
+.ra-surface-soft {
+  background-color: #F4F5F0 !important;
+}
+
+.ra-avatar-forest {
+  background-color: #174B3A !important;
+  color: #FFFFFF !important;
+}
+
 /* Layered Editorial Surfaces */
 .card-surface {
   background-color: var(--ra-surface);

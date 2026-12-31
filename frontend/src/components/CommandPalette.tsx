@@ -127,38 +127,38 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-[#25352D]/35 backdrop-blur-xs"
+      className="ra-backdrop fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4"
       role="dialog"
       aria-modal="true"
       aria-label="Command palette"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-xl border border-ed-border bg-ed-surface shadow-editorial-lg overflow-hidden"
+        className="ra-modal-surface w-full max-w-xl rounded-xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-ed-border bg-ed-canvasSoft">
-          <Search className="w-4 h-4 text-ed-forest shrink-0" />
+        <div className="ra-surface-soft flex items-center gap-3 px-4 py-3.5 border-b border-[#D9E1DA]">
+          <Search className="w-4 h-4 text-[#174B3A] shrink-0" />
           <input
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to a page, dataset, or analytical action..."
-            className="w-full bg-transparent text-sm text-ed-ink placeholder:text-ed-inkMuted focus:outline-none border-none"
+            className="w-full bg-transparent text-sm text-[#25352D] placeholder:text-[#5B6A62] focus:outline-none border-none"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label="Close command palette"
-            className="p-1 rounded-md text-ed-inkMuted hover:text-ed-ink"
+            className="p-1.5 rounded-md text-[#5B6A62] hover:text-[#25352D] hover:bg-[#E3EAE3] transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+        <div className="max-h-80 overflow-y-auto p-2 space-y-1 bg-[#FDFDFC]">
           {filtered.length === 0 ? (
-            <div className="py-8 text-center text-xs text-ed-inkMuted">No matching commands found.</div>
+            <div className="py-8 text-center text-xs text-[#5B6A62]">No matching commands found.</div>
           ) : (
             filtered.map((item, idx) => {
               const Icon = item.icon;
@@ -173,9 +173,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     onClose();
                   }}
                   className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-left text-xs transition-colors ${
-                    active
-                      ? 'bg-ed-forest text-[#FDFDFC] font-semibold'
-                      : 'text-ed-inkSecondary hover:bg-ed-canvasSoft'
+                    active ? 'ra-tab-item-active' : 'text-[#25352D] hover:bg-[#E3EAE3]'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -184,7 +182,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   </span>
                   <span
                     className={`text-[10px] uppercase tracking-wider px-2 py-0.5 rounded shrink-0 ${
-                      active ? 'bg-white/15 text-[#B9D6C5]' : 'bg-ed-canvasSoft text-ed-inkMuted'
+                      active ? 'bg-white/20 text-white' : 'bg-[#F4F5F0] text-[#5B6A62]'
                     }`}
                   >
                     {item.group}
@@ -195,7 +193,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           )}
         </div>
 
-        <div className="px-4 py-2 border-t border-ed-border bg-ed-canvasSoft flex items-center justify-between text-[11px] text-ed-inkMuted">
+        <div className="ra-surface-soft px-4 py-2 border-t border-[#D9E1DA] flex items-center justify-between text-[11px] text-[#5B6A62]">
           <span>Use ↑↓ to navigate, Enter to run</span>
           <span>ESC to close</span>
         </div>

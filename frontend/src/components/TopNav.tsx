@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   ChevronRight,
@@ -59,17 +59,42 @@ export const TopNav: React.FC<TopNavProps> = ({
   runningCount,
 }) => {
   const { profile, setProfile } = useTheme();
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
+  // Single mutually-exclusive menu state: opening Help closes Profile and vice versa
+  const [openMenu, setOpenMenu] = useState<'none' | 'help' | 'profile'>('none');
+  const menusRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (openMenu === 'none') return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (menusRef.current && !menusRef.current.contains(e.target as Node)) {
+        setOpenMenu('none');
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenu('none');
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openMenu]);
 
   return (
-    <header className="h-16 shrink-0 border-b border-ed-border bg-ed-surface/95 backdrop-blur-md px-4 lg:px-6 flex items-center justify-between gap-3 sticky top-0 z-20">
+    <header
+      className="h-16 shrink-0 border-b border-[#D9E1DA] px-4 lg:px-6 flex items-center justify-between gap-3 sticky top-0 z-20"
+      style={{ backgroundColor: '#FDFDFC' }}
+    >
       <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
-          onClick={onOpenMobileMenu}
+          onClick={() => {
+            setOpenMenu('none');
+            onOpenMobileMenu();
+          }}
           aria-label="Open navigation menu"
-          className="lg:hidden p-2 rounded-lg border border-ed-border bg-ed-canvasSoft text-ed-inkSecondary hover:text-ed-forest"
+          className="lg:hidden p-2 rounded-lg border border-[#D9E1DA] bg-[#F4F5F0] text-[#48574E] hover:text-[#174B3A]"
         >
           <Menu className="w-4 h-4" />
         </button>
@@ -77,17 +102,20 @@ export const TopNav: React.FC<TopNavProps> = ({
         <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs min-w-0">
           <button
             type="button"
-            onClick={() => onNavigate('overview')}
-            className="font-medium text-ed-inkMuted hover:text-ed-forest transition-colors hidden sm:inline"
+            onClick={() => {
+              setOpenMenu('none');
+              onNavigate('overview');
+            }}
+            className="font-medium text-[#5B6A62] hover:text-[#174B3A] transition-colors hidden sm:inline"
           >
             Workspace
           </button>
-          <ChevronRight className="w-3.5 h-3.5 text-ed-inkMuted hidden sm:inline shrink-0" />
-          <span className="font-semibold text-ed-ink truncate">{TAB_LABELS[activeTab]}</span>
+          <ChevronRight className="w-3.5 h-3.5 text-[#5B6A62] hidden sm:inline shrink-0" />
+          <span className="font-semibold text-[#25352D] truncate">{TAB_LABELS[activeTab]}</span>
           {activeDatasetName && (
             <>
-              <ChevronRight className="w-3.5 h-3.5 text-ed-inkMuted hidden md:inline shrink-0" />
-              <span className="hidden md:inline-flex items-center px-2.5 py-0.5 rounded-full bg-ed-sage text-ed-forest font-medium truncate max-w-[180px]">
+              <ChevronRight className="w-3.5 h-3.5 text-[#5B6A62] hidden md:inline shrink-0" />
+              <span className="hidden md:inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#DCE8DF] text-[#174B3A] font-medium truncate max-w-[180px]">
                 {activeDatasetName}
               </span>
             </>
@@ -95,22 +123,25 @@ export const TopNav: React.FC<TopNavProps> = ({
         </nav>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-2.5">
+      <div ref={menusRef} className="flex items-center gap-2 sm:gap-2.5">
         <button
           type="button"
-          onClick={onOpenCommandPalette}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-ed-border bg-ed-canvasSoft text-xs text-ed-inkMuted hover:text-ed-ink hover:border-ed-emerald/50 transition-colors whitespace-nowrap shrink-0"
+          onClick={() => {
+            setOpenMenu('none');
+            onOpenCommandPalette();
+          }}
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#D9E1DA] bg-[#F4F5F0] text-xs text-[#48574E] hover:text-[#174B3A] hover:border-[#2E8060] transition-colors whitespace-nowrap shrink-0"
           aria-label="Open command palette (Ctrl+K)"
         >
-          <Search className="w-3.5 h-3.5 text-ed-forest" />
+          <Search className="w-3.5 h-3.5 text-[#174B3A]" />
           <span className="hidden md:inline">Search workspace...</span>
-          <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono rounded bg-ed-surface border border-ed-border text-ed-inkMuted">
+          <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono rounded bg-[#FDFDFC] border border-[#D9E1DA] text-[#5B6A62]">
             <Command className="w-2.5 h-2.5" />K
           </kbd>
         </button>
 
         <div
-          className="hidden xl:inline-flex items-center p-0.5 rounded-lg border border-ed-border bg-ed-canvasSoft"
+          className="hidden xl:inline-flex items-center p-0.5 rounded-lg border border-[#D9E1DA] bg-[#F4F5F0]"
           role="group"
           aria-label="Workspace view profile"
           title="Presentation layout preference"
@@ -130,9 +161,12 @@ export const TopNav: React.FC<TopNavProps> = ({
 
         <button
           type="button"
-          onClick={onOpenChat}
+          onClick={() => {
+            setOpenMenu('none');
+            onOpenChat();
+          }}
           aria-label="Open AI Analyst"
-          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-ed-sage text-ed-forest hover:bg-[#CBE0D1] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#DCE8DF] text-[#174B3A] hover:bg-[#CBE0D1] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
         >
           <MessageSquareText className="w-3.5 h-3.5" />
           <span className="hidden md:inline">AI Analyst</span>
@@ -140,70 +174,118 @@ export const TopNav: React.FC<TopNavProps> = ({
 
         <button
           type="button"
-          onClick={() => onNavigate('agents')}
+          onClick={() => {
+            setOpenMenu('none');
+            onNavigate('agents');
+          }}
           title={runningCount > 0 ? `${runningCount} active job(s)` : 'All pipelines ready'}
           aria-label="Pipeline notifications"
-          className="relative p-2 rounded-lg border border-ed-border bg-ed-canvasSoft text-ed-inkSecondary hover:text-ed-forest"
+          className="relative p-2 rounded-lg border border-[#D9E1DA] bg-[#F4F5F0] text-[#48574E] hover:text-[#174B3A] hover:bg-[#E3EAE3] transition-colors"
         >
           <Bell className="w-4 h-4" />
           {runningCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-ed-emerald ring-2 ring-ed-surface" />
+            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#2E8060] ring-2 ring-[#FDFDFC]" />
           )}
         </button>
 
-        <button
-          type="button"
-          onClick={() => setHelpOpen((v) => !v)}
-          aria-label="Workspace help"
-          className="hidden sm:inline-flex p-2 rounded-lg border border-ed-border bg-ed-canvasSoft text-ed-inkSecondary hover:text-ed-forest"
-        >
-          <HelpCircle className="w-4 h-4" />
-        </button>
-
+        {/* Help Button & Mutually Exclusive Popover */}
         <div className="relative">
           <button
             type="button"
-            onClick={() => setProfileMenuOpen((v) => !v)}
-            className="flex items-center gap-2 pl-2 pr-2.5 py-1 rounded-lg border border-ed-border bg-ed-canvasSoft hover:border-ed-emerald/50 transition-colors"
+            onClick={() => setOpenMenu((m) => (m === 'help' ? 'none' : 'help'))}
+            aria-label="Workspace help"
+            aria-expanded={openMenu === 'help'}
+            className={`hidden sm:inline-flex p-2 rounded-lg border transition-colors ${
+              openMenu === 'help'
+                ? 'bg-[#174B3A] text-white border-[#174B3A]'
+                : 'border-[#D9E1DA] bg-[#F4F5F0] text-[#48574E] hover:text-[#174B3A] hover:bg-[#E3EAE3]'
+            }`}
           >
-            <div className="w-6 h-6 rounded-full bg-ed-forest text-[#FDFDFC] flex items-center justify-center text-xs font-semibold">
+            <HelpCircle className="w-4 h-4" />
+          </button>
+
+          {openMenu === 'help' && (
+            <div
+              role="dialog"
+              aria-label="Workspace Shortcuts"
+              className="ra-popover-surface absolute right-0 mt-2 w-80 rounded-xl p-4 z-30 space-y-2.5"
+            >
+              <div className="flex items-center justify-between border-b border-[#D9E1DA] pb-2">
+                <span className="text-xs font-semibold text-[#25352D] flex items-center gap-1.5">
+                  <UserIcon className="w-3.5 h-3.5 text-[#174B3A]" />
+                  Workspace Shortcuts
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOpenMenu('none')}
+                  className="text-xs font-medium text-[#5B6A62] hover:text-[#174B3A]"
+                >
+                  Close
+                </button>
+              </div>
+              <ul className="text-xs text-[#48574E] space-y-1.5 list-disc pl-4 leading-relaxed">
+                <li>Press <strong>Ctrl+K</strong> (or <strong>Cmd+K</strong>) to jump to any page or dataset.</li>
+                <li>Switch between <strong>Guided</strong>, <strong>Analyst</strong>, and <strong>Executive</strong> layouts.</li>
+                <li>Open <strong>Showcase Mode</strong> for a clean, presenter-ready walkthrough.</li>
+              </ul>
+            </div>
+          )}
+        </div>
+
+        {/* Profile Button & Mutually Exclusive Dropdown */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setOpenMenu((m) => (m === 'profile' ? 'none' : 'profile'))}
+            aria-label="Account menu"
+            aria-expanded={openMenu === 'profile'}
+            className={`flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-lg border transition-colors ${
+              openMenu === 'profile'
+                ? 'border-[#174B3A] bg-[#DCE8DF]'
+                : 'border-[#D9E1DA] bg-[#F4F5F0] hover:border-[#2E8060]'
+            }`}
+          >
+            <div className="ra-avatar-forest w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0">
               {(user.full_name || user.email || 'U').charAt(0).toUpperCase()}
             </div>
-            <span className="hidden lg:inline text-xs font-medium text-ed-ink max-w-[100px] truncate">
+            <span className="hidden lg:inline text-xs font-semibold text-[#25352D] max-w-[100px] truncate">
               {user.full_name}
             </span>
           </button>
 
-          {profileMenuOpen && (
+          {openMenu === 'profile' && (
             <div
-              className="absolute right-0 mt-2 w-56 rounded-xl border border-ed-border bg-ed-surface shadow-editorial-lg p-2 z-30"
-              onMouseLeave={() => setProfileMenuOpen(false)}
+              role="menu"
+              aria-label="Account options"
+              className="ra-popover-surface absolute right-0 mt-2 w-60 rounded-xl p-2 z-30"
             >
-              <div className="px-2.5 py-2 border-b border-ed-border mb-1">
-                <div className="text-xs font-semibold text-ed-ink truncate">{user.full_name}</div>
-                <div className="text-[11px] text-ed-inkMuted truncate">{user.email}</div>
-                <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase bg-ed-sage text-ed-forest">
+              <div className="px-2.5 py-2.5 border-b border-[#D9E1DA] mb-1.5">
+                <div className="text-xs font-bold text-[#25352D] truncate">{user.full_name}</div>
+                <div className="text-[11px] text-[#5B6A62] truncate mt-0.5">{user.email}</div>
+                <span className="inline-block mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase bg-[#DCE8DF] text-[#174B3A]">
                   Role: {user.role || 'analyst'}
                 </span>
               </div>
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => {
-                  setProfileMenuOpen(false);
+                  setOpenMenu('none');
                   onNavigate('settings');
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-ed-inkSecondary hover:bg-ed-canvasSoft hover:text-ed-ink"
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-[#25352D] hover:bg-[#E3EAE3] hover:text-[#174B3A] transition-colors"
               >
-                <Settings className="w-3.5 h-3.5" />
+                <Settings className="w-3.5 h-3.5 text-[#174B3A]" />
                 Account & Security
               </button>
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => {
-                  setProfileMenuOpen(false);
+                  setOpenMenu('none');
                   onLogout();
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-ed-error hover:bg-[#C65C55]/10"
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-[#A3423C] hover:bg-[#C65C55]/12 transition-colors"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Sign Out
@@ -212,29 +294,6 @@ export const TopNav: React.FC<TopNavProps> = ({
           )}
         </div>
       </div>
-
-      {helpOpen && (
-        <div className="fixed right-6 top-16 w-80 rounded-xl border border-ed-border bg-ed-surface shadow-editorial-lg p-4 z-30 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-ed-ink flex items-center gap-1.5">
-              <UserIcon className="w-3.5 h-3.5 text-ed-forest" />
-              Workspace Shortcuts
-            </span>
-            <button
-              type="button"
-              onClick={() => setHelpOpen(false)}
-              className="text-xs text-ed-inkMuted hover:text-ed-ink"
-            >
-              Close
-            </button>
-          </div>
-          <ul className="text-xs text-ed-inkSecondary space-y-1.5 list-disc pl-4">
-            <li>Press <strong>Ctrl+K</strong> (or <strong>Cmd+K</strong>) to jump to any page or dataset.</li>
-            <li>Switch between <strong>Guided</strong>, <strong>Analyst</strong>, and <strong>Executive</strong> layouts.</li>
-            <li>Open <strong>Showcase Mode</strong> for a clean, presenter-ready LinkedIn walkthrough.</li>
-          </ul>
-        </div>
-      )}
     </header>
   );
 };
