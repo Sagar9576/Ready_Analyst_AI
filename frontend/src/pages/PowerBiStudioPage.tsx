@@ -306,6 +306,27 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
     if (d.filter_config?.breadcrumbs) setBreadcrumbs(d.filter_config.breadcrumbs);
   };
 
+  const handleDeleteDashboard = async () => {
+    if (!activeDashboardId) return;
+    const current = savedDashboards.find((d) => d.id === activeDashboardId);
+    const label = current?.name || dashboardName || 'this saved dashboard';
+    if (!window.confirm(`Delete saved dashboard "${label}"? This action cannot be undone.`)) {
+      return;
+    }
+    try {
+      await api.deleteDashboard(activeDashboardId);
+      const list = await api.listDashboards(analysis.dataset_id);
+      setSavedDashboards(list);
+      setActiveDashboardId(null);
+      setDashboardName('Ready Dash Executive View');
+      setSaveMessage('Dashboard deleted.');
+      setTimeout(() => setSaveMessage(null), 2500);
+    } catch (err: any) {
+      setSaveMessage(err?.message || 'Failed to delete dashboard.');
+      setTimeout(() => setSaveMessage(null), 3000);
+    }
+  };
+
   const handleAddVisual = () => {
     const id = `v_${Date.now()}`;
     setVisuals((prev) => [
@@ -383,21 +404,41 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
         {studioTab === 'canvas' && (
           <div className="flex flex-wrap items-center gap-2">
             {savedDashboards.length > 0 && (
-              <select
-                value={activeDashboardId || ''}
-                onChange={(e) => {
-                  const found = savedDashboards.find((d) => d.id === e.target.value);
-                  if (found) handleLoadDashboard(found);
-                }}
-                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
-              >
-                <option value="">Saved Dashboards ({savedDashboards.length})</option>
-                {savedDashboards.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} (v{d.version})
-                  </option>
-                ))}
-              </select>
+              <div className="inline-flex items-center gap-1.5">
+                <select
+                  value={activeDashboardId || ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) {
+                      setActiveDashboardId(null);
+                      return;
+                    }
+                    const found = savedDashboards.find((d) => d.id === val);
+                    if (found) handleLoadDashboard(found);
+                  }}
+                  aria-label="Select saved dashboard"
+                  className="px-2.5 py-1.5 text-xs border border-[#D9E1DA] rounded-lg bg-white text-[#25352D]"
+                >
+                  <option value="">Saved Dashboards ({savedDashboards.length})</option>
+                  {savedDashboards.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} (v{d.version})
+                    </option>
+                  ))}
+                </select>
+                {activeDashboardId && (
+                  <button
+                    type="button"
+                    onClick={handleDeleteDashboard}
+                    title="Delete selected saved dashboard"
+                    aria-label="Delete saved dashboard"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#C65C55]/35 bg-[#C65C55]/12 text-[#8C2F2A] hover:bg-[#C65C55]/20 text-xs font-semibold transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete
+                  </button>
+                )}
+              </div>
             )}
             <input
               value={dashboardName}
