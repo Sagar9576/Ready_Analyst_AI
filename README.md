@@ -9,13 +9,16 @@
 ![LangGraph](https://img.shields.io/badge/Orchestration-LangGraph-252923?style=flat)
 ![Tests](https://img.shields.io/badge/Backend%20Tests-19%2F19%20Passing-26845A?style=flat)
 
-**Ready Analyst AI** is an autonomous, multi-agent data analytics and Business Intelligence (BI) platform designed with a **Modern Editorial Intelligence** visual identity (DM Serif Display, Manrope & Inter typography, WCAG 2.2 AA verified contrast). Upload any **CSV, XLSX, XLS, or JSON** dataset (or connect SQLite / REST JSON sources) and the platform automatically understands the schema, cleans and reconciles data non-destructively, runs statistical analysis, generates interactive domain-aware dashboards, answers natural-language questions backed by deterministic Python calculations, and exports validated PDF and Excel reports.
+**Ready Analyst AI** is an autonomous, multi-agent data analytics and Business Intelligence (BI) platform designed with a **Modern Editorial Intelligence** visual identity (DM Serif Display, Manrope & Inter typography; color contrast programmatically audited with 17/19 foreground/background pairs meeting WCAG 2.2 AA normal-text `≥ 4.5:1` — see [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) for the exact audit table and 2 borderline pairs). Upload any **CSV, XLSX, XLS, or JSON** dataset (or connect SQLite / REST JSON sources) and the platform automatically understands the schema, cleans and reconciles data non-destructively, runs statistical analysis, generates interactive domain-aware dashboards, answers natural-language questions backed by deterministic Python calculations, and exports validated PDF and Excel reports.
 
 ---
 
 ## Application Screenshots
 
-All screenshots below were captured directly from the running application at `1440 × 900` using sample demonstration data.
+Screenshots below were captured directly from the running application using sample demonstration data:
+- `landing-page.png`: genuine **`1440 × 900`** capture.
+- `overview-dashboard.png`, `dataset-upload.png`, `ai-analyst.png`: **`1024 × 640`** (captured from a `1440 × 900` desktop viewport and downscaled by the screenshot runner).
+- `ai-analysis.png`, `dashboard-studio.png`, `bi-mis-studio.png`: **`1024 × 858`** (captured from a `1440 × 900` desktop viewport and downscaled by the screenshot runner).
 
 ### 1. Public Cinematic Landing Page
 Warm stone, ivory, forest green, and charcoal editorial storytelling with GSAP ScrollTrigger choreography, an animated Canvas Data-Intelligence Centerpiece, 6-domain interactive preview, and live Ready Dash Builder controls.
@@ -65,7 +68,7 @@ MIS & KPI Incentive Tracker, Excel-style Pivot Table Builder, read-only SQL Quer
 - **AI Analyst Assistant**: Grounded conversational analytics using deterministic dataset aggregations (works at \$0 without paid LLM APIs; optional local Ollama or Google Gemini enrichment).
 - **Validated PDF & Excel Exports**: 10-section ReportLab PDF briefs and OpenPyXL Excel workbooks with CSV/Excel formula-injection neutralization, XML escaping, and independent raw-vs-cleaned reconciliation checks.
 - **Enterprise Security & Tenant Isolation**: JWT access + atomic one-time-use refresh-token rotation, persistent DB token revocation, RBAC (`admin`, `analyst`, `viewer`), Redis Lua + atomic SQL UPSERT rate limiting, and strict per-user data isolation.
-- **Global SPA Navigation**: React Router v6 routes with preserved Browser Back/Forward history, protected-route redirect restoration, and `Ctrl+K` / `Cmd+K` Command Palette.
+- **Global SPA Navigation**: React Router DOM v7 (`react-router-dom@^7.18.8`) routes with preserved Browser Back/Forward history, protected-route redirect restoration, and `Ctrl+K` / `Cmd+K` Command Palette.
 
 ---
 
@@ -93,7 +96,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    Browser["React 18 + TypeScript + Vite\n(React Router v6 · Recharts · GSAP)"] -->|/api proxy| API["FastAPI Backend\n(JWT · RBAC · Rate Limiter)"]
+    Browser["React 18 + TypeScript + Vite\n(React Router DOM v7 · Recharts · GSAP)"] -->|/api proxy| API["FastAPI Backend\n(JWT · RBAC · Rate Limiter)"]
     API --> LG["LangGraph 4-Agent Pipeline\n(Pandas · NumPy · SciPy · Statsmodels)"]
     API --> DB[(PostgreSQL 16 / SQLite\nSQLAlchemy + Alembic)]
     API --> Redis[(Redis 7\nAtomic Lua Rate Limit)]
@@ -107,7 +110,7 @@ flowchart TD
 
 Verified directly against `frontend/package.json` and `backend/requirements.txt`:
 
-- **Frontend**: React 18, TypeScript 5.7, Vite 6, Tailwind CSS 3.4, React Router DOM, Recharts, GSAP (`ScrollTrigger`), Lucide React.
+- **Frontend**: React 18, TypeScript 5.7, Vite 6, Tailwind CSS 3.4, React Router DOM v7 (`^7.18.8`), Recharts, GSAP (`ScrollTrigger`), Lucide React, Vitest + React Testing Library.
 - **Backend**: Python 3.11+, FastAPI, Uvicorn, SQLAlchemy 2, Alembic, Pydantic v2.
 - **Data & AI**: Pandas, NumPy, SciPy, Scikit-learn, Statsmodels, LangGraph, OpenPyXL, `xlrd`, ReportLab, optional Google Gemini (`google-genai`) / local Ollama.
 - **Infrastructure**: PostgreSQL 16, Redis 7, Nginx (reverse proxy + SPA serving), Docker Compose.
@@ -191,12 +194,14 @@ $env:PYTHONPATH="."
 ```
 Covers end-to-end 4-agent pipeline, 1,785-row noisy CSV reconciliation against independent Pandas, 10,000-row benchmark (`5.77s`), concurrent atomic refresh-token rotation, concurrent atomic DB rate limiting, RBAC, multi-user isolation, magic-byte upload & SSRF guards, formula-injection neutralization, and multi-table JOIN cardinality guards.
 
-### Frontend TypeScript & Production Build
+### Frontend Tests, TypeScript & Production Build
 ```powershell
 cd frontend
+npm ci
+npm test
 npm run build
 ```
-Verified with `tsc && vite build` (`0` errors, lazy-loaded route chunks).
+Verified with Vitest (`10/10` routing, open-redirect protection, and landing-page interaction tests passing) and `tsc && vite build` (`0` errors, lazy-loaded route chunks).
 
 ### Additional Documentation
 - [Enterprise Readiness Audit](docs/ENTERPRISE_READINESS_AUDIT.md)
