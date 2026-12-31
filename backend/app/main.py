@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.database import init_db
-from app.routers import analyses, auth, bi, chat, dashboards, datasets, reports
+from app.routers import analyses, auth, automation, bi, chat, dashboards, datasets, reports
 from app.services.llm_service import llm_service
 
 logging.basicConfig(
@@ -44,6 +44,7 @@ app.include_router(chat.router)
 app.include_router(reports.router)
 app.include_router(bi.router)
 app.include_router(dashboards.router)
+app.include_router(automation.router)
 
 
 @app.get("/api/health")
@@ -52,5 +53,7 @@ def health_check():
         "status": "ok",
         "app": settings.app_name,
         "llm_connected": llm_service.is_available,
+        "llm_provider": llm_service.active_provider,
+        "llm_model": llm_service.active_model,
         "gemini_model": settings.gemini_model,
     }

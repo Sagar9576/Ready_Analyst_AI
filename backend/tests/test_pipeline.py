@@ -93,7 +93,7 @@ def test_full_7_agent_pipeline_and_user_isolation():
 
     assert dashboard is not None
     assert dashboard["status"] == "completed"
-    assert dashboard["detected_domain"] == "Sales & E-Commerce"
+    assert dashboard["detected_domain"] == "Sales Analytics"
     assert len(dashboard["agents"]) == 4
     assert all(a["status"] == "completed" for a in dashboard["agents"])
 

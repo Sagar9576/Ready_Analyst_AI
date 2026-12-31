@@ -206,3 +206,20 @@ class DataRelationship(Base):
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), default=utcnow)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class ScheduledJob(Base):
+    """Zero-cost self-hosted scheduled analysis & data quality monitoring jobs."""
+    __tablename__ = "scheduled_jobs"
+
+    id = Column(String(36), primary_key=True, default=new_uuid)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    dataset_id = Column(String(36), ForeignKey("datasets.id"), nullable=False, index=True)
+    name = Column(String(200), nullable=False)
+    cadence = Column(String(32), default="daily")  # daily, weekly, monthly
+    quality_alert_threshold = Column(Float, default=80.0)
+    is_active = Column(Boolean, default=True)
+    last_status = Column(String(32), default="idle")
+    last_run_at = Column(DateTime(timezone=True), nullable=True)
+    run_count = Column(Integer, default=0)
+    created_at = Column(DateTime(timezone=True), default=utcnow)

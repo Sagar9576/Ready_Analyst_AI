@@ -14,6 +14,7 @@ from app.services.dashboard_engine import (
     export_filtered_csv_bytes,
     load_active_dataframe,
 )
+from app.services.dynamic_dashboard_generator import generate_dynamic_dashboard
 from app.services.file_processor import safe_to_python
 from app.services.formula_engine import evaluate_metric_expression, suggest_formula_from_nl
 
@@ -45,6 +46,12 @@ class DashboardQueryRequest(BaseModel):
     filters: Optional[Dict[str, Any]] = None
     visuals: List[Dict[str, Any]] = Field(default_factory=list)
     primary_metric: Optional[str] = None
+
+
+class DynamicGenerateRequest(BaseModel):
+    analysis_id: str
+    requirement: str = ""
+    preferred_mode: Optional[str] = None
 
 
 class MeasureCreate(BaseModel):
@@ -295,6 +302,26 @@ def delete_dashboard(
         raise HTTPException(status_code=404, detail="Dashboard not found.")
     db.delete(dash)
     db.commit()
+
+
+# ---------- Requirement-Driven Dynamic Dashboard Generator ----------
+@router.post("/api/dashboards/generate")
+def generate_requirement_dashboard(
+    payload: DynamicGenerateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    run = db.query(AnalysisRun).filter(AnalysisRun.id == payload.analysis_id, AnalysisRun.user_id == current_user.id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Analysis not found.")
+    ds = _get_user_dataset(run.dataset_id, db, current_user)
+    df = load_active_dataframe(ds)
+    return generate_dynamic_dashboard(
+        df=df,
+        understanding=run.understanding_output or {},
+        requirement=payload.requirement,
+        preferred_mode=payload.preferred_mode,
+    )
 
 
 # ---------- Server-Side Filtered Query & CSV Export ----------

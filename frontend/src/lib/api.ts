@@ -221,4 +221,31 @@ export const api = {
 
   deleteRelationship: (relId: string) =>
     fetch(`${API_BASE}/models/relationships/${relId}`, { method: 'DELETE', headers: getAuthHeaders() }),
+
+  // Requirement-Driven Dynamic Dashboard Generator
+  generateRequirementDashboard: (payload: { analysis_id: string; requirement: string; preferred_mode?: string }) =>
+    request<any>('/dashboards/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  // Advanced Analytics (Spearman, Chi-Square, Regression, Clustering, Anomalies)
+  getAdvancedAnalytics: (analysisId: string) => request<any>(`/bi/${analysisId}/advanced-analytics`),
+
+  // Automation & Monitoring Schedules
+  listSchedules: () => request<any[]>('/automation/schedules'),
+
+  createSchedule: (payload: { dataset_id: string; name: string; cadence: string; quality_alert_threshold: number }) =>
+    request<any>('/automation/schedules', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  runScheduleNow: (jobId: string) =>
+    request<any>(`/automation/schedules/${jobId}/run`, { method: 'POST' }),
+
+  deleteSchedule: (jobId: string) =>
+    fetch(`${API_BASE}/automation/schedules/${jobId}`, { method: 'DELETE', headers: getAuthHeaders() }),
 };

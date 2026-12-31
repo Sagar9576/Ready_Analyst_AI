@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./storage/Ready Analyst.db"
     redis_url: str = "redis://localhost:6379/0"
 
+    llm_provider: str = "ollama"  # ollama (free local) | gemini (optional) | none
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "llama3.2"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.0-flash"
 

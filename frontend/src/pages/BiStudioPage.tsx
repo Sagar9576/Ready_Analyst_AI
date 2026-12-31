@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { Award, Code2, Play, Table2, TrendingUp } from 'lucide-react';
+import { Award, BrainCircuit, Clock, Code2, Play, Table2, Trash2, TrendingUp } from 'lucide-react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../lib/api';
 import type { AnalysisDashboard } from '../types';
 
 export const BiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }> = ({ analysis }) => {
-  const [subTab, setSubTab] = useState<'mis' | 'pivot' | 'sql' | 'forecast'>('mis');
+  const [subTab, setSubTab] = useState<'mis' | 'pivot' | 'sql' | 'forecast' | 'advanced' | 'automation'>('mis');
   const [misData, setMisData] = useState<any>(null);
   const [forecastData, setForecastData] = useState<any>(null);
+  const [advData, setAdvData] = useState<any>(null);
+  const [schedules, setSchedules] = useState<any[]>([]);
+  const [schedName, setSchedName] = useState('Daily Quality & KPI Refresh');
+  const [schedCadence, setSchedCadence] = useState('daily');
+  const [schedThreshold, setSchedThreshold] = useState(80);
 
   // Pivot state
   const [indexCol, setIndexCol] = useState('');
@@ -30,6 +35,8 @@ export const BiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }> = ({
     if (numCols[0] && !valueCol) setValueCol(numCols[0]);
     api.getMisTracker(analysis.id).then(setMisData).catch(() => {});
     api.getForecast(analysis.id, 6).then(setForecastData).catch(() => {});
+    api.getAdvancedAnalytics(analysis.id).then(setAdvData).catch(() => {});
+    api.listSchedules().then(setSchedules).catch(() => {});
   }, [analysis?.id, analysis?.status]);
 
   if (!analysis || analysis.status !== 'completed') {
@@ -77,6 +84,8 @@ export const BiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }> = ({
           { id: 'pivot', label: 'Pivot Table Builder', icon: Table2 },
           { id: 'sql', label: 'SQL Query Lab', icon: Code2 },
           { id: 'forecast', label: 'Forecasting', icon: TrendingUp },
+          { id: 'advanced', label: 'Advanced Analytics', icon: BrainCircuit },
+          { id: 'automation', label: 'Automation', icon: Clock },
         ].map((t) => {
           const Icon = t.icon;
           return (
@@ -324,6 +333,156 @@ export const BiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }> = ({
               </ResponsiveContainer>
             </div>
           )}
+        </div>
+      )}
+
+      {/* 5. Advanced Analytics (Regression, K-Means Clustering, Spearman, Chi-Square, Anomalies) */}
+      {subTab === 'advanced' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="card-surface p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-slate-900">Linear Regression Feature Drivers</h2>
+            {advData?.regression?.available ? (
+              <div className="space-y-2 text-xs">
+                <div className="p-2.5 rounded-lg bg-blue-50 text-blue-900">
+                  Target: <b>{advData.regression.target}</b> • R² = <b>{advData.regression.r2_score}</b> • RMSE = <b>{advData.regression.rmse}</b> (n={advData.regression.sample_size})
+                </div>
+                {advData.regression.drivers.map((d: any) => (
+                  <div key={d.feature} className="flex justify-between py-1 border-b border-slate-100">
+                    <span className="font-medium text-slate-700">{d.feature}</span>
+                    <span className="font-mono text-blue-700">{d.standardized_coef > 0 ? '+' : ''}{d.standardized_coef}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-xs text-slate-500">{advData?.regression?.reason || 'Not enough numeric data for regression.'}</div>
+            )}
+          </div>
+
+          <div className="card-surface p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-slate-900">K-Means Segmentation (Clustering)</h2>
+            {advData?.clustering?.available ? (
+              <div className="space-y-2 text-xs">
+                {advData.clustering.segments.map((s: any) => (
+                  <div key={s.segment} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70 flex justify-between">
+                    <span className="font-semibold text-slate-800">{s.segment} ({s.count} rows · {s.percent}%)</span>
+                    <span className="font-mono text-slate-600">
+                      {Object.entries(s.means).map(([k, v]: any) => `${k}: ${Number(v).toLocaleString()}`).join(' | ')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-xs text-slate-500">{advData?.clustering?.reason || 'Requires >= 10 rows and 2 numeric columns.'}</div>
+            )}
+          </div>
+
+          <div className="card-surface p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-slate-900">Spearman Rank Correlations &amp; Chi-Square Tests</h2>
+            <div className="space-y-1.5 text-xs">
+              {(advData?.spearman_correlations || []).slice(0, 4).map((c: any, i: number) => (
+                <div key={i} className="flex justify-between py-1 border-b border-slate-100">
+                  <span>{c.feature_a} ↔ {c.feature_b}</span>
+                  <span className="font-mono">ρ={c.spearman_rho} (p={c.p_value})</span>
+                </div>
+              ))}
+              {(advData?.chi_square_tests || []).map((t: any, i: number) => (
+                <div key={`chi-${i}`} className="p-2 rounded bg-slate-50 text-slate-700">{t.summary}</div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card-surface p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-slate-900">Isolation Forest Anomaly Detection</h2>
+            {advData?.anomalies?.available ? (
+              <div className="text-xs space-y-2">
+                <div className="text-slate-600">Flagged <b>{advData.anomalies.count}</b> anomalous records ({advData.anomalies.percent}%).</div>
+                <div className="max-h-40 overflow-y-auto space-y-1">
+                  {advData.anomalies.records.slice(0, 5).map((r: any, i: number) => (
+                    <div key={i} className="p-2 rounded bg-rose-50/60 border border-rose-200/60 font-mono text-[11px] truncate">
+                      {JSON.stringify(r)}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="text-xs text-slate-500">Requires at least 10 numeric rows for anomaly detection.</div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 6. Automation & Scheduled Monitoring */}
+      {subTab === 'automation' && (
+        <div className="card-surface p-5 space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Scheduled Analysis &amp; Data Quality Monitoring</h2>
+            <p className="text-xs text-slate-500">100% self-hosted zero-cost automation schedules for {analysis.dataset_name}.</p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+            <input
+              value={schedName}
+              onChange={(e) => setSchedName(e.target.value)}
+              placeholder="Schedule Name"
+              className="px-3 py-2 border border-slate-200 rounded-lg sm:col-span-2"
+            />
+            <select
+              value={schedCadence}
+              onChange={(e) => setSchedCadence(e.target.value)}
+              className="px-3 py-2 border border-slate-200 rounded-lg"
+            >
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+            <button
+              onClick={async () => {
+                await api.createSchedule({
+                  dataset_id: analysis.dataset_id,
+                  name: schedName,
+                  cadence: schedCadence,
+                  quality_alert_threshold: schedThreshold,
+                });
+                setSchedules(await api.listSchedules());
+              }}
+              className="px-3 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700"
+            >
+              Create Schedule
+            </button>
+          </div>
+          <div className="space-y-2 text-xs">
+            {schedules.length === 0 ? (
+              <div className="text-slate-400">No active schedules yet.</div>
+            ) : (
+              schedules.map((s) => (
+                <div key={s.id} className="p-3 rounded-lg bg-slate-50 border border-slate-200/70 flex items-center justify-between">
+                  <div>
+                    <div className="font-semibold text-slate-900">{s.name} ({s.cadence})</div>
+                    <div className="text-slate-500">Dataset: {s.dataset_name} • Runs: {s.run_count} • Status: {s.last_status}</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={async () => {
+                        await api.runScheduleNow(s.id);
+                        setSchedules(await api.listSchedules());
+                      }}
+                      className="px-2.5 py-1 rounded bg-emerald-600 text-white font-medium hover:bg-emerald-700"
+                    >
+                      Run Now
+                    </button>
+                    <button
+                      onClick={async () => {
+                        await api.deleteSchedule(s.id);
+                        setSchedules(await api.listSchedules());
+                      }}
+                      className="text-slate-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
     </div>

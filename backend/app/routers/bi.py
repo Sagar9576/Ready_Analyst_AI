@@ -6,12 +6,14 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import AnalysisRun, Dataset, User
 from app.security import get_current_user
+from app.services.advanced_analytics import run_advanced_analytics
 from app.services.bi_engine import (
     build_pivot_table,
     compute_forecast,
     compute_mis_kpi_tracker,
     run_safe_sql,
 )
+from app.services.dashboard_engine import load_active_dataframe
 
 router = APIRouter(prefix="/api/bi", tags=["BI, SQL & MIS Studio"])
 
@@ -90,3 +92,14 @@ def get_mis_tracker(
 ):
     run, dataset = _get_analysis_and_dataset(analysis_id, db, current_user)
     return compute_mis_kpi_tracker(dataset, run)
+
+
+@router.get("/{analysis_id}/advanced-analytics")
+def get_advanced_analytics(
+    analysis_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    run, dataset = _get_analysis_and_dataset(analysis_id, db, current_user)
+    df = load_active_dataframe(dataset)
+    return run_advanced_analytics(df, run.understanding_output or {})

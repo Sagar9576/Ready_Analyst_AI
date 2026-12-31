@@ -164,6 +164,8 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
   const [visuals, setVisuals] = useState<VisualConfig[]>([]);
   const [editingVisualId, setEditingVisualId] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [requirement, setRequirement] = useState('');
+  const [generating, setGenerating] = useState(false);
 
   // Server-side Filters, Slicers & Drill-Down
   const [catFilters, setCatFilters] = useState<Record<string, string[]>>({});
@@ -424,6 +426,41 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
       {/* ==================== TAB 1: DASHBOARD BUILDER ==================== */}
       {studioTab === 'canvas' && (
         <>
+          {/* Requirement-Driven Dynamic Dashboard Generator Bar */}
+          <div className="card-surface p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 print:hidden bg-gradient-to-r from-blue-50/60 to-indigo-50/40">
+            <div className="flex items-center gap-2 flex-1">
+              <Sparkles className="w-4 h-4 text-blue-600 shrink-0" />
+              <input
+                value={requirement}
+                onChange={(e) => setRequirement(e.target.value)}
+                placeholder="Enter business requirement (e.g. 'Show monthly revenue and profit' or 'Analyze top regions & products')..."
+                className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-blue-500"
+              />
+            </div>
+            <button
+              disabled={generating}
+              onClick={async () => {
+                setGenerating(true);
+                try {
+                  const gen = await api.generateRequirementDashboard({
+                    analysis_id: analysis.id,
+                    requirement,
+                  });
+                  if (gen.dashboard_name) setDashboardName(gen.dashboard_name);
+                  if (gen.theme_config) setTheme((prev) => ({ ...prev, ...gen.theme_config }));
+                  if (gen.visuals?.length) setVisuals(gen.visuals);
+                  setSaveMessage(`Generated ${gen.detected_domain} layout!`);
+                  setTimeout(() => setSaveMessage(null), 2500);
+                } finally {
+                  setGenerating(false);
+                }
+              }}
+              className="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-50 whitespace-nowrap"
+            >
+              {generating ? 'Generating...' : 'Generate Dynamic Dashboard'}
+            </button>
+          </div>
+
           {/* Brand, Theme & Action Toolbar */}
           <div className="card-surface p-3.5 flex flex-wrap items-center justify-between gap-3 print:hidden">
             <div className="flex flex-wrap items-center gap-2.5">

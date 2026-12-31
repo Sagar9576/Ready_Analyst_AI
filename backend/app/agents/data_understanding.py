@@ -5,12 +5,16 @@ from app.services.file_processor import safe_to_python
 from app.services.llm_service import llm_service
 
 DOMAIN_KEYWORDS = {
-    "Sales & E-Commerce": ["sales", "revenue", "order", "product", "customer", "region", "profit", "discount", "quantity", "sku", "price", "store"],
+    "HR Analytics": ["employee", "attrition", "salary", "department", "tenure", "hire", "satisfaction", "headcount", "performance_rating", "job_role", "age_group"],
+    "E-Commerce Analytics": ["repeat", "cac", "cart", "checkout", "acquisition", "retention", "brand", "city_tier", "welcome_offer", "order_type", "aov"],
+    "Sales Analytics": ["sales", "revenue", "order", "product", "customer", "region", "profit", "discount", "quantity", "sku", "price", "store"],
+    "Railway & Transportation": ["train", "booking", "occupancy", "route", "passenger", "station", "cancellation", "fare", "coach", "pnr", "irctc"],
+    "Healthcare Analytics": ["patient", "diagnosis", "hospital", "admission", "recovered", "deaths", "confirmed", "vaccination", "waiting_time", "clinic", "bmi", "blood"],
+    "Entertainment & Media": ["movie", "tv_show", "genre", "release_year", "rating", "duration", "director", "cast", "netflix", "streaming", "episodes", "title"],
+    "Sports & Cricket": ["match", "runs", "wicket", "batsman", "bowler", "striker", "venue", "fours", "sixes", "innings", "tournament", "team", "overs"],
     "Finance & Accounting": ["expense", "income", "balance", "cash", "asset", "liability", "margin", "ebitda", "tax", "budget", "ledger", "invoice"],
     "Education & Student Performance": ["student", "grade", "mark", "score", "attendance", "subject", "course", "exam", "gpa", "class", "school"],
-    "Healthcare & Clinical": ["patient", "diagnosis", "hospital", "blood", "age", "bmi", "treatment", "symptom", "clinic", "medication"],
-    "HR & Workforce": ["employee", "salary", "department", "attrition", "tenure", "hire", "performance", "manager", "role", "headcount"],
-    "Marketing & Growth": ["campaign", "click", "impression", "conversion", "ctr", "cpc", "channel", "lead", "funnel", "ad"],
+    "Marketing & Growth": ["campaign", "click", "impression", "conversion", "ctr", "cpc", "channel", "lead", "funnel", "ad_spend"],
 }
 
 

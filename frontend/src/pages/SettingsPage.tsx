@@ -119,9 +119,11 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
           <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
-            <div className="text-slate-500">Gemini LLM Integration</div>
+            <div className="text-slate-500">Zero-Cost AI Engine (Ollama / Python)</div>
             <div className="mt-1 font-semibold text-slate-800">
-              {health?.llm_connected ? `Active (${health.gemini_model})` : 'Deterministic Mode (Set GEMINI_API_KEY in .env)'}
+              {health?.llm_connected
+                ? `Active (${(health as any).llm_provider}: ${(health as any).llm_model})`
+                : 'Deterministic Python Mode ($0 Cost — Start Ollama locally for LLM)'}
             </div>
           </div>
         </div>
