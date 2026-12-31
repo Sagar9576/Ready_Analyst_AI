@@ -13,23 +13,28 @@
 
 ## Application Preview
 
-### 1. Executive Overview & Automated Insights
+### 1. Cinematic Editorial Landing Page
+Modern Editorial Intelligence public experience featuring GSAP scroll choreography, an animated Canvas Data-Intelligence Centerpiece, interactive 6-domain showcase, and live Ready Dash Builder preview.
+
+![Ready Analyst AI Landing Page](docs/screenshots/landing.png)
+
+### 2. Executive Overview & Automated Insights
 KPI summary cards, domain detection, executive summary, key findings, prioritized recommendations, and tabbed access to visualizations, data quality audits, and the interactive data explorer.
 
 ![Executive Overview Dashboard](docs/screenshots/overview.png)
 
-### 2. Ready Dash Studio — Branded Executive Dashboard Builder
+### 3. Ready Dash Studio — Branded Executive Dashboard Builder
 Upload a company name and logo to automatically extract the brand color palette and dynamically theme an interactive executive dashboard with a 3-pane Manual Dashboard Editor, custom visuals, cross-filtering slicers, drill-down, Formula Studio, Data Modelling, and print-ready export.
 
 ![Ready Dash Studio](docs/screenshots/powerbi_studio.png)
 
-### 3. BI & MIS Studio (SQL Lab, Pivot Tables, Forecasting & KPI Tracker)
-Built-in MIS & Incentive Tracker with conditional attainment tiers, Excel-grade Pivot Table builder, read-only SQL Query Lab (CTEs, Subqueries, Window Functions), and 6-period trend forecasting.
+### 4. BI & MIS Studio (SQL Lab, Pivot Tables, Forecasting & KPI Tracker)
+Built-in MIS & Incentive Tracker with conditional attainment tiers, Excel-grade Pivot Table builder, read-only SQL Query Lab (CTEs, Subqueries, Window Functions), multi-table JOINs, and recurring automation schedules.
 
 ![BI and MIS Studio](docs/screenshots/bi_studio.png)
 
-### 4. Multi-Agent Pipeline Monitor
-Real-time visibility into all 7 LangGraph-orchestrated agents, including execution status, duration, output summaries, decision reasoning, and workflow resume support.
+### 5. 4-Agent Autonomous Pipeline Monitor
+Real-time visibility into the 4 cost-optimized LangGraph-orchestrated agents covering all 7 analytics stages, including execution status, duration, output summaries, decision reasoning, and workflow resume support.
 
 ![AI Agent Activity Monitor](docs/screenshots/ai_agents.png)
 
