@@ -31,6 +31,9 @@ interface LandingPageProps {
   onSignIn: () => void;
   onGetStarted: () => void;
   onExploreDemo: () => void;
+  onTryAiAnalyst?: () => void;
+  onRunDataset?: () => void;
+  onOpenBuilder?: () => void;
 }
 
 const SEVEN_STAGES = [
@@ -180,7 +183,14 @@ const BUILDER_SAMPLE_DATA = [
   { month: 'Jun', revenue: 642, profit: 194, region: 'South' },
 ];
 
-export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted, onExploreDemo }) => {
+export const LandingPage: React.FC<LandingPageProps> = ({
+  onSignIn,
+  onGetStarted,
+  onExploreDemo,
+  onTryAiAnalyst,
+  onRunDataset,
+  onOpenBuilder,
+}) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const [activeStage, setActiveStage] = useState(0);
   const [activeDomain, setActiveDomain] = useState<DemoDomain>('ecommerce');
@@ -446,7 +456,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted
                 <span>Illustrative workflow preview</span>
                 <button
                   type="button"
-                  onClick={onGetStarted}
+                  onClick={onRunDataset || onSignIn}
                   className="text-[#D8A76A] hover:underline font-semibold inline-flex items-center gap-1"
                 >
                   Run on your dataset <ArrowRight className="w-3.5 h-3.5" />
@@ -685,7 +695,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted
             </p>
             <button
               type="button"
-              onClick={onGetStarted}
+              onClick={onTryAiAnalyst || onSignIn}
               className="btn-forest px-5 py-3 text-xs inline-flex items-center gap-2"
             >
               <MessageSquareText className="w-4 h-4" />
@@ -793,7 +803,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted
               </div>
               <button
                 type="button"
-                onClick={onGetStarted}
+                onClick={onOpenBuilder || onSignIn}
                 className="btn-forest px-3.5 py-1.5 text-xs inline-flex items-center gap-1.5"
               >
                 Open Full Builder <ArrowRight className="w-3.5 h-3.5" />

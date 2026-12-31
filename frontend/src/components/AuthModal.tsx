@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Lock, Mail, ShieldCheck, User as UserIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import type { User } from '../types';
@@ -8,14 +8,21 @@ interface AuthScreenProps {
   initialMode?: 'login' | 'register';
   onAuthenticated: (user: User, token: string) => void;
   onBackToLanding?: () => void;
+  onSwitchMode?: (mode: 'login' | 'register') => void;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   initialMode = 'login',
   onAuthenticated,
   onBackToLanding,
+  onSwitchMode,
 }) => {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+
+  useEffect(() => {
+    setMode(initialMode);
+    setError(null);
+  }, [initialMode]);
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
@@ -58,10 +65,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           <button
             type="button"
             onClick={onBackToLanding}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-ed-inkSecondary hover:text-ed-forest transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ed-inkSecondary hover:text-ed-forest transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to overview
+            Back to website
           </button>
         ) : (
           <div />
@@ -91,6 +98,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               onClick={() => {
                 setMode('login');
                 setError(null);
+                onSwitchMode?.('login');
               }}
               className={`py-2 rounded-md transition-colors ${
                 mode === 'login' ? 'bg-ed-surface text-ed-forest shadow-sm' : 'text-ed-inkMuted hover:text-ed-ink'
@@ -103,6 +111,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               onClick={() => {
                 setMode('register');
                 setError(null);
+                onSwitchMode?.('register');
               }}
               className={`py-2 rounded-md transition-colors ${
                 mode === 'register' ? 'bg-ed-surface text-ed-forest shadow-sm' : 'text-ed-inkMuted hover:text-ed-ink'

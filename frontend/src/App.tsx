@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AuthScreen } from './components/AuthModal';
 import { ChatDrawer } from './components/ChatDrawer';
 import { CommandPalette } from './components/CommandPalette';
@@ -7,6 +8,14 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { Sidebar, type NavTab } from './components/Sidebar';
 import { TopNav } from './components/TopNav';
 import { api } from './lib/api';
+import {
+  AI_ANALYST_ROUTE,
+  APP_ROUTES,
+  PUBLIC_ROUTES,
+  pathForTab,
+  sanitizeInternalRedirect,
+  tabFromPathname,
+} from './lib/navigation';
 import { ThemeProvider } from './lib/theme';
 import { LandingPage } from './pages/LandingPage';
 import type { AnalysisDashboard, AnalysisSummary, User } from './types';
@@ -35,20 +44,185 @@ const PageSkeleton: React.FC = () => (
   </div>
 );
 
-function AppContent() {
-  const [user, setUser] = useState<User | null>(null);
-  const [authChecked, setAuthChecked] = useState(false);
-  const [publicView, setPublicView] = useState<'landing' | 'login' | 'register'>('landing');
+interface WorkspaceShellProps {
+  user: User;
+  analyses: AnalysisSummary[];
+  activeAnalysisId: string | null;
+  activeAnalysis: AnalysisDashboard | null;
+  onSelectAnalysis: (id: string) => void;
+  onUploaded: (newAnalysisId: string) => void;
+  onRefreshActive: () => void;
+  onLogout: () => void;
+}
 
-  const [activeTab, setActiveTab] = useState<NavTab>('overview');
+const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
+  user,
+  analyses,
+  activeAnalysisId,
+  activeAnalysis,
+  onSelectAnalysis,
+  onUploaded,
+  onRefreshActive,
+  onLogout,
+}) => {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const activeTab: NavTab = tabFromPathname(location.pathname);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(location.pathname === AI_ANALYST_ROUTE);
+
+  // Open AI Analyst drawer automatically when arriving at /app/ai-analyst
+  useEffect(() => {
+    if (location.pathname === AI_ANALYST_ROUTE) {
+      setChatOpen(true);
+    }
+  }, [location.pathname]);
+
+  // Global Ctrl+K / Cmd+K shortcut for Command Palette
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const runningCount = useMemo(
+    () => analyses.filter((a) => a.status === 'running' || a.status === 'pending').length,
+    [analyses]
+  );
+
+  const navigateToTab = useCallback(
+    (tab: NavTab) => {
+      const target = pathForTab(tab);
+      if (location.pathname !== target) {
+        navigate(target);
+      }
+    },
+    [location.pathname, navigate]
+  );
+
+  return (
+    <div className="h-screen overflow-hidden flex bg-ra-bg text-ra-text">
+      <Sidebar
+        activeTab={activeTab}
+        onSelect={navigateToTab}
+        activeDatasetName={activeAnalysis?.dataset_name}
+        user={user}
+        onLogout={onLogout}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
+
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        <TopNav
+          activeTab={activeTab}
+          activeDatasetName={activeAnalysis?.dataset_name}
+          user={user}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onOpenCommandPalette={() => setPaletteOpen(true)}
+          onOpenChat={() => setChatOpen(true)}
+          onNavigate={navigateToTab}
+          onLogout={onLogout}
+          runningCount={runningCount}
+        />
+
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+            <Suspense fallback={<PageSkeleton />}>
+              {activeTab === 'overview' && (
+                <OverviewPage
+                  analysis={activeAnalysis}
+                  onGoUpload={() => navigateToTab('upload')}
+                  onOpenChat={() => setChatOpen(true)}
+                />
+              )}
+              {activeTab === 'upload' && <UploadPage onUploaded={onUploaded} />}
+              {activeTab === 'powerbi' && <PowerBiStudioPage analysis={activeAnalysis} />}
+              {(activeTab === 'bi' || activeTab === 'automation') && <BiStudioPage analysis={activeAnalysis} />}
+              {activeTab === 'explorer' && (
+                <div className="space-y-4 ra-page-enter">
+                  <div>
+                    <h1 className="ra-page-title">Data Explorer</h1>
+                    <p className="text-xs text-ed-inkSecondary mt-1">
+                      Inspect original vs. cleaned records, search, sort, and verify data transformations.
+                    </p>
+                  </div>
+                  {activeAnalysis ? (
+                    <DataExplorer datasetId={activeAnalysis.dataset_id} />
+                  ) : (
+                    <div className="card-surface p-8 text-center text-xs text-ra-textSecondary">
+                      Upload or select a dataset to explore its records.
+                    </div>
+                  )}
+                </div>
+              )}
+              {activeTab === 'history' && (
+                <HistoryPage
+                  analyses={analyses}
+                  activeId={activeAnalysisId || undefined}
+                  onSelect={(id) => {
+                    onSelectAnalysis(id);
+                    navigateToTab('overview');
+                  }}
+                />
+              )}
+              {activeTab === 'agents' && <AgentsPage analysis={activeAnalysis} onRefresh={onRefreshActive} />}
+              {activeTab === 'reports' && <ReportsPage analyses={analyses} />}
+              {activeTab === 'demo' && (
+                <DemoStudioPage
+                  analysis={activeAnalysis}
+                  onNavigate={navigateToTab}
+                  onOpenChat={() => setChatOpen(true)}
+                />
+              )}
+              {activeTab === 'settings' && <SettingsPage />}
+            </Suspense>
+          </main>
+
+          <ChatDrawer
+            analysisId={activeAnalysisId}
+            datasetName={activeAnalysis?.dataset_name}
+            open={chatOpen}
+            onClose={() => setChatOpen(false)}
+          />
+        </div>
+      </div>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onNavigate={navigateToTab}
+        onSelectAnalysis={(id) => {
+          onSelectAnalysis(id);
+          navigateToTab('overview');
+        }}
+        onOpenChat={() => setChatOpen(true)}
+        analyses={analyses}
+        user={user}
+      />
+    </div>
+  );
+};
+
+function AppContent() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const [user, setUser] = useState<User | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
 
   const [analyses, setAnalyses] = useState<AnalysisSummary[]>([]);
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
   const [activeAnalysis, setActiveAnalysis] = useState<AnalysisDashboard | null>(null);
-  const [chatOpen, setChatOpen] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('Ready Analyst_token');
@@ -62,19 +236,6 @@ function AppContent() {
       .catch(() => localStorage.removeItem('Ready Analyst_token'))
       .finally(() => setAuthChecked(true));
   }, []);
-
-  // Global Ctrl+K / Cmd+K shortcut for Command Palette
-  useEffect(() => {
-    if (!user) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setPaletteOpen((v) => !v);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [user]);
 
   const loadAnalyses = useCallback(async () => {
     if (!user) return;
@@ -118,23 +279,64 @@ function AppContent() {
     }
   }, [user, activeAnalysisId, activeAnalysis, loadActiveAnalysis, loadAnalyses]);
 
-  const runningCount = useMemo(
-    () => analyses.filter((a) => a.status === 'running' || a.status === 'pending').length,
-    [analyses]
+  const handleAuthenticated = useCallback(
+    (authenticatedUser: User) => {
+      setUser(authenticatedUser);
+      const state = location.state as { from?: string } | null;
+      const destination = sanitizeInternalRedirect(state?.from, APP_ROUTES.overview);
+      navigate(destination, { replace: true });
+    },
+    [location.state, navigate]
   );
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     const token = localStorage.getItem('Ready Analyst_token');
     if (token) {
       await fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
     }
     localStorage.removeItem('Ready Analyst_token');
-    setUser(null);
-    setPublicView('landing');
-    setAnalyses([]);
-    setActiveAnalysisId(null);
-    setActiveAnalysis(null);
-  };
+    // Navigate away from /app/* first so the protected route guard doesn't intercept logout to /login
+    navigate(PUBLIC_ROUTES.LANDING, { replace: true });
+    setTimeout(() => {
+      setUser(null);
+      setAnalyses([]);
+      setActiveAnalysisId(null);
+      setActiveAnalysis(null);
+    }, 0);
+  }, [navigate]);
+
+  const handleUploaded = useCallback(
+    (newAnalysisId: string) => {
+      setActiveAnalysisId(newAnalysisId);
+      navigate(APP_ROUTES.agents);
+      loadAnalyses();
+      loadActiveAnalysis(newAnalysisId);
+    },
+    [loadActiveAnalysis, loadAnalyses, navigate]
+  );
+
+  // Centralized public CTA navigation (always normal push so Browser Back returns to /)
+  const goToLogin = useCallback(
+    (intendedPath?: string) => {
+      if (user) {
+        navigate(sanitizeInternalRedirect(intendedPath, APP_ROUTES.overview));
+        return;
+      }
+      navigate(PUBLIC_ROUTES.LOGIN, intendedPath ? { state: { from: intendedPath } } : undefined);
+    },
+    [navigate, user]
+  );
+
+  const goToRegister = useCallback(
+    (intendedPath?: string) => {
+      if (user) {
+        navigate(sanitizeInternalRedirect(intendedPath, APP_ROUTES.overview));
+        return;
+      }
+      navigate(PUBLIC_ROUTES.REGISTER, intendedPath ? { state: { from: intendedPath } } : undefined);
+    },
+    [navigate, user]
+  );
 
   if (!authChecked) {
     return (
@@ -144,142 +346,101 @@ function AppContent() {
     );
   }
 
-  if (!user) {
-    if (publicView === 'landing') {
-      return (
-        <LandingPage
-          onSignIn={() => setPublicView('login')}
-          onGetStarted={() => setPublicView('register')}
-          onExploreDemo={() => {
-            const el = document.getElementById('dashboards');
-            if (el) el.scrollIntoView({ behavior: 'smooth' });
-          }}
-        />
-      );
-    }
-    return (
-      <AuthScreen
-        initialMode={publicView === 'register' ? 'register' : 'login'}
-        onAuthenticated={(u) => setUser(u)}
-        onBackToLanding={() => setPublicView('landing')}
-      />
-    );
-  }
-
-  const handleUploaded = (newAnalysisId: string) => {
-    setActiveAnalysisId(newAnalysisId);
-    setActiveTab('agents');
-    loadAnalyses();
-    loadActiveAnalysis(newAnalysisId);
-  };
-
   return (
-    <div className="h-screen overflow-hidden flex bg-ra-bg text-ra-text">
-      <Sidebar
-        activeTab={activeTab}
-        onSelect={setActiveTab}
-        activeDatasetName={activeAnalysis?.dataset_name}
-        user={user}
-        onLogout={handleLogout}
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-        mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
-      />
-
-      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-        <TopNav
-          activeTab={activeTab}
-          activeDatasetName={activeAnalysis?.dataset_name}
-          user={user}
-          onOpenMobileMenu={() => setMobileMenuOpen(true)}
-          onOpenCommandPalette={() => setPaletteOpen(true)}
-          onOpenChat={() => setChatOpen(true)}
-          onNavigate={setActiveTab}
-          onLogout={handleLogout}
-          runningCount={runningCount}
-        />
-
-        <div className="flex-1 min-h-0 flex overflow-hidden">
-          <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-y-auto">
-            <Suspense fallback={<PageSkeleton />}>
-              {activeTab === 'overview' && (
-                <OverviewPage
-                  analysis={activeAnalysis}
-                  onGoUpload={() => setActiveTab('upload')}
-                  onOpenChat={() => setChatOpen(true)}
-                />
-              )}
-              {activeTab === 'upload' && <UploadPage onUploaded={handleUploaded} />}
-              {activeTab === 'powerbi' && <PowerBiStudioPage analysis={activeAnalysis} />}
-              {(activeTab === 'bi' || activeTab === 'automation') && <BiStudioPage analysis={activeAnalysis} />}
-              {activeTab === 'explorer' && (
-                <div className="space-y-4 ra-page-enter">
-                  <div>
-                    <h1 className="font-editorial text-3xl font-semibold text-ed-ink">Data Explorer</h1>
-                    <p className="text-xs text-ed-inkSecondary mt-1">
-                      Inspect original vs. cleaned records, search, sort, and verify data transformations.
-                    </p>
-                  </div>
-                  {activeAnalysis ? (
-                    <DataExplorer datasetId={activeAnalysis.dataset_id} />
-                  ) : (
-                    <div className="card-surface p-8 text-center text-xs text-ra-textSecondary">
-                      Upload or select a dataset to explore its records.
-                    </div>
-                  )}
-                </div>
-              )}
-              {activeTab === 'history' && (
-                <HistoryPage
-                  analyses={analyses}
-                  activeId={activeAnalysisId || undefined}
-                  onSelect={(id) => {
-                    setActiveAnalysisId(id);
-                    setActiveTab('overview');
-                  }}
-                />
-              )}
-              {activeTab === 'agents' && (
-                <AgentsPage
-                  analysis={activeAnalysis}
-                  onRefresh={() => activeAnalysisId && loadActiveAnalysis(activeAnalysisId)}
-                />
-              )}
-              {activeTab === 'reports' && <ReportsPage analyses={analyses} />}
-              {activeTab === 'demo' && (
-                <DemoStudioPage
-                  analysis={activeAnalysis}
-                  onNavigate={setActiveTab}
-                  onOpenChat={() => setChatOpen(true)}
-                />
-              )}
-              {activeTab === 'settings' && <SettingsPage />}
-            </Suspense>
-          </main>
-
-          <ChatDrawer
-            analysisId={activeAnalysisId}
-            datasetName={activeAnalysis?.dataset_name}
-            open={chatOpen}
-            onClose={() => setChatOpen(false)}
+    <Routes>
+      {/* Public Landing Page */}
+      <Route
+        path={PUBLIC_ROUTES.LANDING}
+        element={
+          <LandingPage
+            onSignIn={() => goToLogin()}
+            onGetStarted={() => goToRegister()}
+            onTryAiAnalyst={() => goToLogin(AI_ANALYST_ROUTE)}
+            onRunDataset={() => goToLogin(APP_ROUTES.upload)}
+            onOpenBuilder={() => goToLogin(APP_ROUTES.powerbi)}
+            onExploreDemo={() => {
+              const el = document.getElementById('dashboards');
+              if (el) el.scrollIntoView({ behavior: 'smooth' });
+            }}
           />
-        </div>
-      </div>
-
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        onNavigate={setActiveTab}
-        onSelectAnalysis={(id) => {
-          setActiveAnalysisId(id);
-          setActiveTab('overview');
-        }}
-        onOpenChat={() => setChatOpen(true)}
-        analyses={analyses}
-        user={user}
+        }
       />
-    </div>
+
+      {/* Public Login & Register Routes */}
+      <Route
+        path={PUBLIC_ROUTES.LOGIN}
+        element={
+          user ? (
+            <Navigate
+              to={sanitizeInternalRedirect((location.state as { from?: string } | null)?.from, APP_ROUTES.overview)}
+              replace
+            />
+          ) : (
+            <AuthScreen
+              initialMode="login"
+              onAuthenticated={(u) => handleAuthenticated(u)}
+              onBackToLanding={() => navigate(PUBLIC_ROUTES.LANDING)}
+              onSwitchMode={(m) =>
+                navigate(m === 'register' ? PUBLIC_ROUTES.REGISTER : PUBLIC_ROUTES.LOGIN, {
+                  replace: true,
+                  state: location.state,
+                })
+              }
+            />
+          )
+        }
+      />
+      <Route
+        path={PUBLIC_ROUTES.REGISTER}
+        element={
+          user ? (
+            <Navigate
+              to={sanitizeInternalRedirect((location.state as { from?: string } | null)?.from, APP_ROUTES.overview)}
+              replace
+            />
+          ) : (
+            <AuthScreen
+              initialMode="register"
+              onAuthenticated={(u) => handleAuthenticated(u)}
+              onBackToLanding={() => navigate(PUBLIC_ROUTES.LANDING)}
+              onSwitchMode={(m) =>
+                navigate(m === 'register' ? PUBLIC_ROUTES.REGISTER : PUBLIC_ROUTES.LOGIN, {
+                  replace: true,
+                  state: location.state,
+                })
+              }
+            />
+          )
+        }
+      />
+
+      {/* Protected Workspace Routes */}
+      <Route
+        path="/app/*"
+        element={
+          user ? (
+            <WorkspaceShell
+              user={user}
+              analyses={analyses}
+              activeAnalysisId={activeAnalysisId}
+              activeAnalysis={activeAnalysis}
+              onSelectAnalysis={setActiveAnalysisId}
+              onUploaded={handleUploaded}
+              onRefreshActive={() => activeAnalysisId && loadActiveAnalysis(activeAnalysisId)}
+              onLogout={handleLogout}
+            />
+          ) : (
+            <Navigate to={PUBLIC_ROUTES.LOGIN} state={{ from: location.pathname }} replace />
+          )
+        }
+      />
+
+      {/* Safe Catch-All Fallback */}
+      <Route
+        path="*"
+        element={<Navigate to={user ? APP_ROUTES.overview : PUBLIC_ROUTES.LANDING} replace />}
+      />
+    </Routes>
   );
 }
 

@@ -75,7 +75,13 @@ export const TopNav: React.FC<TopNavProps> = ({
         </button>
 
         <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs min-w-0">
-          <span className="font-medium text-ed-inkMuted hidden sm:inline">Workspace</span>
+          <button
+            type="button"
+            onClick={() => onNavigate('overview')}
+            className="font-medium text-ed-inkMuted hover:text-ed-forest transition-colors hidden sm:inline"
+          >
+            Workspace
+          </button>
           <ChevronRight className="w-3.5 h-3.5 text-ed-inkMuted hidden sm:inline shrink-0" />
           <span className="font-semibold text-ed-ink truncate">{TAB_LABELS[activeTab]}</span>
           {activeDatasetName && (
