@@ -52,29 +52,34 @@ def get_redis_client():
     return _REDIS_CLIENT
 
 
-def _try_redis_rate_limit(client_ip: str) -> Optional[bool]:
+def _try_redis_rate_limit(client_ip: str, scope: str = "auth", limit: int = AUTH_RATE_LIMIT) -> Optional[bool]:
     """Atomic Redis rate limiting via Lua script (INCR + EXPIRE in one atomic operation)."""
     client = get_redis_client()
     if client is None:
         return None
     try:
-        key = f"ra:ratelimit:{client_ip}"
+        key = f"ra:ratelimit:{scope}:{client_ip}"
         count = int(client.eval(_LUA_RATE_LIMIT, 1, key, AUTH_RATE_WINDOW_SEC))
-        return count <= AUTH_RATE_LIMIT
+        return count <= limit
     except Exception:
         return None
 
 
-def enforce_auth_rate_limit(request: Request, db: Optional[Session] = None, limit: int = AUTH_RATE_LIMIT) -> None:
+def enforce_auth_rate_limit(
+    request: Request,
+    db: Optional[Session] = None,
+    limit: int = AUTH_RATE_LIMIT,
+    scope: str = "auth",
+) -> None:
     """Atomic multi-worker rate limiter (Redis Lua primary, atomic SQL UPSERT fallback; 503 if both fail)."""
     client_ip = request.client.host if request.client else "unknown"
 
-    redis_ok = _try_redis_rate_limit(client_ip)
+    redis_ok = _try_redis_rate_limit(client_ip, scope=scope, limit=limit)
     if redis_ok is not None:
         if not redis_ok:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many authentication attempts. Please wait a minute and try again.",
+                detail="Too many requests. Please wait a minute and try again.",
             )
         return
 
@@ -84,7 +89,7 @@ def enforce_auth_rate_limit(request: Request, db: Optional[Session] = None, limi
     try:
         now = datetime.now(timezone.utc)
         window_epoch = int(now.timestamp()) // AUTH_RATE_WINDOW_SEC
-        bucket_key = f"{client_ip}:{window_epoch}"
+        bucket_key = f"{scope}:{client_ip}:{window_epoch}" if scope != "auth" else f"{client_ip}:{window_epoch}"
         expires_at = datetime.fromtimestamp((window_epoch + 1) * AUTH_RATE_WINDOW_SEC, tz=timezone.utc)
 
         # Clean expired windows opportunistically

@@ -8,7 +8,7 @@ from sqlalchemy import text
 
 from app.config import get_settings
 from app.database import SessionLocal, init_db
-from app.routers import analyses, auth, automation, bi, chat, dashboards, datasets, reports
+from app.routers import analyses, auth, automation, bi, chat, dashboards, datasets, feedback, reports
 from app.security import get_redis_client
 from app.services.llm_service import llm_service
 
@@ -83,6 +83,7 @@ app.include_router(reports.router)
 app.include_router(bi.router)
 app.include_router(dashboards.router)
 app.include_router(automation.router)
+app.include_router(feedback.router)
 
 
 @app.get("/api/health")

@@ -248,4 +248,45 @@ export const api = {
 
   deleteSchedule: (jobId: string) =>
     fetch(`${API_BASE}/automation/schedules/${jobId}`, { method: 'DELETE', headers: getAuthHeaders() }),
+
+  // Feedback & Feature Request Centre
+  submitFeedback: (formData: FormData) =>
+    request<any>('/feedback', {
+      method: 'POST',
+      body: formData,
+    }),
+
+  listMyFeedback: (params?: { status?: string; category?: string }) => {
+    const q = new URLSearchParams();
+    if (params?.status) q.set('status', params.status);
+    if (params?.category) q.set('category', params.category);
+    const qs = q.toString();
+    return request<any[]>(`/feedback${qs ? `?${qs}` : ''}`);
+  },
+
+  getFeedbackDetail: (feedbackId: string) => request<any>(`/feedback/${feedbackId}`),
+
+  listAllFeedbackAdmin: (params?: { status?: string; category?: string }) => {
+    const q = new URLSearchParams();
+    if (params?.status) q.set('status', params.status);
+    if (params?.category) q.set('category', params.category);
+    const qs = q.toString();
+    return request<any[]>(`/feedback/admin/all${qs ? `?${qs}` : ''}`);
+  },
+
+  updateFeedbackAdmin: (feedbackId: string, payload: { status?: string; internal_notes?: string }) =>
+    request<any>(`/feedback/admin/${feedbackId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  fetchFeedbackScreenshotBlob: async (feedbackId: string): Promise<string> => {
+    const res = await fetch(`${API_BASE}/feedback/${feedbackId}/screenshot`, {
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error('Unable to load screenshot');
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
 };

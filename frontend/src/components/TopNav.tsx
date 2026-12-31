@@ -38,6 +38,7 @@ const TAB_LABELS: Record<NavTab, string> = {
   reports: 'Reports & Exports',
   automation: 'Automation',
   demo: 'Showcase Mode',
+  feedback: 'Feedback Centre',
   settings: 'Settings',
 };
 
@@ -115,7 +116,10 @@ export const TopNav: React.FC<TopNavProps> = ({
           {activeDatasetName && (
             <>
               <ChevronRight className="w-3.5 h-3.5 text-[#5B6A62] hidden md:inline shrink-0" />
-              <span className="hidden md:inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#DCE8DF] text-[#174B3A] font-medium truncate max-w-[180px]">
+              <span
+                title={activeDatasetName}
+                className="hidden md:inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#DCE8DF] text-[#174B3A] font-medium truncate max-w-[140px] lg:max-w-[210px]"
+              >
                 {activeDatasetName}
               </span>
             </>

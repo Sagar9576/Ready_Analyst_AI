@@ -157,8 +157,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      {/* KPI Cards (auto-fits cleanly when AI Analyst drawer opens or viewport narrows) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(168px,1fr))] gap-4">
         <KpiCard
           label="Total Records"
           value={kpis.total_records.toLocaleString()}

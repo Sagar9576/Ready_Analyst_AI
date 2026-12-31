@@ -30,6 +30,7 @@ const AgentsPage = lazy(() => import('./pages/AgentsPage').then((m) => ({ defaul
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const DemoStudioPage = lazy(() => import('./pages/DemoStudioPage').then((m) => ({ default: m.DemoStudioPage })));
+const FeedbackPage = lazy(() => import('./pages/FeedbackPage').then((m) => ({ default: m.FeedbackPage })));
 
 const PageSkeleton: React.FC = () => (
   <div className="space-y-4">
@@ -184,6 +185,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                   onOpenChat={() => setChatOpen(true)}
                 />
               )}
+              {activeTab === 'feedback' && <FeedbackPage user={user} />}
               {activeTab === 'settings' && <SettingsPage />}
             </Suspense>
           </main>

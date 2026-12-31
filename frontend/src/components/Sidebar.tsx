@@ -10,6 +10,7 @@ import {
   FolderKanban,
   LayoutDashboard,
   LogOut,
+  MessageSquarePlus,
   PieChart,
   PlayCircle,
   Settings,
@@ -32,6 +33,7 @@ export type NavTab =
   | 'reports'
   | 'automation'
   | 'demo'
+  | 'feedback'
   | 'settings';
 
 interface SidebarProps {
@@ -81,6 +83,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'Workspace',
     items: [
       { id: 'demo', label: 'Showcase Mode', icon: PlayCircle },
+      { id: 'feedback', label: 'Feedback', icon: MessageSquarePlus },
       { id: 'settings', label: 'Settings', icon: Settings },
     ],
   },
