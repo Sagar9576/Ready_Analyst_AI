@@ -233,11 +233,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted
               Your Data. Your AI Analyst. Your Decisions.
             </div>
 
-            <h1 className="font-editorial text-4xl sm:text-5xl lg:text-[3.6rem] font-semibold tracking-tight text-ed-ink leading-[1.06]">
-              Make Your Data Work <span className="text-ed-forest italic">Smarter.</span>
+            <h1 className="ra-hero text-ed-ink">
+              Make Your Data Work <span className="text-ed-forest">Smarter.</span>
             </h1>
 
-            <p className="text-base sm:text-lg text-ed-inkSecondary leading-relaxed max-w-xl">
+            <p className="ra-body max-w-xl">
               An intelligent analytics workspace that transforms raw datasets into clear insights, interactive
               dashboards and better business decisions.
             </p>
@@ -263,16 +263,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted
 
             <div className="pt-4 grid grid-cols-3 gap-4 border-t border-ed-border max-w-lg">
               <div>
-                <div className="font-editorial text-xl font-semibold text-ed-forest">4 Agents</div>
-                <div className="text-[11px] text-ed-inkMuted">Cost-optimized pipeline</div>
+                <div className="font-display text-2xl font-bold tracking-tight text-ed-forest tabular-nums">4 Agents</div>
+                <div className="text-xs text-ed-inkMuted">Cost-optimized pipeline</div>
               </div>
               <div>
-                <div className="font-editorial text-xl font-semibold text-ed-forest">100%</div>
-                <div className="text-[11px] text-ed-inkMuted">Deterministic Python math</div>
+                <div className="font-display text-2xl font-bold tracking-tight text-ed-forest tabular-nums">100%</div>
+                <div className="text-xs text-ed-inkMuted">Deterministic Python math</div>
               </div>
               <div>
-                <div className="font-editorial text-xl font-semibold text-ed-forest">Zero Cost</div>
-                <div className="text-[11px] text-ed-inkMuted">No mandatory paid LLM</div>
+                <div className="font-display text-2xl font-bold tracking-tight text-ed-forest">Zero Cost</div>
+                <div className="text-xs text-ed-inkMuted">No mandatory paid LLM</div>
               </div>
             </div>
           </div>
@@ -297,19 +297,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted
 
                 <div className="grid grid-cols-3 gap-3">
                   <div className="p-3.5 rounded-xl bg-ed-canvasSoft border border-ed-border">
-                    <div className="text-[10px] uppercase tracking-wider text-ed-inkMuted font-semibold">Revenue</div>
-                    <div className="font-editorial text-xl font-semibold text-ed-ink mt-1 tabular-nums">$3.04M</div>
-                    <div className="text-[11px] text-ed-success font-medium mt-0.5">+18.4% trend</div>
+                    <div className="ra-meta">Revenue</div>
+                    <div className="font-display text-2xl font-bold tracking-tight text-ed-ink mt-1 tabular-nums">$3.04M</div>
+                    <div className="text-xs text-ed-success font-medium mt-0.5">+18.4% trend</div>
                   </div>
                   <div className="p-3.5 rounded-xl bg-ed-sage/60 border border-[#C8D8CC]">
-                    <div className="text-[10px] uppercase tracking-wider text-ed-forest font-semibold">Quality Score</div>
-                    <div className="font-editorial text-xl font-semibold text-ed-forest mt-1 tabular-nums">96.4</div>
-                    <div className="text-[11px] text-ed-inkSecondary mt-0.5">Verified audit</div>
+                    <div className="ra-meta !text-ed-forest">Quality Score</div>
+                    <div className="font-display text-2xl font-bold tracking-tight text-ed-forest mt-1 tabular-nums">96.4</div>
+                    <div className="text-xs text-ed-inkSecondary mt-0.5">Verified audit</div>
                   </div>
                   <div className="p-3.5 rounded-xl bg-[#E6B878]/20 border border-[#E6B878]/45">
-                    <div className="text-[10px] uppercase tracking-wider text-[#8C5E1A] font-semibold">Anomalies</div>
-                    <div className="font-editorial text-xl font-semibold text-ed-ink mt-1 tabular-nums">12</div>
-                    <div className="text-[11px] text-ed-inkSecondary mt-0.5">Flagged safely</div>
+                    <div className="ra-meta !text-[#8C5E1A]">Anomalies</div>
+                    <div className="font-display text-2xl font-bold tracking-tight text-ed-ink mt-1 tabular-nums">12</div>
+                    <div className="text-xs text-ed-inkSecondary mt-0.5">Flagged safely</div>
                   </div>
                 </div>
 

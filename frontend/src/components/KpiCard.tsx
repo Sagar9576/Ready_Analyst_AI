@@ -19,13 +19,11 @@ const ACCENT_MAP = {
 
 export const KpiCard: React.FC<KpiCardProps> = ({ label, value, subtext, icon, accent = 'emerald' }) => {
   return (
-    <div className="card-surface p-4 flex items-start justify-between hover:border-ed-emerald/45 transition-all">
+    <div className="card-surface p-4 flex items-start justify-between gap-3 hover:border-ed-emerald/45 transition-all">
       <div className="min-w-0">
-        <div className="text-[10px] font-semibold text-ed-inkMuted uppercase tracking-widest">{label}</div>
-        <div className="font-editorial mt-1.5 text-2xl font-semibold text-ed-ink tracking-tight tabular-nums">
-          {value}
-        </div>
-        {subtext && <div className="mt-1 text-xs text-ed-inkSecondary">{subtext}</div>}
+        <div className="ra-meta">{label}</div>
+        <div className="ra-kpi-value mt-1.5">{value}</div>
+        {subtext && <div className="mt-1 text-xs text-ed-inkSecondary leading-snug">{subtext}</div>}
       </div>
       <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${ACCENT_MAP[accent]}`}>
         {icon}

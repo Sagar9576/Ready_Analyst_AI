@@ -76,13 +76,13 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
       {/* Header Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-slate-900">{analysis.dataset_name}</h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200/70">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="ra-page-title">{analysis.dataset_name}</h1>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-ed-sage text-ed-forest border border-[#C8D8CC]">
               {analysis.detected_domain}
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="ra-desc mt-1">
             {analysis.status === 'completed'
               ? 'All 4 autonomous agents completed successfully.'
               : `Workflow status: ${analysis.status} (${analysis.progress_percent}%)`}

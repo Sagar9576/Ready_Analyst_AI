@@ -35,8 +35,8 @@ export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
   return (
     <div className="card-surface p-5 flex flex-col hover:border-ed-emerald/45 transition-colors">
       <div className="mb-4">
-        <h3 className="text-sm font-semibold text-ed-ink">{spec.title}</h3>
-        <p className="text-xs text-ed-inkSecondary mt-0.5">{spec.subtitle}</p>
+        <h3 className="ra-card-title">{spec.title}</h3>
+        <p className="ra-desc mt-0.5">{spec.subtitle}</p>
       </div>
 
       <div className="h-64 w-full">

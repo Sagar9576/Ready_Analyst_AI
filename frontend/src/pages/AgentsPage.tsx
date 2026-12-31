@@ -48,11 +48,9 @@ export const AgentsPage: React.FC<{ analysis: AnalysisDashboard | null; onRefres
     <div className="space-y-6 ra-page-enter">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <span className="text-[10px] font-semibold uppercase tracking-widest text-ed-emerald">
-            Autonomous Workflow Telemetry
-          </span>
-          <h1 className="font-editorial text-3xl font-semibold text-ed-ink mt-0.5">AI Analysis Pipeline</h1>
-          <p className="text-xs text-ed-inkSecondary mt-1">
+          <span className="ra-meta !text-ed-emerald">Autonomous Workflow Telemetry</span>
+          <h1 className="ra-page-title mt-0.5">AI Analysis Pipeline</h1>
+          <p className="ra-desc mt-1">
             Cost-optimized 4-agent autonomous pipeline for{' '}
             <span className="font-semibold text-ed-ink">{analysis.dataset_name}</span>
           </p>

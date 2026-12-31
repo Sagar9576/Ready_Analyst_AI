@@ -4,8 +4,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-        editorial: ['Fraunces', 'Georgia', 'serif'],
+        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+        display: ['Manrope', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        editorial: ['Manrope', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
       },
       colors: {
         ed: {

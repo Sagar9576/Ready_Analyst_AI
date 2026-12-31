@@ -36,6 +36,11 @@
   --ra-radius-md: 0.75rem;
   --ra-radius-lg: 1rem;
 
+  /* Official Typography Tokens: Manrope (Display) + Inter (UI) */
+  --ra-font-display: 'Manrope', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --ra-font-ui: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --ra-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
   /* Consistent Z-Index Hierarchy */
   --ra-z-base: 0;
   --ra-z-sticky: 20;
@@ -116,10 +121,27 @@
 @layer base {
   html,
   body {
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: var(--ra-font-ui);
+    font-size: 15px;
+    line-height: 1.55;
     background-color: var(--ra-bg);
     color: var(--ra-text-primary);
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--ra-font-display);
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+  }
+
+  table td,
+  table th {
+    font-variant-numeric: tabular-nums;
   }
 
   *:focus-visible {
@@ -128,8 +150,82 @@
   }
 }
 
+/* ============================================================================
+   CENTRAL TYPOGRAPHY SYSTEM (Manrope Display + Inter UI)
+   ============================================================================ */
+.font-display,
 .font-editorial {
-  font-family: 'Fraunces', Georgia, serif;
+  font-family: var(--ra-font-display);
+}
+
+.ra-hero {
+  font-family: var(--ra-font-display);
+  font-size: clamp(2.25rem, 4.4vw, 3.75rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.ra-page-title {
+  font-family: var(--ra-font-display);
+  font-size: clamp(1.625rem, 2.2vw, 2.125rem);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  color: var(--ra-text-primary);
+}
+
+.ra-section-title {
+  font-family: var(--ra-font-display);
+  font-size: clamp(1.125rem, 1.5vw, 1.375rem);
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+  color: var(--ra-text-primary);
+}
+
+.ra-card-title {
+  font-family: var(--ra-font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--ra-text-primary);
+}
+
+.ra-kpi-value {
+  font-family: var(--ra-font-display);
+  font-size: clamp(1.65rem, 2vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ra-text-primary);
+}
+
+.ra-body {
+  font-family: var(--ra-font-ui);
+  font-size: 0.9375rem;
+  line-height: 1.62;
+  color: var(--ra-text-secondary);
+}
+
+.ra-desc {
+  font-family: var(--ra-font-ui);
+  font-size: 0.84375rem;
+  line-height: 1.55;
+  color: var(--ra-text-secondary);
+}
+
+.ra-meta {
+  font-family: var(--ra-font-ui);
+  font-size: 0.71875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ra-text-muted);
 }
 
 /* Layered Editorial Surfaces */

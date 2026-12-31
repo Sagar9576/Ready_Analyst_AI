@@ -20,10 +20,10 @@ export const BrandMark: React.FC<{ compact?: boolean; showTagline?: boolean }> =
     </div>
     {!compact && (
       <div className="min-w-0">
-        <div className="text-[15px] font-semibold tracking-tight text-ed-ink leading-tight">
-          Ready Analyst <span className="font-editorial text-ed-forest">AI</span>
+        <div className="font-display text-[15px] font-bold tracking-tight text-ed-ink leading-tight">
+          Ready Analyst <span className="text-ed-forest">AI</span>
         </div>
-        <div className="text-[11px] text-ed-inkMuted truncate">
+        <div className="text-[11px] font-medium text-ed-inkMuted truncate">
           {showTagline ? 'Your Data. Your AI Analyst. Your Decisions.' : 'Editorial Intelligence Workspace'}
         </div>
       </div>

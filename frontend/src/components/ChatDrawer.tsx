@@ -20,6 +20,56 @@ interface ChatDrawerProps {
   onClose: () => void;
 }
 
+/** Lightweight editorial formatter for AI responses: paragraphs, bullets, bold & inline code */
+const FormattedResponse: React.FC<{ text: string; isUser?: boolean }> = ({ text, isUser = false }) => {
+  const renderInline = (line: string) =>
+    line.split(/(`[^`]+`|\*\*[^*]+\*\*)/g).map((part, i) => {
+      if (part.startsWith('`') && part.endsWith('`')) {
+        return (
+          <code
+            key={i}
+            className={`px-1.5 py-0.5 rounded font-mono text-[12px] ${
+              isUser ? 'bg-white/15 text-white' : 'bg-ed-surface border border-ed-border text-ed-forest'
+            }`}
+          >
+            {part.slice(1, -1)}
+          </code>
+        );
+      }
+      if (part.startsWith('**') && part.endsWith('**')) {
+        return (
+          <strong key={i} className="font-semibold">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      return <React.Fragment key={i}>{part}</React.Fragment>;
+    });
+
+  const lines = text.split('\n').filter((l) => l.trim().length > 0);
+  return (
+    <div className="space-y-2 text-[13.5px] leading-[1.62]">
+      {lines.map((line, idx) => {
+        const trimmed = line.trim();
+        if (/^([-•*]|\d+\.)\s+/.test(trimmed)) {
+          const content = trimmed.replace(/^([-•*]|\d+\.)\s+/, '');
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-1">
+              <span className={`mt-2 w-1.5 h-1.5 rounded-full shrink-0 ${isUser ? 'bg-[#B9D6C5]' : 'bg-ed-forest'}`} />
+              <span className="break-words">{renderInline(content)}</span>
+            </div>
+          );
+        }
+        return (
+          <p key={idx} className="break-words">
+            {renderInline(trimmed)}
+          </p>
+        );
+      })}
+    </div>
+  );
+};
+
 export const ChatDrawer: React.FC<ChatDrawerProps> = ({ analysisId, datasetName, open, onClose }) => {
   const ct = EDITORIAL_CHART_THEME;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -217,13 +267,13 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({ analysisId, datasetName,
               {messages.map((m) => (
                 <div key={m.id} className={`flex flex-col min-w-0 ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
                   <div
-                    className={`max-w-[92%] min-w-0 rounded-xl px-3.5 py-2.5 text-xs leading-relaxed break-words ${
+                    className={`max-w-[92%] min-w-0 rounded-xl px-4 py-3 break-words ${
                       m.role === 'user'
                         ? 'bg-[#174B3A] text-white'
                         : 'bg-ed-sage/70 text-ed-ink border border-[#C8D8CC] w-full'
                     }`}
                   >
-                    <div className="whitespace-pre-line break-words">{m.content}</div>
+                    <FormattedResponse text={m.content} isUser={m.role === 'user'} />
                     {m.evidence?.chart?.data?.length > 0 && (
                       <div className="mt-2.5 pt-2.5 border-t border-[#C8D8CC] w-full min-w-0">
                         <div className="text-[11px] font-semibold text-ed-forest mb-1.5 truncate">

@@ -43,8 +43,8 @@ export const DemoStudioPage: React.FC<DemoStudioPageProps> = ({ analysis, onNavi
             <PlayCircle className="w-3.5 h-3.5" />
             LinkedIn Showcase Mode
           </div>
-          <h1 className="font-editorial text-3xl font-semibold text-ed-ink">Product Walkthrough Studio</h1>
-          <p className="text-xs text-ed-inkSecondary mt-1">
+          <h1 className="ra-page-title">Product Walkthrough Studio</h1>
+          <p className="ra-desc mt-1">
             A calm, presenter-ready sequence for recording Ready Analyst AI end-to-end against your live backend.
           </p>
         </div>
