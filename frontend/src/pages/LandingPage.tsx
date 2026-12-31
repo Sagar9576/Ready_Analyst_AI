@@ -33,14 +33,27 @@ interface LandingPageProps {
   onExploreDemo: () => void;
 }
 
-const SEVEN_AGENTS = [
-  { step: '01', name: 'Data Understanding', desc: 'Infers schema, semantic column roles, identifiers & business domain.' },
-  { step: '02', name: 'Data Cleaning', desc: 'Tracks nulls, removes duplicates, reconciles invalid entries & outliers.' },
-  { step: '03', name: 'Data Transformation', desc: 'Standardizes dates, extracts time features & prepares clean structures.' },
-  { step: '04', name: 'Exploratory Analysis', desc: 'Computes distributions, quartiles, group comparisons & trends.' },
-  { step: '05', name: 'Statistical Analysis', desc: 'Runs Pearson/Spearman, ANOVA, t-tests, chi-square & effect sizes.' },
-  { step: '06', name: 'Visualization Engine', desc: 'Selects domain-appropriate charts, KPIs & interactive slicers.' },
-  { step: '07', name: 'Insight Reporting', desc: 'Synthesizes findings, recommendations & validated PDF/Excel reports.' },
+const FOUR_AGENTS = [
+  {
+    step: '01',
+    name: 'Data Prep & Cleaning',
+    desc: 'Infers schema, semantic column roles & domain; reconciles missing values, duplicates, invalid rows & outliers.',
+  },
+  {
+    step: '02',
+    name: 'Transform & EDA',
+    desc: 'Standardizes dates, engineers features, and computes distributions, quartiles, group comparisons & trends.',
+  },
+  {
+    step: '03',
+    name: 'Statistics & Visualization',
+    desc: 'Runs Pearson/Spearman, ANOVA, t-tests, chi-square & effect sizes, and selects domain-matched charts & KPIs.',
+  },
+  {
+    step: '04',
+    name: 'Insights & Reporting',
+    desc: 'Synthesizes executive findings, prioritized recommendations, and validated PDF/Excel business reports.',
+  },
 ];
 
 type DemoDomain = 'hr' | 'railway' | 'ecommerce' | 'healthcare' | 'entertainment' | 'sports';
@@ -250,8 +263,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted
 
             <div className="pt-4 grid grid-cols-3 gap-4 border-t border-ed-border max-w-lg">
               <div>
-                <div className="font-editorial text-xl font-semibold text-ed-forest">7 Stages</div>
-                <div className="text-[11px] text-ed-inkMuted">Autonomous lifecycle</div>
+                <div className="font-editorial text-xl font-semibold text-ed-forest">4 Agents</div>
+                <div className="text-[11px] text-ed-inkMuted">Cost-optimized pipeline</div>
               </div>
               <div>
                 <div className="font-editorial text-xl font-semibold text-ed-forest">100%</div>
@@ -332,15 +345,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted
         </div>
       </section>
 
-      {/* 2 & 3. How It Works + Seven-Agent Analytics Pipeline */}
+      {/* 2 & 3. How It Works + Four-Agent Analytics Pipeline */}
       <section id="pipeline" className="border-y border-ed-border bg-ed-canvasSoft py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
           <div className="max-w-2xl space-y-2">
             <span className="text-[11px] font-semibold uppercase tracking-widest text-ed-emerald">
-              Seven-Stage Autonomous Pipeline
+              4-Agent Autonomous Pipeline
             </span>
             <h2 className="font-editorial text-3xl sm:text-4xl font-semibold text-ed-ink leading-tight">
-              Every dataset passes through a transparent, auditable analytical workflow.
+              Every dataset passes through a transparent, cost-optimized 4-agent workflow.
             </h2>
             <p className="text-sm text-ed-inkSecondary">
               Raw files are never overwritten. Every cleaning action, statistical test, and visualization is logged and
@@ -348,19 +361,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted
             </p>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-7 gap-3">
-            {SEVEN_AGENTS.map((a, idx) => (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {FOUR_AGENTS.map((a, idx) => (
               <div
                 key={a.step}
-                className={`p-4 rounded-xl border flex flex-col justify-between gap-3 ${
+                className={`p-5 rounded-xl border flex flex-col justify-between gap-3 ${
                   idx % 2 === 0
                     ? 'bg-ed-surface border-ed-border shadow-editorial'
                     : 'bg-ed-sage/55 border-[#C8D8CC]'
                 }`}
               >
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <span className="text-[10px] font-mono font-bold tracking-wider text-ed-forest">
-                    STAGE {a.step}
+                    AGENT {a.step}
                   </span>
                   <h3 className="text-sm font-semibold text-ed-ink leading-snug">{a.name}</h3>
                   <p className="text-xs text-ed-inkSecondary leading-relaxed">{a.desc}</p>

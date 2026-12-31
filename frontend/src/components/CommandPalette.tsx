@@ -65,7 +65,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         ? [{ id: 'nav-upload', label: 'Upload New Dataset', group: 'Actions', keywords: 'csv excel json import', icon: UploadCloud, action: () => onNavigate('upload') }]
         : []),
       { id: 'nav-history', label: 'My Datasets & Analysis History', group: 'Navigation', keywords: 'datasets history files', icon: FolderKanban, action: () => onNavigate('history') },
-      { id: 'nav-agents', label: 'AI Analysis Pipeline (7 Stages)', group: 'Navigation', keywords: 'agents workflow status', icon: Cpu, action: () => onNavigate('agents') },
+      { id: 'nav-agents', label: 'AI Analysis Pipeline (4 Agents)', group: 'Navigation', keywords: 'agents workflow status', icon: Cpu, action: () => onNavigate('agents') },
       { id: 'nav-dash', label: 'Dashboards Studio (Ready Dash)', group: 'Navigation', keywords: 'dashboards charts builder', icon: PieChart, action: () => onNavigate('powerbi') },
       { id: 'nav-bi', label: 'BI / MIS Studio (SQL, Pivot, Automation)', group: 'Navigation', keywords: 'sql pivot schedule automation', icon: Table2, action: () => onNavigate('bi') },
       { id: 'nav-reports', label: 'Reports & Exports (PDF / Excel)', group: 'Navigation', keywords: 'pdf excel export download', icon: FileSpreadsheet, action: () => onNavigate('reports') },

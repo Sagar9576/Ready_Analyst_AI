@@ -4,27 +4,21 @@ import {
   CheckCircle2,
   Clock,
   Cpu,
-  Database,
   FileSpreadsheet,
   Loader2,
   PieChart,
   RefreshCw,
   ShieldCheck,
-  SlidersHorizontal,
-  TrendingUp,
   XCircle,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import type { AnalysisDashboard } from '../types';
 
-const SEVEN_STAGES = [
-  { step: 1, name: 'Data Understanding', desc: 'Schema, semantics & domain', icon: Database, agentIdx: 0 },
-  { step: 2, name: 'Data Cleaning', desc: 'Nulls, duplicates & outliers', icon: ShieldCheck, agentIdx: 0 },
-  { step: 3, name: 'Transformation', desc: 'Dates, features & encoding', icon: SlidersHorizontal, agentIdx: 1 },
-  { step: 4, name: 'Exploratory Analysis', desc: 'Distributions & trends', icon: BarChart3, agentIdx: 1 },
-  { step: 5, name: 'Statistical Analysis', desc: 'Tests & effect sizes', icon: TrendingUp, agentIdx: 2 },
-  { step: 6, name: 'Visualization', desc: 'Dynamic charts & KPIs', icon: PieChart, agentIdx: 2 },
-  { step: 7, name: 'Insight Reporting', desc: 'Narrative & PDF/Excel', icon: FileSpreadsheet, agentIdx: 3 },
+const FOUR_AGENTS = [
+  { step: 1, name: 'Data Prep & Cleaning', desc: 'Schema, domain, nulls, duplicates & outliers', icon: ShieldCheck, agentIdx: 0 },
+  { step: 2, name: 'Transform & EDA', desc: 'Dates, features, distributions & trends', icon: BarChart3, agentIdx: 1 },
+  { step: 3, name: 'Statistics & Visualization', desc: 'Correlations, tests & dynamic charts', icon: PieChart, agentIdx: 2 },
+  { step: 4, name: 'Insights & Reporting', desc: 'Executive findings & PDF/Excel exports', icon: FileSpreadsheet, agentIdx: 3 },
 ];
 
 export const AgentsPage: React.FC<{ analysis: AnalysisDashboard | null; onRefresh: () => void }> = ({
@@ -39,7 +33,7 @@ export const AgentsPage: React.FC<{ analysis: AnalysisDashboard | null; onRefres
         </div>
         <h2 className="font-editorial text-xl font-semibold text-ed-ink">No Active AI Analysis</h2>
         <p className="text-xs text-ed-inkSecondary">
-          Upload a dataset to monitor the 7-stage autonomous analytics pipeline in real time.
+          Upload a dataset to monitor the 4-agent autonomous analytics pipeline in real time.
         </p>
       </div>
     );
@@ -59,7 +53,7 @@ export const AgentsPage: React.FC<{ analysis: AnalysisDashboard | null; onRefres
           </span>
           <h1 className="font-editorial text-3xl font-semibold text-ed-ink mt-0.5">AI Analysis Pipeline</h1>
           <p className="text-xs text-ed-inkSecondary mt-1">
-            7-stage workflow executed across 4 consolidated backend agents for{' '}
+            Cost-optimized 4-agent autonomous pipeline for{' '}
             <span className="font-semibold text-ed-ink">{analysis.dataset_name}</span>
           </p>
         </div>
@@ -91,9 +85,9 @@ export const AgentsPage: React.FC<{ analysis: AnalysisDashboard | null; onRefres
         </div>
       </div>
 
-      {/* 7-Stage Connected Workflow Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5">
-        {SEVEN_STAGES.map((st) => {
+      {/* 4-Agent Connected Workflow Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {FOUR_AGENTS.map((st) => {
           const Icon = st.icon;
           const mappedAgent = analysis.agents[st.agentIdx];
           const status = mappedAgent?.status || 'pending';

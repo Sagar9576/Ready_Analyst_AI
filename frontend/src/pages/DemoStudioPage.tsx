@@ -22,7 +22,7 @@ interface DemoStudioPageProps {
 const WALKTHROUGH_STEPS = [
   { id: 1, title: 'Upload a Dataset', desc: 'Load a CSV, Excel, or JSON file without exposing credentials or private keys.', tab: 'upload' as NavTab, icon: UploadCloud },
   { id: 2, title: 'Display Data Quality Audit', desc: 'Present original vs. cleaned counts, missing-value imputation, and quality score.', tab: 'overview' as NavTab, icon: ShieldCheck },
-  { id: 3, title: 'Run 7-Stage AI Pipeline', desc: 'Show live backend execution status, timing, and analytical decision logs.', tab: 'agents' as NavTab, icon: Cpu },
+  { id: 3, title: 'Run 4-Agent AI Pipeline', desc: 'Show live backend execution status, timing, and analytical decision logs.', tab: 'agents' as NavTab, icon: Cpu },
   { id: 4, title: 'Build Interactive Dashboard', desc: 'Customize charts, apply slicers, drill down, and save your Ready Dash layout.', tab: 'powerbi' as NavTab, icon: PieChart },
   { id: 5, title: 'Ask the AI Analyst', desc: 'Demonstrate natural-language Q&A backed by verified dataset charts and caveats.', tab: 'overview' as NavTab, icon: MessageSquareText, openChat: true },
   { id: 6, title: 'Export Executive Report', desc: 'Download a validated 10-section PDF brief or formula-safe Excel workbook.', tab: 'reports' as NavTab, icon: Download },
