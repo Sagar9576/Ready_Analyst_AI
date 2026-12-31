@@ -324,9 +324,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <span className="italic text-[#314C3C]">has a story.</span>
               </h1>
 
-              <p className="cine-hero-reveal text-[15.5px] leading-[1.68] text-[#526058] max-w-md">
-                Discover the intelligence hidden inside your data with an AI-powered analytics workspace built for
-                deterministic accuracy, visual clarity, and executive decisions.
+              <p className="cine-hero-reveal text-[15.5px] leading-[1.68] text-[#48574E] max-w-md">
+                Transform raw information into meaningful intelligence with your AI-powered analytics workspace — built
+                for deterministic accuracy, visual clarity, and executive decisions.
               </p>
 
               <div className="cine-hero-reveal flex flex-wrap items-center gap-3 pt-1">
@@ -630,7 +630,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     role="tab"
                     aria-selected={isSelected}
                     onClick={() => setActiveDomain(key)}
-                    className={`ra-pill px-3.5 py-2 text-xs ${isSelected ? 'ra-pill-selected' : ''}`}
+                    className={`ra-pill-dark px-3.5 py-2 text-xs ${isSelected ? 'ra-pill-dark-selected' : ''}`}
                   >
                     {DEMO_DASHBOARDS[key].label}
                   </button>
@@ -777,42 +777,42 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#A6B49B]">Chart</span>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#C7D8C5]">Chart</span>
                 {(['bar', 'area'] as const).map((t) => (
                   <button
                     key={t}
                     type="button"
                     aria-pressed={builderChartType === t}
                     onClick={() => setBuilderChartType(t)}
-                    className={`ra-pill px-3 py-1.5 text-xs capitalize ${builderChartType === t ? 'ra-pill-selected' : ''}`}
+                    className={`ra-pill-dark px-3 py-1.5 text-xs capitalize ${builderChartType === t ? 'ra-pill-dark-selected' : ''}`}
                   >
                     {t} Chart
                   </button>
                 ))}
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#A6B49B]">Metric</span>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#C7D8C5]">Metric</span>
                 {(['revenue', 'profit'] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
                     aria-pressed={builderMetric === m}
                     onClick={() => setBuilderMetric(m)}
-                    className={`ra-pill px-3 py-1.5 text-xs capitalize ${builderMetric === m ? 'ra-pill-selected' : ''}`}
+                    className={`ra-pill-dark px-3 py-1.5 text-xs capitalize ${builderMetric === m ? 'ra-pill-dark-selected' : ''}`}
                   >
                     {m}
                   </button>
                 ))}
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#A6B49B]">Region</span>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#C7D8C5]">Region</span>
                 {(['All', 'North', 'South'] as const).map((r) => (
                   <button
                     key={r}
                     type="button"
                     aria-pressed={builderRegion === r}
                     onClick={() => setBuilderRegion(r)}
-                    className={`ra-pill px-3 py-1.5 text-xs ${builderRegion === r ? 'ra-pill-selected' : ''}`}
+                    className={`ra-pill-dark px-3 py-1.5 text-xs ${builderRegion === r ? 'ra-pill-dark-selected' : ''}`}
                   >
                     {r}
                   </button>
@@ -979,7 +979,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 href="https://github.com/Sagar9576/Ready_Analyst_AI"
                 target="_blank"
                 rel="noreferrer"
-                className="px-5 py-3.5 rounded-lg border border-white/15 text-[#A6B49B] hover:text-[#F5F2EA] text-sm font-medium inline-flex items-center gap-1.5 transition-colors"
+                className="px-5 py-3.5 rounded-lg border border-white/25 text-[#E3EAE3] hover:text-[#FFFFFF] hover:border-white/50 text-sm font-medium inline-flex items-center gap-1.5 transition-colors"
               >
                 GitHub Repository
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -987,7 +987,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
           </div>
 
-          <div className="pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#A6B49B]">
+          <div className="pt-8 border-t border-white/15 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#C7D8C5]">
             <span>Ready Analyst AI — Modern Editorial Intelligence</span>
             <span>Your Data. Your AI Analyst. Your Decisions.</span>
           </div>

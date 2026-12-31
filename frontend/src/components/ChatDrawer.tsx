@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, BarChart3, Info, MessageSquare, Send, X } from 'lucide-react';
+import { AlertCircle, BarChart3, ChevronDown, ChevronUp, Info, MessageSquare, RotateCcw, Send, X } from 'lucide-react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../lib/api';
 import { EDITORIAL_CHART_THEME } from '../lib/theme';
@@ -76,6 +76,8 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({ analysisId, datasetName,
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [lastQuestion, setLastQuestion] = useState<string>('');
+  const [expandedEvidence, setExpandedEvidence] = useState<Record<string, boolean>>({});
 
   const panelRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -149,6 +151,7 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({ analysisId, datasetName,
   const handleSend = async (q?: string) => {
     const question = (q ?? input).trim();
     if (!question || sending || !analysisId) return;
+    setLastQuestion(question);
     setInput('');
     setErrorMsg(null);
     setSending(true);
@@ -300,9 +303,33 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({ analysisId, datasetName,
                       </div>
                     )}
                     {m.role === 'assistant' && (
-                      <div className="mt-2 pt-1.5 border-t border-[#C8D8CC]/80 flex items-center gap-1.5 text-[10px] text-ed-inkSecondary">
-                        <Info className="w-3 h-3 text-ed-forest shrink-0" />
-                        <span>Calculated from cleaned dataset; correlation does not imply causation.</span>
+                      <div className="mt-2 pt-2 border-t border-[#C4D6C9] space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-[10.5px] text-[#35483D]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Info className="w-3 h-3 text-[#174B3A] shrink-0" />
+                            Computed from cleaned dataset
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedEvidence((prev) => ({ ...prev, [m.id]: !prev[m.id] }))
+                            }
+                            className="inline-flex items-center gap-0.5 font-semibold text-[#174B3A] hover:underline"
+                          >
+                            {expandedEvidence[m.id] ? 'Hide notes' : 'Methodology'}
+                            {expandedEvidence[m.id] ? (
+                              <ChevronUp className="w-3 h-3" />
+                            ) : (
+                              <ChevronDown className="w-3 h-3" />
+                            )}
+                          </button>
+                        </div>
+                        {expandedEvidence[m.id] && (
+                          <div className="p-2 rounded-lg bg-ed-surface border border-ed-border text-[11px] text-ed-inkSecondary leading-relaxed">
+                            Answers are grounded in deterministic Pandas/SciPy aggregations. Statistical correlation
+                            highlights association and does not imply causation.
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -317,9 +344,21 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({ analysisId, datasetName,
               )}
 
               {errorMsg && (
-                <div className="p-2.5 rounded-lg bg-[#C65C55]/12 border border-[#C65C55]/30 text-[11px] text-[#A3423C] flex items-center gap-1.5">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>{errorMsg}</span>
+                <div className="p-2.5 rounded-lg bg-[#C65C55]/12 border border-[#C65C55]/35 text-xs text-[#8C2F2A] flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{errorMsg}</span>
+                  </span>
+                  {lastQuestion && (
+                    <button
+                      type="button"
+                      onClick={() => handleSend(lastQuestion)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#FDFDFC] border border-[#C65C55]/40 text-[#8C2F2A] font-semibold hover:bg-[#C65C55]/10 shrink-0"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Retry
+                    </button>
+                  )}
                 </div>
               )}
             </>
