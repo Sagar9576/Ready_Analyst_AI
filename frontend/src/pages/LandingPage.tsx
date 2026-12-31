@@ -251,14 +251,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted
         <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-4">
           <BrandMark />
 
-          <nav className="hidden lg:flex items-center gap-7 text-xs font-medium text-[#65736B]">
-            <a href="#the-idea" className="hover:text-[#174B3A] transition-colors">01 Idea</a>
-            <a href="#pipeline" className="hover:text-[#174B3A] transition-colors">02 Pipeline</a>
-            <a href="#transform" className="hover:text-[#174B3A] transition-colors">03 Transform</a>
-            <a href="#dashboards" className="hover:text-[#174B3A] transition-colors">04 Showcase</a>
-            <a href="#ai-analyst" className="hover:text-[#174B3A] transition-colors">05 AI Analyst</a>
-          </nav>
-
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
