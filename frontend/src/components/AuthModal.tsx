@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Lock, Mail, ShieldCheck, User as UserIcon } from 'lucide-react';
+import { ArrowLeft, Lock, Mail, User as UserIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import type { User } from '../types';
 import { BrandMark } from './BrandMark';
@@ -178,11 +178,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               {loading ? 'Authenticating...' : mode === 'login' ? 'Sign In to Workspace' : 'Create Free Workspace'}
             </button>
           </form>
-
-          <div className="p-3 rounded-lg bg-ed-sage/60 border border-ed-border flex items-center justify-center gap-2 text-[11px] text-ed-forest font-medium">
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-            Private tenant isolation with atomic refresh-token rotation
-          </div>
         </div>
       </div>
     </div>
