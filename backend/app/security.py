@@ -94,17 +94,32 @@ def create_access_token(
     return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
 
 
+def purge_expired_revoked_tokens(db: Session) -> int:
+    """Delete expired rows from revoked_tokens to keep the blocklist table bounded."""
+    now = datetime.now(timezone.utc)
+    deleted = (
+        db.query(RevokedToken)
+        .filter(RevokedToken.expires_at.isnot(None), RevokedToken.expires_at < now)
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    return int(deleted)
+
+
 def revoke_token(token: str, db: Optional[Session] = None) -> None:
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
         jti = payload.get("jti")
         sub = payload.get("sub")
+        exp = payload.get("exp")
+        exp_dt = datetime.fromtimestamp(exp, tz=timezone.utc) if exp else (datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes))
         if jti:
             REVOKED_JTIS.add(jti)
             if db is not None and sub:
+                purge_expired_revoked_tokens(db)
                 existing = db.query(RevokedToken).filter(RevokedToken.jti == jti).first()
                 if not existing:
-                    db.add(RevokedToken(jti=jti, user_id=sub))
+                    db.add(RevokedToken(jti=jti, user_id=sub, expires_at=exp_dt))
                     db.commit()
     except JWTError:
         pass

@@ -594,3 +594,88 @@ def delete_relationship(
         raise HTTPException(status_code=404, detail="Relationship not found.")
     db.delete(rel)
     db.commit()
+
+
+class RelationshipJoinRequest(BaseModel):
+    join_type: str = Field(default="inner", pattern="^(inner|left)$")
+    group_by: Optional[str] = None
+    measure: Optional[str] = None
+    agg: str = Field(default="sum", pattern="^(sum|mean|count|min|max)$")
+    limit: int = Field(default=50, ge=1, le=500)
+
+
+@router.post("/api/models/relationships/{rel_id}/query")
+def query_related_tables(
+    rel_id: str,
+    payload: RelationshipJoinRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Execute a safe, cardinality-validated multi-table JOIN that prevents accidental row multiplication."""
+    rel = db.query(DataRelationship).filter(DataRelationship.id == rel_id, DataRelationship.user_id == current_user.id).first()
+    if not rel or not rel.is_active:
+        raise HTTPException(status_code=404, detail="Active relationship not found.")
+
+    src_ds = _get_user_dataset(rel.source_dataset_id, db, current_user)
+    tgt_ds = _get_user_dataset(rel.target_dataset_id, db, current_user)
+    src_df = load_active_dataframe(src_ds)
+    tgt_df = load_active_dataframe(tgt_ds)
+
+    s_col, t_col = rel.source_column, rel.target_column
+    if s_col not in src_df.columns or t_col not in tgt_df.columns:
+        raise HTTPException(status_code=400, detail="Join key column no longer exists in one of the tables.")
+
+    # Cardinality validation prevents unintended Cartesian row multiplication
+    card = rel.cardinality
+    if card == "one_to_one":
+        if not src_df[s_col].is_unique or not tgt_df[t_col].is_unique:
+            raise HTTPException(status_code=400, detail="One-to-one cardinality violated: duplicate join keys detected.")
+        validate_arg = "one_to_one"
+    elif card == "many_to_one":
+        if not tgt_df[t_col].is_unique:
+            raise HTTPException(status_code=400, detail="Many-to-one cardinality violated: target join key has duplicates (would multiply rows).")
+        validate_arg = "many_to_one"
+    elif card == "one_to_many":
+        if not src_df[s_col].is_unique:
+            raise HTTPException(status_code=400, detail="One-to-many cardinality violated: source join key has duplicates (would multiply rows).")
+        validate_arg = "one_to_many"
+    else:
+        validate_arg = "many_to_many"
+
+    joined = pd.merge(
+        src_df,
+        tgt_df,
+        left_on=s_col,
+        right_on=t_col,
+        how=payload.join_type,
+        suffixes=("_src", "_tgt"),
+        validate=validate_arg,
+    )
+    if card == "many_to_many" and len(joined) > max(len(src_df), len(tgt_df)) * 20:
+        raise HTTPException(status_code=400, detail="Many-to-many join exceeded 20x row expansion safety limit.")
+
+    if payload.group_by and payload.group_by in joined.columns:
+        agg_rows = aggregate_visual_data(joined, payload.group_by, payload.measure or "", payload.agg, limit=payload.limit)
+        return {
+            "relationship_id": rel.id,
+            "cardinality": card,
+            "source_rows": len(src_df),
+            "target_rows": len(tgt_df),
+            "joined_rows": len(joined),
+            "aggregated": agg_rows,
+        }
+
+    preview_df = joined.head(payload.limit)
+    rows = [
+        {str(c): None if pd.isna(r[c]) else safe_to_python(r[c]) for c in preview_df.columns}
+        for _, r in preview_df.iterrows()
+    ]
+    return {
+        "relationship_id": rel.id,
+        "cardinality": card,
+        "source_rows": len(src_df),
+        "target_rows": len(tgt_df),
+        "joined_rows": len(joined),
+        "columns": [str(c) for c in preview_df.columns],
+        "rows": rows,
+    }

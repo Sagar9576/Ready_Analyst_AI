@@ -7,10 +7,11 @@ from sqlalchemy.orm import Session
 from app.agents.orchestrator import orchestrator
 from app.database import SessionLocal, get_db
 from app.models import AlertRecord, AnalysisRun, Dataset, ScheduledJob, User
-from app.security import get_current_user
+from app.security import get_current_user, purge_expired_revoked_tokens
 
 router = APIRouter(prefix="/api/automation", tags=["Automation & Monitoring"])
 
+LEASE_DURATION = timedelta(minutes=15)
 CADENCE_DELTA = {
     "daily": timedelta(days=1),
     "weekly": timedelta(days=7),
@@ -24,10 +25,15 @@ def compute_next_run(cadence: str, base_time: datetime | None = None) -> datetim
 
 
 def execute_scheduled_job_sync(db: Session, job: ScheduledJob) -> dict:
-    """Execute a scheduled job with atomic SQL DB lock, due-time advance, and quality threshold alert."""
+    """Execute a scheduled job with atomic lease lock (stale crash recovery), exponential backoff, and quality alerts."""
+    now = datetime.now(timezone.utc)
+    lease_until = now + LEASE_DURATION
     lock_res = db.execute(
-        text("UPDATE scheduled_jobs SET is_running = 1, last_status = 'running', last_error = NULL WHERE id = :jid AND is_running = 0"),
-        {"jid": job.id},
+        text(
+            "UPDATE scheduled_jobs SET is_running = 1, locked_until = :lease, last_status = 'running', last_error = NULL "
+            "WHERE id = :jid AND (is_running = 0 OR locked_until IS NULL OR locked_until < :now)"
+        ),
+        {"jid": job.id, "lease": lease_until, "now": now},
     )
     db.commit()
     if lock_res.rowcount != 1:
@@ -43,36 +49,53 @@ def execute_scheduled_job_sync(db: Session, job: ScheduledJob) -> dict:
     try:
         orchestrator.run_workflow(run.id)
         db.refresh(run)
-        now = datetime.now(timezone.utc)
-        job.last_run_at = now
-        job.next_run_at = compute_next_run(job.cadence, now)
+        done_at = datetime.now(timezone.utc)
+        job.last_run_at = done_at
         job.run_count = (job.run_count or 0) + 1
         job.last_status = run.status
 
         if run.status == "failed":
             job.last_error = run.error_message
+            job.retry_count = int(job.retry_count or 0) + 1
+            max_r = int(job.max_retries or 3)
+            if job.retry_count <= max_r:
+                job.next_run_at = done_at + timedelta(minutes=2 ** job.retry_count)
+            else:
+                job.retry_count = 0
+                job.next_run_at = compute_next_run(job.cadence, done_at)
             db.add(AlertRecord(
                 user_id=job.user_id,
                 job_id=job.id,
                 analysis_id=run.id,
                 severity="critical",
-                message=f"Scheduled job '{job.name}' failed: {run.error_message}",
+                message=f"Scheduled job '{job.name}' failed (retry {job.retry_count}/{max_r}): {run.error_message}",
             ))
-        elif (run.data_quality_score or 0.0) < (job.quality_alert_threshold or 80.0):
-            db.add(AlertRecord(
-                user_id=job.user_id,
-                job_id=job.id,
-                analysis_id=run.id,
-                severity="warning",
-                message=(
-                    f"Quality alert for '{job.name}': Data Quality Score {run.data_quality_score}/100 "
-                    f"is below threshold {job.quality_alert_threshold}/100."
-                ),
-            ))
-        return {"job_id": job.id, "analysis_id": run.id, "status": run.status, "quality_score": run.data_quality_score}
+        else:
+            job.retry_count = 0
+            job.next_run_at = compute_next_run(job.cadence, done_at)
+            if (run.data_quality_score or 0.0) < (job.quality_alert_threshold or 80.0):
+                db.add(AlertRecord(
+                    user_id=job.user_id,
+                    job_id=job.id,
+                    analysis_id=run.id,
+                    severity="warning",
+                    message=(
+                        f"Quality alert for '{job.name}': Data Quality Score {run.data_quality_score}/100 "
+                        f"is below threshold {job.quality_alert_threshold}/100."
+                    ),
+                ))
+        return {"job_id": job.id, "analysis_id": run.id, "status": run.status, "quality_score": run.data_quality_score, "next_run_at": job.next_run_at}
     except Exception as exc:
+        done_at = datetime.now(timezone.utc)
         job.last_status = "failed"
         job.last_error = str(exc)
+        job.retry_count = int(job.retry_count or 0) + 1
+        max_r = int(job.max_retries or 3)
+        job.next_run_at = (
+            done_at + timedelta(minutes=2 ** job.retry_count)
+            if job.retry_count <= max_r
+            else compute_next_run(job.cadence, done_at)
+        )
         db.add(AlertRecord(
             user_id=job.user_id,
             job_id=job.id,
@@ -83,15 +106,23 @@ def execute_scheduled_job_sync(db: Session, job: ScheduledJob) -> dict:
         return {"job_id": job.id, "analysis_id": run.id, "status": "failed", "error": str(exc)}
     finally:
         job.is_running = False
+        job.locked_until = None
         db.commit()
 
 
 def run_all_due_jobs_global() -> int:
-    """Background worker sweep: recovers and executes all due active jobs across all users."""
+    """Background worker sweep: recovers stale locks, purges expired revoked tokens, and executes due jobs."""
     db = SessionLocal()
     executed = 0
     try:
+        purge_expired_revoked_tokens(db)
         now = datetime.now(timezone.utc)
+        # Release any crashed worker leases before sweeping
+        db.execute(
+            text("UPDATE scheduled_jobs SET is_running = 0, locked_until = NULL WHERE is_running = 1 AND locked_until IS NOT NULL AND locked_until < :now"),
+            {"now": now},
+        )
+        db.commit()
         due_jobs = (
             db.query(ScheduledJob)
             .filter(

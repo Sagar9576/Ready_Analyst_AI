@@ -5,9 +5,9 @@ from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from app.database import SessionLocal, init_db
 from app.main import app
-from app.models import ScheduledJob
-from app.routers.automation import execute_scheduled_job_sync
-from app.security import REVOKED_JTIS, neutralize_formula_cell
+from app.models import RevokedToken, ScheduledJob
+from app.routers.automation import execute_scheduled_job_sync, run_all_due_jobs_global
+from app.security import REVOKED_JTIS, neutralize_formula_cell, purge_expired_revoked_tokens
 
 init_db()
 client = TestClient(app)
@@ -183,19 +183,118 @@ def test_formula_injection_pdf_escaping_analytics_and_scheduler_alerts():
     assert due_res.status_code == 200
     assert due_res.json()["executed_count"] == 1
 
-    # Verify atomic DB lock prevents duplicate concurrent execution
+    # Verify atomic DB lock prevents duplicate concurrent execution while lease is active
     db2 = SessionLocal()
     try:
         j2 = db2.query(ScheduledJob).filter(ScheduledJob.id == job_id).first()
         j2.is_running = True
+        j2.locked_until = datetime.now(timezone.utc) + timedelta(minutes=10)
         db2.commit()
         skip_res = execute_scheduled_job_sync(db2, j2)
         assert skip_res["status"] == "skipped_already_running"
-        j2.is_running = False
+
+        # Simulate crashed worker with EXPIRED lease -> must recover and execute cleanly!
+        j2.locked_until = datetime.now(timezone.utc) - timedelta(minutes=5)
+        j2.next_run_at = datetime.now(timezone.utc) - timedelta(minutes=5)
         db2.commit()
     finally:
         db2.close()
 
+    recovered_count = run_all_due_jobs_global()
+    assert recovered_count >= 1
+
+    # Verify expired RevokedToken rows are automatically purged while active ones stay
+    db3 = SessionLocal()
+    try:
+        expired_jti = f"exp-{uuid.uuid4().hex}"
+        active_jti = f"act-{uuid.uuid4().hex}"
+        # Pick any existing user_id from scheduled job
+        uid = db3.query(ScheduledJob).filter(ScheduledJob.id == job_id).first().user_id
+        db3.add(RevokedToken(jti=expired_jti, user_id=uid, expires_at=datetime.now(timezone.utc) - timedelta(minutes=5)))
+        db3.add(RevokedToken(jti=active_jti, user_id=uid, expires_at=datetime.now(timezone.utc) + timedelta(hours=1)))
+        db3.commit()
+        purged = purge_expired_revoked_tokens(db3)
+        assert purged >= 1
+        assert db3.query(RevokedToken).filter(RevokedToken.jti == expired_jti).first() is None
+        assert db3.query(RevokedToken).filter(RevokedToken.jti == active_jti).first() is not None
+    finally:
+        db3.close()
+
     # Alert should exist if quality < 99.9 or schedule succeeded cleanly
     alerts = client.get("/api/automation/alerts", headers=headers)
     assert alerts.status_code == 200
+
+
+def test_multi_table_joins_cardinality_and_row_multiplication_guard():
+    headers, _ = _register("joins")
+
+    # Upload 1: Customers (unique customer_id)
+    cust_csv = b"customer_id,customer_name,tier\nC1,Alice,Gold\nC2,Bob,Silver\nC3,Carol,Gold\n"
+    u1 = client.post(
+        "/api/datasets/upload",
+        headers=headers,
+        files={"file": ("customers.csv", io.BytesIO(cust_csv), "text/csv")},
+        data={"name": "Customers", "auto_analyze": "false"},
+    )
+    assert u1.status_code == 201
+    cust_id = u1.json()["dataset"]["id"]
+
+    # Upload 2: Orders (many orders per customer_id -> many_to_one with Customers)
+    ord_csv = b"order_id,customer_id,amount\nO1,C1,500\nO2,C1,700\nO3,C2,300\nO4,C3,900\n"
+    u2 = client.post(
+        "/api/datasets/upload",
+        headers=headers,
+        files={"file": ("orders.csv", io.BytesIO(ord_csv), "text/csv")},
+        data={"name": "Orders", "auto_analyze": "false"},
+    )
+    assert u2.status_code == 201
+    ord_id = u2.json()["dataset"]["id"]
+
+    # 1. Valid many_to_one relationship: Orders.customer_id -> Customers.customer_id
+    r_m2o = client.post(
+        "/api/models/relationships",
+        headers=headers,
+        json={"source_dataset_id": ord_id, "source_column": "customer_id", "target_dataset_id": cust_id, "target_column": "customer_id", "cardinality": "many_to_one"},
+    )
+    assert r_m2o.status_code == 201
+    rel_m2o = r_m2o.json()["id"]
+    q_m2o = client.post(
+        f"/api/models/relationships/{rel_m2o}/query",
+        headers=headers,
+        json={"join_type": "inner", "group_by": "tier", "measure": "amount", "agg": "sum"},
+    )
+    assert q_m2o.status_code == 200, q_m2o.text
+    assert q_m2o.json()["joined_rows"] == 4
+    totals = {x["name"]: x["value"] for x in q_m2o.json()["aggregated"]}
+    assert totals["Gold"] == 2100.0 and totals["Silver"] == 300.0
+
+    # 2. Invalid one_to_one on Orders -> Customers MUST be blocked (prevents incorrect cardinality)
+    r_bad = client.post(
+        "/api/models/relationships",
+        headers=headers,
+        json={"source_dataset_id": ord_id, "source_column": "customer_id", "target_dataset_id": cust_id, "target_column": "customer_id", "cardinality": "one_to_one"},
+    )
+    assert r_bad.status_code == 201
+    q_bad = client.post(f"/api/models/relationships/{r_bad.json()['id']}/query", headers=headers, json={"join_type": "inner"})
+    assert q_bad.status_code == 400
+    assert "One-to-one cardinality violated" in q_bad.json()["detail"]
+
+    # 3. Valid one_to_many: Customers -> Orders
+    r_o2m = client.post(
+        "/api/models/relationships",
+        headers=headers,
+        json={"source_dataset_id": cust_id, "source_column": "customer_id", "target_dataset_id": ord_id, "target_column": "customer_id", "cardinality": "one_to_many"},
+    )
+    assert r_o2m.status_code == 201
+    q_o2m = client.post(f"/api/models/relationships/{r_o2m.json()['id']}/query", headers=headers, json={"join_type": "inner"})
+    assert q_o2m.status_code == 200 and q_o2m.json()["joined_rows"] == 4
+
+    # 4. Valid many_to_many
+    r_m2m = client.post(
+        "/api/models/relationships",
+        headers=headers,
+        json={"source_dataset_id": ord_id, "source_column": "customer_id", "target_dataset_id": cust_id, "target_column": "customer_id", "cardinality": "many_to_many"},
+    )
+    assert r_m2m.status_code == 201
+    q_m2m = client.post(f"/api/models/relationships/{r_m2m.json()['id']}/query", headers=headers, json={"join_type": "inner"})
+    assert q_m2m.status_code == 200 and q_m2m.json()["joined_rows"] == 4

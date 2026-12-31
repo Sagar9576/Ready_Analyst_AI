@@ -137,7 +137,11 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
         <KpiCard
           label="Missing Values"
           value={kpis.missing_values.toLocaleString()}
-          subtext="Imputed cleanly"
+          subtext={
+            (cleaning?.total_missing_after ?? 0) === 0
+              ? `${(cleaning?.cells_imputed ?? kpis.missing_values).toLocaleString()} imputed · 0 remaining`
+              : `${(cleaning?.cells_imputed ?? 0).toLocaleString()} imputed · ${(cleaning?.total_missing_after ?? 0).toLocaleString()} remaining`
+          }
           icon={<AlertTriangle className="w-4 h-4" />}
           accent="amber"
         />
@@ -273,7 +277,13 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
                 Data Quality Score Formula: {cleaning.data_quality_score}/100
               </div>
               <div className="text-blue-800 font-mono text-[11px]">
-                Score = 100 − (Missing% × 1.8) − (Duplicate% × 1.5) − (Outlier% × 0.8)
+                Score = clamp(100 − (Missing% × 1.8) − (Duplicate% × 1.5) − (Outlier% × 0.8), 0, 100)
+              </div>
+              <div className="text-[11px] text-slate-700 font-mono">
+                Penalties: Missing -{((cleaning.missing_percent ?? 0) * 1.8).toFixed(2)} | Duplicates -{((cleaning.duplicate_percent ?? 0) * 1.5).toFixed(2)} | Outliers -{((cleaning.outlier_percent ?? 0) * 0.8).toFixed(2)}
+              </div>
+              <div className="text-[11px] text-slate-500 italic">
+                Methodology Note: Data Quality measures structural completeness, uniqueness, and statistical outlier spread — it does not independently verify real-world factual accuracy against external source-of-truth systems.
               </div>
               <div className="text-slate-600">
                 Missing: {cleaning.missing_percent ?? 0}% ({(cleaning.total_missing_before ?? 0).toLocaleString()} → {(cleaning.total_missing_after ?? 0).toLocaleString()} remaining; {(cleaning.cells_imputed ?? 0).toLocaleString()} imputed) •

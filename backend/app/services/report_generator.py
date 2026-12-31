@@ -215,6 +215,13 @@ def generate_pdf_report(analysis: AnalysisRun, dataset: Dataset) -> str:
         ["Reproducible Quality Score", "Base 100.0", "Clamped [0, 100]", f"{cleaning.get('data_quality_score', analysis.data_quality_score)}/100"],
     ]
     story.append(_styled_table(q_rows, [2.6 * inch, 1.3 * inch, 1.5 * inch, 1.9 * inch]))
+    story.append(
+        Paragraph(
+            "<i>Methodology Note: Data Quality Score measures structural completeness (missingness), uniqueness (duplicates), "
+            "and statistical outlier spread. It is distinct from factual Data Accuracy, which requires verification against external ground-truth systems.</i>",
+            body_style,
+        )
+    )
     story.append(Spacer(1, 6))
 
     # Cleaning Audit Trail

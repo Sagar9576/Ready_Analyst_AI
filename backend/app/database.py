@@ -45,7 +45,18 @@ def init_db():
         with engine.begin() as conn:
             if "is_running" not in existing_cols:
                 conn.execute(text("ALTER TABLE scheduled_jobs ADD COLUMN is_running BOOLEAN DEFAULT 0"))
+            if "locked_until" not in existing_cols:
+                conn.execute(text("ALTER TABLE scheduled_jobs ADD COLUMN locked_until DATETIME"))
+            if "retry_count" not in existing_cols:
+                conn.execute(text("ALTER TABLE scheduled_jobs ADD COLUMN retry_count INTEGER DEFAULT 0"))
+            if "max_retries" not in existing_cols:
+                conn.execute(text("ALTER TABLE scheduled_jobs ADD COLUMN max_retries INTEGER DEFAULT 3"))
             if "last_error" not in existing_cols:
                 conn.execute(text("ALTER TABLE scheduled_jobs ADD COLUMN last_error TEXT"))
             if "next_run_at" not in existing_cols:
                 conn.execute(text("ALTER TABLE scheduled_jobs ADD COLUMN next_run_at DATETIME"))
+    if "revoked_tokens" in inspector.get_table_names():
+        rt_cols = {c["name"] for c in inspector.get_columns("revoked_tokens")}
+        with engine.begin() as conn:
+            if "expires_at" not in rt_cols:
+                conn.execute(text("ALTER TABLE revoked_tokens ADD COLUMN expires_at DATETIME"))
