@@ -207,6 +207,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         }}
         onOpenChat={() => setChatOpen(true)}
         analyses={analyses}
+        activeAnalysis={activeAnalysis}
         user={user}
       />
     </div>

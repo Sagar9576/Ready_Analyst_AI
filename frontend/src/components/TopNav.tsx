@@ -134,7 +134,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           aria-label="Open command palette (Ctrl+K)"
         >
           <Search className="w-3.5 h-3.5 text-[#174B3A]" />
-          <span className="hidden md:inline">Search workspace...</span>
+          <span className="hidden md:inline">Quick actions & datasets...</span>
           <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono rounded bg-[#FDFDFC] border border-[#D9E1DA] text-[#5B6A62]">
             <Command className="w-2.5 h-2.5" />K
           </kbd>
