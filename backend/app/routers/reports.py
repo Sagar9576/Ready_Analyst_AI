@@ -24,9 +24,11 @@ def download_pdf_report(
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found.")
 
-    if not run.pdf_report_path or not Path(run.pdf_report_path).exists():
+    try:
         run.pdf_report_path = generate_pdf_report(run, dataset)
         db.commit()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
     return FileResponse(
         path=run.pdf_report_path,
@@ -48,9 +50,11 @@ def download_excel_report(
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found.")
 
-    if not run.excel_report_path or not Path(run.excel_report_path).exists():
+    try:
         run.excel_report_path = generate_excel_report(run, dataset)
         db.commit()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
     return FileResponse(
         path=run.excel_report_path,

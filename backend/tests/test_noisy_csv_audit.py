@@ -131,3 +131,13 @@ def test_noisy_1785_csv_full_audit_against_independent_pandas():
     assert mis["tier_rates"]["platinum_120_plus"] == 12.0
     assert mis["tier_rates"]["gold_100_to_119"] == 7.0
     assert "Estimated Incentive" in mis["incentive_formula"]
+
+    # 9. Verify 10-Section Validated Executive PDF & Excel Report Generation
+    pdf_res = client.get(f"/api/reports/{analysis_id}/pdf", headers=headers)
+    assert pdf_res.status_code == 200, pdf_res.text
+    assert pdf_res.headers["content-type"] == "application/pdf"
+    assert len(pdf_res.content) > 5000
+
+    xlsx_res = client.get(f"/api/reports/{analysis_id}/excel", headers=headers)
+    assert xlsx_res.status_code == 200, xlsx_res.text
+    assert len(xlsx_res.content) > 5000
