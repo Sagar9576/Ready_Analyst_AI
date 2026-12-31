@@ -7,7 +7,6 @@ import {
   BarChart3,
   CheckCircle2,
   Filter,
-  Menu,
   MessageSquareText,
   Pause,
   Play,
@@ -16,7 +15,6 @@ import {
   Sparkles,
   Upload,
   Wand2,
-  X,
 } from 'lucide-react';
 import {
   Area,
@@ -404,8 +402,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const agentPulseRef = useRef<HTMLDivElement>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
-  // Navigation & scroll state
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  // Scroll chapter state
   const [activeChapter, setActiveChapter] = useState(0);
   const [scrollPct, setScrollPct] = useState(0);
 
@@ -707,7 +704,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   }, [messages, isThinking]);
 
   const scrollToChapter = (id: string) => {
-    setMobileNavOpen(false);
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -779,26 +775,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
           </button>
 
-          {/* Desktop Section Navigation */}
-          <nav aria-label="Primary Navigation" className="hidden lg:flex items-center gap-1">
-            {NAV_LINKS.map((link) => (
-              <button
-                key={link.id}
-                type="button"
-                onClick={() => scrollToChapter(link.id)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#48574E] hover:text-[#174B3A] hover:bg-[#E3EAE3]/70 transition-colors"
-              >
-                {link.label}
-              </button>
-            ))}
-          </nav>
-
-          {/* Desktop & Mobile Actions */}
+          {/* Header Actions */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onSignIn}
-              className="hidden sm:inline-flex px-3 py-1.5 rounded-lg text-xs font-semibold text-[#35483D] hover:text-[#174B3A] whitespace-nowrap"
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#35483D] hover:text-[#174B3A] whitespace-nowrap"
             >
               Sign in
             </button>
@@ -810,56 +792,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <span>Get Started</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen((v) => !v)}
-              aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              aria-expanded={mobileNavOpen}
-              className="lg:hidden p-2 rounded-lg border border-[#D9E1DA] bg-white text-[#25352D] hover:bg-[#E3EAE3]"
-            >
-              {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </button>
           </div>
         </div>
-
-        {/* Mobile / Tablet Responsive Drawer */}
-        {mobileNavOpen && (
-          <div className="lg:hidden border-t border-[#D9E1DA] bg-[#F5F2EA] px-4 py-4 space-y-2 shadow-editorial">
-            {NAV_LINKS.map((link) => (
-              <button
-                key={link.id}
-                type="button"
-                onClick={() => scrollToChapter(link.id)}
-                className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-[#25352D] hover:bg-[#E3EAE3] transition-colors"
-              >
-                {link.label}
-              </button>
-            ))}
-            <div className="pt-2 border-t border-[#D9E1DA] flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileNavOpen(false);
-                  onSignIn();
-                }}
-                className="flex-1 px-4 py-2.5 rounded-lg border border-[#D9E1DA] bg-white text-xs font-semibold text-[#25352D]"
-              >
-                Sign in
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileNavOpen(false);
-                  onRunDataset();
-                }}
-                className="flex-1 btn-forest px-4 py-2.5 text-xs inline-flex items-center justify-center gap-1.5"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                Upload Data
-              </button>
-            </div>
-          </div>
-        )}
       </header>
 
       {/* ====================================================================
