@@ -399,21 +399,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onGetStarted
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {(Object.keys(DEMO_DASHBOARDS) as DemoDomain[]).map((key) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setActiveDomain(key)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  activeDomain === key
-                    ? 'bg-ed-forest text-[#FDFDFC]'
-                    : 'bg-ed-surface border border-ed-border text-ed-inkSecondary hover:text-ed-forest'
-                }`}
-              >
-                {DEMO_DASHBOARDS[key].label}
-              </button>
-            ))}
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Dashboard domain templates">
+            {(Object.keys(DEMO_DASHBOARDS) as DemoDomain[]).map((key) => {
+              const isSelected = activeDomain === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => setActiveDomain(key)}
+                  className={`ra-pill px-3.5 py-1.5 text-xs ${isSelected ? 'ra-pill-selected' : ''}`}
+                >
+                  {DEMO_DASHBOARDS[key].label}
+                </button>
+              );
+            })}
           </div>
         </div>
 

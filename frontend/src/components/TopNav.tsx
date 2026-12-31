@@ -63,7 +63,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   const [helpOpen, setHelpOpen] = useState(false);
 
   return (
-    <header className="h-16 shrink-0 border-b border-ed-border bg-ed-surface/95 backdrop-blur-md px-4 lg:px-6 flex items-center justify-between gap-3 sticky top-0 z-30">
+    <header className="h-16 shrink-0 border-b border-ed-border bg-ed-surface/95 backdrop-blur-md px-4 lg:px-6 flex items-center justify-between gap-3 sticky top-0 z-20">
       <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
@@ -114,11 +114,8 @@ export const TopNav: React.FC<TopNavProps> = ({
               key={p.id}
               type="button"
               onClick={() => setProfile(p.id)}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
-                profile === p.id
-                  ? 'bg-ed-surface text-ed-forest font-semibold shadow-sm'
-                  : 'text-ed-inkMuted hover:text-ed-ink'
-              }`}
+              aria-pressed={profile === p.id}
+              className={`ra-tab-item px-2.5 py-1 text-[11px] ${profile === p.id ? 'ra-tab-item-active' : ''}`}
             >
               {p.label}
             </button>
@@ -128,7 +125,8 @@ export const TopNav: React.FC<TopNavProps> = ({
         <button
           type="button"
           onClick={onOpenChat}
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ed-sage text-ed-forest hover:bg-[#CBE0D1] text-xs font-semibold transition-colors"
+          aria-label="Open AI Analyst"
+          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-ed-sage text-ed-forest hover:bg-[#CBE0D1] text-xs font-semibold transition-colors"
         >
           <MessageSquareText className="w-3.5 h-3.5" />
           <span className="hidden md:inline">AI Analyst</span>
@@ -172,7 +170,7 @@ export const TopNav: React.FC<TopNavProps> = ({
 
           {profileMenuOpen && (
             <div
-              className="absolute right-0 mt-2 w-56 rounded-xl border border-ed-border bg-ed-surface shadow-editorial-lg p-2 z-50"
+              className="absolute right-0 mt-2 w-56 rounded-xl border border-ed-border bg-ed-surface shadow-editorial-lg p-2 z-30"
               onMouseLeave={() => setProfileMenuOpen(false)}
             >
               <div className="px-2.5 py-2 border-b border-ed-border mb-1">
@@ -210,7 +208,7 @@ export const TopNav: React.FC<TopNavProps> = ({
       </div>
 
       {helpOpen && (
-        <div className="fixed right-6 top-16 w-80 rounded-xl border border-ed-border bg-ed-surface shadow-editorial-lg p-4 z-50 space-y-2.5">
+        <div className="fixed right-6 top-16 w-80 rounded-xl border border-ed-border bg-ed-surface shadow-editorial-lg p-4 z-30 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-ed-ink flex items-center gap-1.5">
               <UserIcon className="w-3.5 h-3.5 text-ed-forest" />

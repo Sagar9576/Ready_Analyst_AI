@@ -78,7 +78,7 @@ export const BiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }> = ({
       </div>
 
       {/* Sub-navigation */}
-      <div className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-white border border-slate-200/80">
+      <div className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-ed-surface border border-ed-border" role="tablist" aria-label="BI Studio tabs">
         {[
           { id: 'mis', label: 'MIS & Incentive Tracker', icon: Award },
           { id: 'pivot', label: 'Pivot Table Builder', icon: Table2 },
@@ -88,13 +88,15 @@ export const BiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }> = ({
           { id: 'automation', label: 'Automation', icon: Clock },
         ].map((t) => {
           const Icon = t.icon;
+          const active = subTab === t.id;
           return (
             <button
               key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setSubTab(t.id as any)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors ${
-                subTab === t.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-50'
-              }`}
+              className={`ra-tab-item px-3.5 py-2 text-xs ${active ? 'ra-tab-item-active' : ''}`}
             >
               <Icon className="w-3.5 h-3.5" />
               {t.label}

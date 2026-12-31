@@ -358,20 +358,22 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
     <div className="space-y-5">
       {/* Studio Mode Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <div className="inline-flex p-1 rounded-xl bg-white border border-slate-200/80 gap-1">
+        <div className="inline-flex flex-wrap p-1 rounded-xl bg-ed-surface border border-ed-border gap-1" role="tablist" aria-label="Ready Dash Studio tabs">
           {[
             { id: 'canvas', label: 'Dashboard Builder', icon: LayoutGrid },
             { id: 'formulas', label: 'Formula Studio (DAX)', icon: Calculator },
             { id: 'model', label: 'Data Modelling', icon: GitBranch },
           ].map((t) => {
             const Icon = t.icon;
+            const active = studioTab === t.id;
             return (
               <button
                 key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => setStudioTab(t.id as any)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors ${
-                  studioTab === t.id ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
-                }`}
+                className={`ra-tab-item px-3.5 py-2 text-xs ${active ? 'ra-tab-item-active' : ''}`}
               >
                 <Icon className="w-3.5 h-3.5" />
                 {t.label}

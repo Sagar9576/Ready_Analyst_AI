@@ -716,8 +716,8 @@ export const DashboardEditor: React.FC<DashboardEditorProps> = ({
                 <div
                   key={p.id}
                   onClick={() => setActivePageId(p.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
-                    activePageId === p.id ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  className={`ra-pill px-3 py-1.5 text-xs cursor-pointer ${
+                    activePageId === p.id ? 'ra-pill-selected' : ''
                   }`}
                 >
                   <FileText className="w-3 h-3" />

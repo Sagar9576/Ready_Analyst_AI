@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { BarChart3, Info, MessageSquare, Send, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertCircle, BarChart3, Info, MessageSquare, Send, X } from 'lucide-react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../lib/api';
 import { EDITORIAL_CHART_THEME } from '../lib/theme';
@@ -13,26 +13,94 @@ const SUGGESTED_QUESTIONS = [
   'Create an executive summary.',
 ];
 
-export const ChatDrawer: React.FC<{ analysisId: string; open: boolean; onClose: () => void }> = ({
-  analysisId,
-  open,
-  onClose,
-}) => {
+interface ChatDrawerProps {
+  analysisId: string | null;
+  datasetName?: string;
+  open: boolean;
+  onClose: () => void;
+}
+
+export const ChatDrawer: React.FC<ChatDrawerProps> = ({ analysisId, datasetName, open, onClose }) => {
   const ct = EDITORIAL_CHART_THEME;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const panelRef = useRef<HTMLElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  // Load history when opened or analysis changes
   useEffect(() => {
     if (open && analysisId) {
-      api.getChatHistory(analysisId).then(setMessages).catch(() => {});
+      setErrorMsg(null);
+      api
+        .getChatHistory(analysisId)
+        .then(setMessages)
+        .catch(() => setMessages([]));
+    } else if (!analysisId) {
+      setMessages([]);
     }
   }, [open, analysisId]);
 
+  // Auto-scroll to latest message
+  useEffect(() => {
+    if (open) {
+      endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [messages, sending, open]);
+
+  // Save & restore focus, handle Escape, and trap focus / lock scroll in overlay mode (< 1280px)
+  useEffect(() => {
+    if (!open) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    const focusTimer = setTimeout(() => inputRef.current?.focus(), 40);
+
+    const isOverlay = () => window.innerWidth < 1280;
+    const prevOverflow = document.body.style.overflow;
+    if (isOverlay()) {
+      document.body.style.overflow = 'hidden';
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && isOverlay() && panelRef.current) {
+        const focusables = panelRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = prevOverflow;
+      previousFocusRef.current?.focus?.();
+    };
+  }, [open, onClose]);
+
   const handleSend = async (q?: string) => {
     const question = (q ?? input).trim();
-    if (!question || sending) return;
+    if (!question || sending || !analysisId) return;
     setInput('');
+    setErrorMsg(null);
     setSending(true);
     const tempUser: ChatMessage = {
       id: `temp-${Date.now()}`,
@@ -45,14 +113,16 @@ export const ChatDrawer: React.FC<{ analysisId: string; open: boolean; onClose: 
       const reply = await api.askAnalyst(analysisId, question);
       setMessages((prev) => [...prev, reply]);
     } catch (err: any) {
+      const msg =
+        err.message ||
+        'AI service is currently unavailable. Deterministic metrics remain available in Overview, BI Studio, and Reports.';
+      setErrorMsg(msg);
       setMessages((prev) => [
         ...prev,
         {
           id: `err-${Date.now()}`,
           role: 'assistant',
-          content:
-            err.message ||
-            'AI service is unavailable right now. Deterministic analytics remain available in Overview, BI Studio, and Reports.',
+          content: msg,
           created_at: new Date().toISOString(),
         },
       ]);
@@ -64,128 +134,176 @@ export const ChatDrawer: React.FC<{ analysisId: string; open: boolean; onClose: 
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-y-0 right-0 w-full max-w-md bg-ed-surface border-l border-ed-border shadow-editorial-lg z-50 flex flex-col"
-      role="dialog"
-      aria-label="AI Analyst Assistant"
-    >
-      <div className="h-16 px-4 border-b border-ed-border flex items-center justify-between bg-ed-canvasSoft">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-ed-forest text-[#FDFDFC] flex items-center justify-center">
-            <BarChart3 className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="text-sm font-semibold text-ed-ink">AI Analyst Assistant</div>
-            <div className="text-[11px] text-ed-inkMuted">Grounded in deterministic dataset evidence</div>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close AI Analyst"
-          className="p-1.5 rounded-lg text-ed-inkMuted hover:text-ed-ink hover:bg-ed-surfaceAlt"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <>
+      {/* Backdrop: visible only in tablet/mobile overlay mode (< 1280px) */}
+      <div
+        className="fixed inset-0 z-40 bg-[#25352D]/35 backdrop-blur-[1px] xl:hidden"
+        onClick={onClose}
+        aria-hidden="true"
+      />
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-ed-canvas/40">
-        {messages.length === 0 && (
-          <div className="space-y-3">
-            <div className="p-3.5 rounded-xl bg-ed-sage/70 border border-[#C8D8CC] text-xs text-ed-ink flex items-start gap-2.5">
-              <MessageSquare className="w-4 h-4 text-ed-forest shrink-0 mt-0.5" />
-              <span>
-                Ask any business question about trends, top categories, outliers, or executive summaries. Responses cite
-                computed dataset figures.
-              </span>
+      {/* Responsive Assistant Panel:
+          - Mobile (<768px): full-screen 100dvh view (z-50)
+          - Tablet (768px-1279px): slide-over 380px drawer (z-40)
+          - Desktop (>=1280px): docked side-by-side 400px split panel (no overlap!) */}
+      <aside
+        ref={panelRef}
+        role="dialog"
+        aria-label="AI Analyst Assistant"
+        className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-ed-surface md:inset-y-0 md:left-auto md:right-0 md:w-[380px] md:max-w-[88vw] md:border-l md:border-ed-border md:shadow-editorial-lg xl:static xl:z-10 xl:h-full xl:w-[400px] xl:max-w-[36vw] xl:shrink-0 xl:shadow-none overflow-hidden"
+      >
+        {/* Fixed Header */}
+        <div className="h-16 px-4 border-b border-ed-border flex items-center justify-between gap-2 bg-ed-canvasSoft shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[#174B3A] text-white flex items-center justify-center shrink-0">
+              <BarChart3 className="w-4 h-4" />
             </div>
-            <div className="space-y-1.5">
-              <div className="text-[10px] font-semibold text-ed-inkMuted uppercase tracking-widest">
-                Suggested Inquiries
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-ed-ink truncate">AI Analyst Assistant</div>
+              <div className="text-[11px] text-ed-inkMuted truncate">
+                {datasetName ? `Dataset: ${datasetName}` : 'Grounded in dataset evidence'}
               </div>
-              {SUGGESTED_QUESTIONS.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => handleSend(q)}
-                  className="w-full text-left text-xs px-3.5 py-2.5 rounded-lg border border-ed-border bg-ed-surface hover:border-ed-emerald hover:bg-ed-sage/40 text-ed-inkSecondary hover:text-ed-forest transition-colors"
-                >
-                  {q}
-                </button>
-              ))}
             </div>
           </div>
-        )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close AI Analyst"
+            className="p-2 rounded-lg text-ed-inkMuted hover:text-ed-ink hover:bg-ed-surfaceAlt shrink-0 transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
-        {messages.map((m) => (
-          <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
-            <div
-              className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${
-                m.role === 'user'
-                  ? 'bg-ed-forest text-[#FDFDFC]'
-                  : 'bg-ed-sage/65 text-ed-ink border border-[#C8D8CC]'
-              }`}
-            >
-              <div className="whitespace-pre-line">{m.content}</div>
-              {m.evidence?.chart?.data?.length > 0 && (
-                <div className="mt-2.5 pt-2.5 border-t border-[#C8D8CC]">
-                  <div className="text-[11px] font-semibold text-ed-forest mb-1.5">{m.evidence?.chart?.title}</div>
-                  <div className="h-36 w-64 bg-ed-surface rounded-lg p-2 border border-ed-border">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={m.evidence?.chart?.data}>
-                        <XAxis dataKey="name" tick={{ fontSize: 9, fill: ct.tick }} />
-                        <YAxis tick={{ fontSize: 9, fill: ct.tick }} />
-                        <Tooltip
-                          contentStyle={{
-                            backgroundColor: ct.tooltipBg,
-                            borderColor: ct.tooltipBorder,
-                            color: ct.tooltipText,
-                            fontSize: '11px',
-                          }}
-                        />
-                        <Bar dataKey="value" fill={ct.primarySeries} radius={[3, 3, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
+        {/* Independently Scrollable Conversation Area */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3 bg-ed-canvas/45">
+          {!analysisId ? (
+            <div className="p-4 rounded-xl bg-ed-sage/70 border border-[#C8D8CC] text-xs text-ed-ink space-y-1.5">
+              <div className="font-semibold text-ed-forest">No Dataset Selected</div>
+              <p className="text-ed-inkSecondary leading-relaxed">
+                Upload or open an analyzed dataset first to ask natural-language questions and generate inline evidence
+                charts.
+              </p>
+            </div>
+          ) : (
+            <>
+              {messages.length === 0 && (
+                <div className="space-y-3">
+                  <div className="p-3.5 rounded-xl bg-ed-sage/70 border border-[#C8D8CC] text-xs text-ed-ink flex items-start gap-2.5">
+                    <MessageSquare className="w-4 h-4 text-ed-forest shrink-0 mt-0.5" />
+                    <span>
+                      Ask any business question about trends, top categories, outliers, or executive summaries. Every
+                      answer cites computed dataset values.
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] font-semibold text-ed-inkMuted uppercase tracking-widest">
+                      Suggested Inquiries
+                    </div>
+                    {SUGGESTED_QUESTIONS.map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => handleSend(q)}
+                        className="w-full text-left text-xs px-3.5 py-2.5 rounded-lg border border-ed-border bg-ed-surface hover:border-ed-emerald hover:bg-ed-sage/45 text-ed-inkSecondary hover:text-ed-forest transition-colors"
+                      >
+                        {q}
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}
-              {m.role === 'assistant' && (
-                <div className="mt-2 pt-1.5 border-t border-[#C8D8CC]/80 flex items-center gap-1.5 text-[10px] text-ed-inkSecondary">
-                  <Info className="w-3 h-3 text-ed-forest shrink-0" />
-                  Calculated from cleaned dataset; correlation does not imply causation.
+
+              {messages.map((m) => (
+                <div key={m.id} className={`flex flex-col min-w-0 ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
+                  <div
+                    className={`max-w-[92%] min-w-0 rounded-xl px-3.5 py-2.5 text-xs leading-relaxed break-words ${
+                      m.role === 'user'
+                        ? 'bg-[#174B3A] text-white'
+                        : 'bg-ed-sage/70 text-ed-ink border border-[#C8D8CC] w-full'
+                    }`}
+                  >
+                    <div className="whitespace-pre-line break-words">{m.content}</div>
+                    {m.evidence?.chart?.data?.length > 0 && (
+                      <div className="mt-2.5 pt-2.5 border-t border-[#C8D8CC] w-full min-w-0">
+                        <div className="text-[11px] font-semibold text-ed-forest mb-1.5 truncate">
+                          {m.evidence?.chart?.title}
+                        </div>
+                        <div className="h-44 w-full min-w-0 bg-ed-surface rounded-lg p-2 border border-ed-border">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={m.evidence?.chart?.data}>
+                              <XAxis dataKey="name" tick={{ fontSize: 10, fill: ct.tick }} />
+                              <YAxis tick={{ fontSize: 10, fill: ct.tick }} width={40} />
+                              <Tooltip
+                                contentStyle={{
+                                  backgroundColor: ct.tooltipBg,
+                                  borderColor: ct.tooltipBorder,
+                                  color: ct.tooltipText,
+                                  fontSize: '11px',
+                                  borderRadius: '8px',
+                                }}
+                              />
+                              <Bar dataKey="value" fill={ct.primarySeries} radius={[3, 3, 0, 0]} />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </div>
+                    )}
+                    {m.role === 'assistant' && (
+                      <div className="mt-2 pt-1.5 border-t border-[#C8D8CC]/80 flex items-center gap-1.5 text-[10px] text-ed-inkSecondary">
+                        <Info className="w-3 h-3 text-ed-forest shrink-0" />
+                        <span>Calculated from cleaned dataset; correlation does not imply causation.</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {sending && (
+                <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-ed-sage/60 text-xs text-ed-forest font-medium">
+                  <span className="w-2 h-2 rounded-full bg-[#174B3A] animate-pulse" />
+                  Computing analytical evidence...
                 </div>
               )}
-            </div>
-          </div>
-        ))}
 
-        {sending && (
-          <div className="text-xs text-ed-forest font-medium animate-pulse px-2">Computing analytical evidence...</div>
-        )}
-      </div>
+              {errorMsg && (
+                <div className="p-2.5 rounded-lg bg-[#C65C55]/12 border border-[#C65C55]/30 text-[11px] text-[#A3423C] flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+            </>
+          )}
+          <div ref={endRef} />
+        </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          handleSend();
-        }}
-        className="p-3 border-t border-ed-border bg-ed-canvasSoft flex items-center gap-2"
-      >
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about trends, outliers, or KPIs..."
-          className="flex-1 text-xs px-3 py-2.5 rounded-lg border border-ed-border bg-ed-surface text-ed-ink focus:outline-none focus:ring-2 focus:ring-ed-emerald/25 focus:border-ed-emerald"
-        />
-        <button
-          type="submit"
-          disabled={sending || !input.trim()}
-          aria-label="Send question"
-          className="btn-forest p-2.5 disabled:opacity-50"
+        {/* Fixed Bottom Composer */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSend();
+          }}
+          className="p-3 border-t border-ed-border bg-ed-canvasSoft flex items-center gap-2 shrink-0"
         >
-          <Send className="w-4 h-4" />
-        </button>
-      </form>
-    </div>
+          <input
+            ref={inputRef}
+            value={input}
+            disabled={!analysisId || sending}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={analysisId ? 'Ask about trends, outliers, or KPIs...' : 'Select a dataset to ask questions'}
+            aria-label="Ask AI Analyst a question"
+            className="flex-1 min-w-0 text-xs px-3 py-2.5 rounded-lg border border-ed-border bg-ed-surface text-ed-ink focus:outline-none focus:ring-2 focus:ring-ed-emerald/30 focus:border-ed-emerald disabled:opacity-60"
+          />
+          <button
+            type="submit"
+            disabled={!analysisId || sending || !input.trim()}
+            aria-label="Send question"
+            className="btn-forest p-2.5 shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+          >
+            <Send className="w-4 h-4" />
+          </button>
+        </form>
+      </aside>
+    </>
   );
 };

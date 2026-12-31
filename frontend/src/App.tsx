@@ -200,67 +200,72 @@ function AppContent() {
           runningCount={runningCount}
         />
 
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-y-auto">
-          <Suspense fallback={<PageSkeleton />}>
-            {activeTab === 'overview' && (
-              <OverviewPage
-                analysis={activeAnalysis}
-                onGoUpload={() => setActiveTab('upload')}
-                onOpenChat={() => setChatOpen(true)}
-              />
-            )}
-            {activeTab === 'upload' && <UploadPage onUploaded={handleUploaded} />}
-            {activeTab === 'powerbi' && <PowerBiStudioPage analysis={activeAnalysis} />}
-            {(activeTab === 'bi' || activeTab === 'automation') && <BiStudioPage analysis={activeAnalysis} />}
-            {activeTab === 'explorer' && (
-              <div className="space-y-4 ra-page-enter">
-                <div>
-                  <h1 className="font-editorial text-3xl font-semibold text-ed-ink">Data Explorer</h1>
-                  <p className="text-xs text-ed-inkSecondary mt-1">
-                    Inspect original vs. cleaned records, search, sort, and verify data transformations.
-                  </p>
-                </div>
-                {activeAnalysis ? (
-                  <DataExplorer datasetId={activeAnalysis.dataset_id} />
-                ) : (
-                  <div className="card-surface p-8 text-center text-xs text-ra-textSecondary">
-                    Upload or select a dataset to explore its records.
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+            <Suspense fallback={<PageSkeleton />}>
+              {activeTab === 'overview' && (
+                <OverviewPage
+                  analysis={activeAnalysis}
+                  onGoUpload={() => setActiveTab('upload')}
+                  onOpenChat={() => setChatOpen(true)}
+                />
+              )}
+              {activeTab === 'upload' && <UploadPage onUploaded={handleUploaded} />}
+              {activeTab === 'powerbi' && <PowerBiStudioPage analysis={activeAnalysis} />}
+              {(activeTab === 'bi' || activeTab === 'automation') && <BiStudioPage analysis={activeAnalysis} />}
+              {activeTab === 'explorer' && (
+                <div className="space-y-4 ra-page-enter">
+                  <div>
+                    <h1 className="font-editorial text-3xl font-semibold text-ed-ink">Data Explorer</h1>
+                    <p className="text-xs text-ed-inkSecondary mt-1">
+                      Inspect original vs. cleaned records, search, sort, and verify data transformations.
+                    </p>
                   </div>
-                )}
-              </div>
-            )}
-            {activeTab === 'history' && (
-              <HistoryPage
-                analyses={analyses}
-                activeId={activeAnalysisId || undefined}
-                onSelect={(id) => {
-                  setActiveAnalysisId(id);
-                  setActiveTab('overview');
-                }}
-              />
-            )}
-            {activeTab === 'agents' && (
-              <AgentsPage
-                analysis={activeAnalysis}
-                onRefresh={() => activeAnalysisId && loadActiveAnalysis(activeAnalysisId)}
-              />
-            )}
-            {activeTab === 'reports' && <ReportsPage analyses={analyses} />}
-            {activeTab === 'demo' && (
-              <DemoStudioPage
-                analysis={activeAnalysis}
-                onNavigate={setActiveTab}
-                onOpenChat={() => setChatOpen(true)}
-              />
-            )}
-            {activeTab === 'settings' && <SettingsPage />}
-          </Suspense>
-        </main>
-      </div>
+                  {activeAnalysis ? (
+                    <DataExplorer datasetId={activeAnalysis.dataset_id} />
+                  ) : (
+                    <div className="card-surface p-8 text-center text-xs text-ra-textSecondary">
+                      Upload or select a dataset to explore its records.
+                    </div>
+                  )}
+                </div>
+              )}
+              {activeTab === 'history' && (
+                <HistoryPage
+                  analyses={analyses}
+                  activeId={activeAnalysisId || undefined}
+                  onSelect={(id) => {
+                    setActiveAnalysisId(id);
+                    setActiveTab('overview');
+                  }}
+                />
+              )}
+              {activeTab === 'agents' && (
+                <AgentsPage
+                  analysis={activeAnalysis}
+                  onRefresh={() => activeAnalysisId && loadActiveAnalysis(activeAnalysisId)}
+                />
+              )}
+              {activeTab === 'reports' && <ReportsPage analyses={analyses} />}
+              {activeTab === 'demo' && (
+                <DemoStudioPage
+                  analysis={activeAnalysis}
+                  onNavigate={setActiveTab}
+                  onOpenChat={() => setChatOpen(true)}
+                />
+              )}
+              {activeTab === 'settings' && <SettingsPage />}
+            </Suspense>
+          </main>
 
-      {activeAnalysisId && (
-        <ChatDrawer analysisId={activeAnalysisId} open={chatOpen} onClose={() => setChatOpen(false)} />
-      )}
+          <ChatDrawer
+            analysisId={activeAnalysisId}
+            datasetName={activeAnalysis?.dataset_name}
+            open={chatOpen}
+            onClose={() => setChatOpen(false)}
+          />
+        </div>
+      </div>
 
       <CommandPalette
         open={paletteOpen}

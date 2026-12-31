@@ -159,10 +159,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     aria-current={active ? 'page' : undefined}
                     className={`w-full flex items-center ${
                       collapsed ? 'justify-center px-2' : 'gap-3 px-3'
-                    } py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                      active
-                        ? 'bg-ed-forest text-[#FDFDFC] shadow-sm'
-                        : 'text-ed-inkSecondary hover:bg-ed-surfaceAlt hover:text-ed-ink'
+                    } py-2.5 text-sm ${
+                      active ? 'ra-tab-item ra-tab-item-active' : 'ra-tab-item'
                     }`}
                   >
                     <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#B9D6C5]' : 'text-ed-inkMuted'}`} />
@@ -213,7 +211,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       <div className="hidden lg:block h-screen sticky top-0 shrink-0">{sidebarContent}</div>
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-40 lg:hidden flex">
           <div className="fixed inset-0 bg-[#25352D]/40 backdrop-blur-xs" onClick={onCloseMobile} />
           <div className="relative z-10 h-full">{sidebarContent}</div>
         </div>

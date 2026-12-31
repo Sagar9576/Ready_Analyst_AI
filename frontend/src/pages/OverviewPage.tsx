@@ -186,7 +186,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
       </div>
 
       {/* Overview Section Tabs (keeps Overview clean and scannable) */}
-      <div className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-white border border-slate-200/80">
+      <div className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-ed-surface border border-ed-border" role="tablist" aria-label="Overview sections">
         {[
           { id: 'insights', label: 'Summary & Insights' },
           { id: 'charts', label: 'Visualizations' },
@@ -195,10 +195,11 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
         ].map((t) => (
           <button
             key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={section === t.id}
             onClick={() => setSection(t.id as any)}
-            className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors ${
-              section === t.id ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
-            }`}
+            className={`ra-tab-item px-3.5 py-2 text-xs ${section === t.id ? 'ra-tab-item-active' : ''}`}
           >
             {t.label}
           </button>
