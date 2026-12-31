@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { DashboardEditor } from '../components/DashboardEditor';
+import { DynamicChart } from '../components/DynamicChart';
 import {
   Area,
   AreaChart,
@@ -156,6 +157,8 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
   const [activeDashboardId, setActiveDashboardId] = useState<string | null>(null);
   const [dashboardName, setDashboardName] = useState('Ready Dash Executive View');
   const [visuals, setVisuals] = useState<VisualConfig[]>([]);
+  const [pinnedChartIds, setPinnedChartIds] = useState<string[]>([]);
+  const [showChartLibrary, setShowChartLibrary] = useState(false);
   const [editingVisualId, setEditingVisualId] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [requirement, setRequirement] = useState('');
@@ -188,21 +191,101 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
 
   const catCols: string[] = analysis?.understanding?.categorical_columns || [];
   const numCols: string[] = analysis?.understanding?.numerical_columns || [];
+  const dateCols: string[] = analysis?.understanding?.date_columns || [];
   const primaryMetric = (analysis?.understanding?.target_candidates || []).find((c: string) => numCols.includes(c)) || numCols[0] || '';
+  const secondaryMetric = numCols.find((c) => c !== primaryMetric) || '';
+  const analysisCharts = analysis?.visualization?.charts || [];
 
-  // Initialize default visuals when analysis changes
+  // Initialize rich, dataset-driven visuals whenever the active analysis changes
   useEffect(() => {
     if (!analysis || analysis.status !== 'completed') return;
     const d1 = catCols[0] || '';
     const d2 = catCols[1] || d1;
+    const trendDim = dateCols[0] || d1;
     const m1 = primaryMetric;
-    if (d1 && m1 && visuals.length === 0) {
-      setVisuals([
-        { id: 'v1', title: `${m1} by ${d1}`, type: 'bar', dimension: d1, measure: m1, agg: 'sum', span: 1 },
-        { id: 'v2', title: `Share Breakdown (${d2})`, type: 'donut', dimension: d2, measure: m1, agg: 'sum', span: 1 },
-        { id: 'v3', title: `${m1} Performance Trend`, type: 'area', dimension: d1, measure: m1, agg: 'mean', span: 2 },
-      ]);
+    const m2 = secondaryMetric;
+
+    const autoVisuals: VisualConfig[] = [];
+    if (d1 && m1) {
+      autoVisuals.push({
+        id: 'v_bar_primary',
+        title: `Total ${m1} by ${d1}`,
+        type: 'bar',
+        dimension: d1,
+        measure: m1,
+        agg: 'sum',
+        span: 1,
+      });
     }
+    if (d2 && m1) {
+      autoVisuals.push({
+        id: 'v_donut_share',
+        title: `Share Breakdown (${d2})`,
+        type: 'donut',
+        dimension: d2,
+        measure: m1,
+        agg: 'sum',
+        span: 1,
+      });
+    }
+    if (trendDim && m1) {
+      autoVisuals.push({
+        id: 'v_area_trend',
+        title: `${m1} Trend by ${trendDim}`,
+        type: 'area',
+        dimension: trendDim,
+        measure: m1,
+        agg: dateCols.length > 0 ? 'sum' : 'mean',
+        span: 2,
+      });
+    }
+    if (d1 && m2) {
+      autoVisuals.push({
+        id: 'v_hbar_secondary',
+        title: `${m2} Comparison by ${d1}`,
+        type: 'horizontal_bar',
+        dimension: d1,
+        measure: m2,
+        agg: 'sum',
+        span: 1,
+      });
+    }
+    if (d2 && m1 && catCols.length >= 2) {
+      autoVisuals.push({
+        id: 'v_radar_profile',
+        title: `Average ${m1} Profile (${d2})`,
+        type: 'radar',
+        dimension: d2,
+        measure: m1,
+        agg: 'mean',
+        span: 1,
+      });
+    }
+    if (d1 && m1) {
+      autoVisuals.push({
+        id: 'v_table_summary',
+        title: `Detailed ${m1} Summary by ${d1}`,
+        type: 'table',
+        dimension: d1,
+        measure: m1,
+        agg: 'sum',
+        span: autoVisuals.length % 2 === 0 ? 2 : 1,
+      });
+    }
+
+    setVisuals(autoVisuals);
+    // Also auto-pin specialized EDA charts (histogram, scatter, boxplot) that aren't duplicated by grouped visuals
+    const specializedIds = analysisCharts
+      .filter((c) => c.type === 'histogram' || c.type === 'scatter' || c.type === 'boxplot')
+      .map((c) => c.id);
+    setPinnedChartIds(specializedIds);
+    setActiveDashboardId(null);
+    setDashboardName(`${analysis.detected_domain} Executive View`);
+    setCatFilters({});
+    setBreadcrumbs([]);
+    setNumMin('');
+    setNumMax('');
+
     api.listDashboards(analysis.dataset_id).then(setSavedDashboards).catch(() => {});
     api.listMeasures(analysis.dataset_id).then(setMeasures).catch(() => {});
     api.getModelSchema().then(setModelSchema).catch(() => {});
@@ -274,7 +357,7 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
       analysis_id: analysis.id,
       name: dashboardName || 'Ready Dash Executive View',
       template_domain: analysis.detected_domain,
-      theme_config: { companyName, ...theme },
+      theme_config: { companyName, ...theme, pinnedChartIds },
       filter_config: { categorical: catFilters, breadcrumbs },
       visuals,
     };
@@ -301,6 +384,9 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
         ...READY_ANALYST_DASHBOARD_THEME,
         mode: d.theme_config.mode === 'dark' ? 'dark' : prev.mode,
       }));
+      if (Array.isArray(d.theme_config.pinnedChartIds)) {
+        setPinnedChartIds(d.theme_config.pinnedChartIds);
+      }
     }
     if (d.filter_config?.categorical) setCatFilters(d.filter_config.categorical);
     if (d.filter_config?.breadcrumbs) setBreadcrumbs(d.filter_config.breadcrumbs);
@@ -542,12 +628,22 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                 {isDark ? 'Light' : 'Dark'}
               </button>
               <button
+                type="button"
                 onClick={handleAddVisual}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700"
+                className="btn-forest inline-flex items-center gap-1 px-3 py-1.5 text-xs"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add Visual
               </button>
+              {analysisCharts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowChartLibrary((v) => !v)}
+                  className={`ra-pill px-3 py-1.5 text-xs ${showChartLibrary ? 'ra-pill-selected' : ''}`}
+                >
+                  Analysis Charts ({pinnedChartIds.length}/{analysisCharts.length})
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
@@ -733,6 +829,49 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                 </div>
               )}
             </div>
+
+            {/* Generated Analysis Charts Library Picker */}
+            {showChartLibrary && analysisCharts.length > 0 && (
+              <div className="px-6 py-3 border-b border-[#D9E1DA] bg-[#F4F5F0] space-y-2 print:hidden">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#25352D]">
+                    Select Generated Analysis Charts to Display on Dashboard
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPinnedChartIds(
+                        pinnedChartIds.length === analysisCharts.length ? [] : analysisCharts.map((c) => c.id)
+                      )
+                    }
+                    className="text-[11px] font-semibold text-[#174B3A] hover:underline"
+                  >
+                    {pinnedChartIds.length === analysisCharts.length ? 'Clear All' : 'Select All'}
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {analysisCharts.map((ch) => {
+                    const pinned = pinnedChartIds.includes(ch.id);
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        aria-pressed={pinned}
+                        onClick={() =>
+                          setPinnedChartIds((prev) =>
+                            prev.includes(ch.id) ? prev.filter((id) => id !== ch.id) : [...prev, ch.id]
+                          )
+                        }
+                        className={`ra-pill px-3 py-1 text-xs ${pinned ? 'ra-pill-selected' : ''}`}
+                      >
+                        {pinned ? '✓ ' : '+ '}
+                        {ch.title} ({ch.type})
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* KPI Ribbon — Coordinated Multi-Accent Editorial Cards */}
             <div className="p-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -976,6 +1115,23 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                   </div>
                 );
               })}
+              {/* Pinned EDA & Statistical Analysis Charts from Current Analysis */}
+              {analysisCharts
+                .filter((ch) => pinnedChartIds.includes(ch.id))
+                .map((ch) => (
+                  <div key={`pinned-${ch.id}`} className="relative group">
+                    <button
+                      type="button"
+                      onClick={() => setPinnedChartIds((prev) => prev.filter((id) => id !== ch.id))}
+                      title="Remove from dashboard"
+                      aria-label={`Remove ${ch.title}`}
+                      className="print:hidden absolute top-3 right-3 z-10 p-1.5 rounded-md bg-[#F4F5F0] border border-[#D9E1DA] text-[#8C2F2A] hover:bg-[#C65C55]/15 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                    <DynamicChart spec={ch} />
+                  </div>
+                ))}
             </div>
           </div>
         </>

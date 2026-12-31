@@ -141,13 +141,13 @@ def generate_dynamic_dashboard(
                 "agg": "sum",
                 "span": 1,
             })
-    # C) Default Executive Domain Dashboard
+    # C) Default Executive Domain Dashboard — generate all meaningful charts supported by real columns
     else:
         dash_title = f"{domain} — Executive Dashboard"
         if d1 and m1:
             visuals.append({
                 "id": "gen_bar",
-                "title": f"{m1} by {d1}",
+                "title": f"Total {m1} by {d1}",
                 "type": "bar",
                 "dimension": d1,
                 "measure": m1,
@@ -157,22 +157,53 @@ def generate_dynamic_dashboard(
         if d2 and m1:
             visuals.append({
                 "id": "gen_donut",
-                "title": f"Distribution by {d2}",
+                "title": f"{m1} Share by {d2}",
                 "type": "donut",
                 "dimension": d2,
                 "measure": m1,
                 "agg": "sum",
                 "span": 1,
             })
-        if (date_cols or d1) and m2:
+        if (date_cols or d1) and m1:
+            trend_dim = date_cols[0] if date_cols else d1
             visuals.append({
                 "id": "gen_area",
-                "title": f"{m2} Trajectory",
+                "title": f"{m1} Trend by {trend_dim}",
                 "type": "area",
-                "dimension": date_cols[0] if date_cols else d1,
+                "dimension": trend_dim,
+                "measure": m1,
+                "agg": "sum" if date_cols else "mean",
+                "span": 2,
+            })
+        if d1 and m2 and m2 != m1:
+            visuals.append({
+                "id": "gen_hbar_m2",
+                "title": f"{m2} Comparison by {d1}",
+                "type": "horizontal_bar",
+                "dimension": d1,
+                "measure": m2,
+                "agg": "sum",
+                "span": 1,
+            })
+        if d2 and m2:
+            visuals.append({
+                "id": "gen_radar",
+                "title": f"Average {m2} Profile ({d2})",
+                "type": "radar",
+                "dimension": d2,
                 "measure": m2,
                 "agg": "mean",
-                "span": 2,
+                "span": 1,
+            })
+        if d1 and m1:
+            visuals.append({
+                "id": "gen_table",
+                "title": f"Detailed {m1} Summary by {d1}",
+                "type": "table",
+                "dimension": d1,
+                "measure": m1,
+                "agg": "sum",
+                "span": 2 if len(visuals) % 2 == 0 else 1,
             })
 
     return {
