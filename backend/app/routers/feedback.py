@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.database import get_db
 from app.models import FeedbackItem, User
 from app.security import enforce_auth_rate_limit, get_current_user
+from app.services.mongo_service import mongo_service
 
 router = APIRouter(prefix="/api/feedback", tags=["feedback"])
 settings = get_settings()
@@ -203,7 +204,14 @@ async def create_feedback(
     db.add(item)
     db.commit()
     db.refresh(item)
-    return _serialize_user(item)
+    serialized = _serialize_user(item)
+    mongo_service.save_feedback_doc(current_user.id, serialized.model_dump())
+    mongo_service.log_activity(
+        current_user.id,
+        "feedback_submitted",
+        {"feedback_id": item.id, "category": item.category},
+    )
+    return serialized
 
 
 @router.get("", response_model=List[FeedbackUserResponse])
@@ -269,6 +277,7 @@ def update_feedback_admin(
     item.updated_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(item)
+    mongo_service.update_feedback_doc(item.id, status_val=item.status)
     return _serialize_admin(item)
 
 

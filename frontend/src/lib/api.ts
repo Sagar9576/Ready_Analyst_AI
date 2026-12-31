@@ -1,6 +1,11 @@
 import type { AnalysisDashboard, AnalysisSummary, ChatMessage, PreviewResponse, User } from '../types';
 
-const API_BASE = '/api';
+const rawApiBase = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+export const API_BASE = rawApiBase
+  ? rawApiBase.endsWith('/api')
+    ? rawApiBase
+    : `${rawApiBase}/api`
+  : '/api';
 
 function getAuthHeaders(): HeadersInit {
   const token = localStorage.getItem('Ready Analyst_token');

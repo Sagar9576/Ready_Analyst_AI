@@ -2,15 +2,17 @@ import asyncio
 import logging
 import uuid
 from contextlib import asynccontextmanager, suppress
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.config import get_settings
 from app.database import SessionLocal, init_db
+from app.models import User
 from app.routers import analyses, auth, automation, bi, chat, dashboards, datasets, feedback, reports
-from app.security import get_redis_client
+from app.security import get_current_user, get_redis_client
 from app.services.llm_service import llm_service
+from app.services.mongo_service import mongo_service
 
 logging.basicConfig(
     level=logging.INFO,
@@ -34,6 +36,7 @@ async def _recurring_scheduler_loop(worker_id: str):
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    mongo_service.connect()
     scheduler_task = None
     if settings.enable_in_process_scheduler:
         worker_id = f"inproc-{uuid.uuid4().hex[:8]}"
@@ -46,6 +49,7 @@ async def lifespan(_app: FastAPI):
             scheduler_task.cancel()
             with suppress(asyncio.CancelledError):
                 await scheduler_task
+        mongo_service.close()
 
 
 app = FastAPI(
@@ -91,10 +95,12 @@ def health_check():
     return {
         "status": "ok",
         "app": settings.app_name,
+        "environment": settings.effective_env,
         "llm_connected": llm_service.is_available,
         "llm_provider": llm_service.active_provider,
         "llm_model": llm_service.active_model,
         "gemini_model": settings.gemini_model,
+        "mongodb": mongo_service.get_status(),
     }
 
 
@@ -130,6 +136,28 @@ def readiness_check():
     return {
         "status": "ready" if db_ok else "degraded",
         "database": "connected" if db_ok else "unavailable",
+        "mongodb": mongo_service.get_status(),
         "redis": "connected" if redis_ok else "fallback_db",
         "scheduler": "active" if sched_ok else "no_recent_heartbeat",
+    }
+
+
+@app.get("/api/activity")
+def get_user_activity(
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=25, ge=1, le=100),
+    event_type: str | None = Query(default=None),
+    current_user: User = Depends(get_current_user),
+):
+    """Return authenticated user's paginated activity logs from MongoDB Atlas (user-isolated)."""
+    return {
+        "mongodb": mongo_service.get_status(),
+        "items": mongo_service.list_activity_logs(
+            user_id=current_user.id,
+            event_type=event_type,
+            skip=skip,
+            limit=limit,
+        ),
+        "skip": skip,
+        "limit": limit,
     }

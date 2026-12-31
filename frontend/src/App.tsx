@@ -7,7 +7,7 @@ import { DataExplorer } from './components/DataExplorer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Sidebar, type NavTab } from './components/Sidebar';
 import { TopNav } from './components/TopNav';
-import { api } from './lib/api';
+import { API_BASE, api } from './lib/api';
 import {
   AI_ANALYST_ROUTE,
   APP_ROUTES,
@@ -295,7 +295,7 @@ function AppContent() {
   const handleLogout = useCallback(async () => {
     const token = localStorage.getItem('Ready Analyst_token');
     if (token) {
-      await fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+      await fetch(`${API_BASE}/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
     }
     localStorage.removeItem('Ready Analyst_token');
     // Navigate away from /app/* first so the protected route guard doesn't intercept logout to /login

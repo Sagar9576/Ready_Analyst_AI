@@ -1,0 +1,34 @@
+# Render Blueprint — Ready Analyst AI Free-Tier Backend Deployment
+# Docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: ready-analyst-ai-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.6
+      - key: ENVIRONMENT
+        value: production
+      - key: APP_ENV
+        value: production
+      - key: LLM_PROVIDER
+        value: none
+      - key: ENABLE_IN_PROCESS_SCHEDULER
+        value: "true"
+      - key: MONGODB_DATABASE
+        value: ready_analyst_ai
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      - key: DATABASE_URL
+        value: sqlite:///./storage/ready_analyst.db
+      - key: FRONTEND_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
