@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
@@ -8,6 +9,7 @@ from app.schemas import AuthResponse, UserLogin, UserOut, UserRegister
 from app.security import (
     ALGORITHM,
     bearer_scheme,
+    consume_refresh_token_once,
     create_access_token,
     create_refresh_token,
     enforce_auth_rate_limit,
@@ -71,7 +73,7 @@ def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
 
 @router.post("/refresh", response_model=AuthResponse)
 def refresh_session(payload: RefreshRequest, db: Session = Depends(get_db)):
-    """Rotate refresh token and prevent replay/reuse via persistent DB revocation."""
+    """Atomically rotate one-time refresh token via PK insert (strictly 1 concurrent request can win)."""
     try:
         decoded = jwt.decode(payload.refresh_token, settings.secret_key, algorithms=[ALGORITHM])
     except JWTError:
@@ -81,15 +83,19 @@ def refresh_session(payload: RefreshRequest, db: Session = Depends(get_db)):
     jti = decoded.get("jti")
     user_id = decoded.get("sub")
     tv = int(decoded.get("tv", 1))
-    if not jti or not user_id or db.query(RevokedToken).filter(RevokedToken.jti == jti).first() is not None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token already used or revoked.")
+    exp = decoded.get("exp")
+    if not jti or not user_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Malformed refresh token.")
 
     user = db.query(User).filter(User.id == user_id).first()
     if not user or not user.is_active or int(user.token_version or 1) != tv:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User session invalid.")
 
-    # Revoke old refresh token immediately to block replay attacks
-    revoke_token(payload.refresh_token, db=db)
+    # Atomic one-time consumption: only ONE concurrent request can insert jti into revoked_tokens!
+    exp_dt = datetime.fromtimestamp(exp, tz=timezone.utc) if exp else (datetime.now(timezone.utc) + timedelta(days=7))
+    if not consume_refresh_token_once(jti, user.id, exp_dt, db):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token already used or revoked.")
+
     new_access = create_access_token(user.id, user.email, token_version=user.token_version or 1, role=user.role or "analyst")
     new_refresh = create_refresh_token(user.id, user.email, token_version=user.token_version or 1)
     return AuthResponse(access_token=new_access, refresh_token=new_refresh, user=UserOut.model_validate(user))

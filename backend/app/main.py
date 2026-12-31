@@ -20,10 +20,11 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 
 
-async def _recurring_scheduler_loop():
-    """Persistent recurring scheduler loop: automatically executes due/missed jobs every 60s."""
+async def _recurring_scheduler_loop(worker_id: str):
+    """Persistent recurring scheduler loop (dev/single-node mode); records real DB heartbeats."""
     while True:
         try:
+            await asyncio.to_thread(automation.record_scheduler_heartbeat, worker_id)
             await asyncio.to_thread(automation.run_all_due_jobs_global)
         except Exception as exc:
             logger.warning("Recurring scheduler sweep error: %s", exc)
@@ -33,13 +34,18 @@ async def _recurring_scheduler_loop():
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    scheduler_task = asyncio.create_task(_recurring_scheduler_loop())
+    scheduler_task = None
+    if settings.enable_in_process_scheduler:
+        worker_id = f"inproc-{uuid.uuid4().hex[:8]}"
+        automation.record_scheduler_heartbeat(worker_id)
+        scheduler_task = asyncio.create_task(_recurring_scheduler_loop(worker_id))
     try:
         yield
     finally:
-        scheduler_task.cancel()
-        with suppress(asyncio.CancelledError):
-            await scheduler_task
+        if scheduler_task is not None:
+            scheduler_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await scheduler_task
 
 
 app = FastAPI(
@@ -91,14 +97,22 @@ def health_check():
     }
 
 
+@app.get("/api/live")
+def liveness_check():
+    """Lightweight liveness probe: verifies the FastAPI process is responsive."""
+    return {"status": "alive", "app": settings.app_name}
+
+
 @app.get("/api/ready")
 def readiness_check():
-    """Production readiness probe verifying database and optional Redis connectivity."""
+    """Production readiness probe verifying live database, Redis, and actual scheduler heartbeat."""
     db_ok = False
+    sched_ok = False
     db = SessionLocal()
     try:
         db.execute(text("SELECT 1"))
         db_ok = True
+        sched_ok = automation.is_scheduler_healthy(db)
     except Exception:
         db_ok = False
     finally:
@@ -116,5 +130,5 @@ def readiness_check():
         "status": "ready" if db_ok else "degraded",
         "database": "connected" if db_ok else "unavailable",
         "redis": "connected" if redis_ok else "fallback_db",
-        "scheduler": "active",
+        "scheduler": "active" if sched_ok else "no_recent_heartbeat",
     }

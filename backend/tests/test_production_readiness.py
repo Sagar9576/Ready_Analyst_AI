@@ -1,18 +1,29 @@
-"""Production readiness test suite: Refresh rotation/replay, RBAC, security headers, /api/ready, concurrency & 10,000-row benchmark."""
+"""Production readiness test suite: Refresh rotation/replay, atomic concurrency, RBAC, security headers, /api/live & /api/ready, cross-user isolation & 10,000-row benchmark."""
 from concurrent.futures import ThreadPoolExecutor
 import io
 import time
 import uuid
+from types import SimpleNamespace
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from app.database import SessionLocal, init_db
 from app.main import app
 from app.models import User
+from app.routers.automation import record_scheduler_heartbeat
+from app.security import enforce_auth_rate_limit
 
 init_db()
 client = TestClient(app)
 
 
 def test_security_headers_and_readiness_probe():
+    # Liveness probe
+    live = client.get("/api/live")
+    assert live.status_code == 200
+    assert live.json()["status"] == "alive"
+
+    # Record a real scheduler heartbeat so /api/ready verifies live DB heartbeat
+    record_scheduler_heartbeat("pytest-scheduler-worker")
     r = client.get("/api/ready")
     assert r.status_code == 200
     body = r.json()
@@ -22,6 +33,81 @@ def test_security_headers_and_readiness_probe():
     assert r.headers.get("X-Content-Type-Options") == "nosniff"
     assert r.headers.get("X-Frame-Options") == "DENY"
     assert r.headers.get("X-Request-ID")
+
+
+def test_concurrent_refresh_token_rotation_atomic():
+    email = f"concref_{uuid.uuid4().hex[:8]}@example.com"
+    reg = client.post(
+        "/api/auth/register",
+        json={"email": email, "full_name": "Concurrent Refresh User", "password": "Password@123"},
+    )
+    assert reg.status_code == 201
+    refresh_token = reg.json()["refresh_token"]
+
+    def _try_refresh(_):
+        return client.post("/api/auth/refresh", json={"refresh_token": refresh_token}).status_code
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        codes = list(pool.map(_try_refresh, range(5)))
+
+    assert codes.count(200) == 1, f"Expected strictly 1 winner, got {codes}"
+    assert codes.count(401) == 4, f"Expected 4 rejected replays, got {codes}"
+
+
+def test_concurrent_atomic_db_rate_limiting():
+    unique_ip = f"198.51.100.{uuid.uuid4().int % 250}"
+    fake_req = SimpleNamespace(client=SimpleNamespace(host=unique_ip))
+
+    def _hit(_):
+        try:
+            enforce_auth_rate_limit(fake_req, limit=5)
+            return 200
+        except HTTPException as exc:
+            return exc.status_code
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        results = list(pool.map(_hit, range(10)))
+
+    assert results.count(200) == 5, f"Expected strictly 5 allowed, got {results}"
+    assert results.count(429) == 5, f"Expected strictly 5 rate-limited, got {results}"
+
+
+def test_cross_user_resource_isolation():
+    u1 = client.post(
+        "/api/auth/register",
+        json={"email": f"iso1_{uuid.uuid4().hex[:8]}@example.com", "full_name": "Owner A", "password": "Password@123"},
+    ).json()
+    u2 = client.post(
+        "/api/auth/register",
+        json={"email": f"iso2_{uuid.uuid4().hex[:8]}@example.com", "full_name": "Other B", "password": "Password@123"},
+    ).json()
+    h1 = {"Authorization": f"Bearer {u1['access_token']}"}
+    h2 = {"Authorization": f"Bearer {u2['access_token']}"}
+
+    up = client.post(
+        "/api/datasets/upload",
+        headers=h1,
+        files={"file": ("iso.csv", io.BytesIO(b"cat,val\nA,10\nB,20\n"), "text/csv")},
+        data={"name": "Private Dataset", "auto_analyze": "true"},
+    )
+    assert up.status_code == 201
+    ds_id = up.json()["dataset"]["id"]
+    an_id = up.json()["analysis_id"]
+
+    # Create a schedule for User A
+    sched = client.post(
+        "/api/automation/schedules",
+        headers=h1,
+        json={"dataset_id": ds_id, "name": "Private Daily Job", "cadence": "daily", "quality_threshold": 80.0},
+    )
+    assert sched.status_code == 201
+    sched_id = sched.json()["id"]
+
+    # User B must NOT be able to view User A's dataset, analysis, or delete/run User A's schedule
+    assert client.get(f"/api/datasets/{ds_id}/preview", headers=h2).status_code == 404
+    assert client.get(f"/api/analyses/{an_id}", headers=h2).status_code == 404
+    assert client.post(f"/api/automation/schedules/{sched_id}/run", headers=h2).status_code == 404
+    assert client.delete(f"/api/automation/schedules/{sched_id}", headers=h2).status_code == 404
 
 
 def test_refresh_token_rotation_and_replay_protection():

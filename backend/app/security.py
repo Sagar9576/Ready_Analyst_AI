@@ -9,6 +9,8 @@ from typing import Optional
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import SessionLocal, get_db
@@ -63,8 +65,8 @@ def _try_redis_rate_limit(client_ip: str) -> Optional[bool]:
         return None
 
 
-def enforce_auth_rate_limit(request: Request, db: Optional[Session] = None) -> None:
-    """Shared multi-worker rate limiter (Redis primary, persistent DB fallback — zero process-local state)."""
+def enforce_auth_rate_limit(request: Request, db: Optional[Session] = None, limit: int = AUTH_RATE_LIMIT) -> None:
+    """Atomic multi-worker rate limiter (Redis Lua primary, atomic SQL UPSERT fallback; 503 if both fail)."""
     client_ip = request.client.host if request.client else "unknown"
 
     redis_ok = _try_redis_rate_limit(client_ip)
@@ -76,26 +78,41 @@ def enforce_auth_rate_limit(request: Request, db: Optional[Session] = None) -> N
             )
         return
 
-    # Shared persistent DB fallback (works across multiple workers & restarts)
+    # Atomic SQL fixed-window UPSERT (works identically on SQLite 3.24+ and PostgreSQL)
     own_session = db is None
     sess = db or SessionLocal()
     try:
         now = datetime.now(timezone.utc)
-        window_start = now - timedelta(seconds=AUTH_RATE_WINDOW_SEC)
-        sess.query(AuthRateLimitEvent).filter(AuthRateLimitEvent.created_at < window_start).delete(synchronize_session=False)
-        recent = (
-            sess.query(AuthRateLimitEvent)
-            .filter(AuthRateLimitEvent.client_ip == client_ip, AuthRateLimitEvent.created_at >= window_start)
-            .count()
-        )
-        if recent >= AUTH_RATE_LIMIT:
-            sess.commit()
+        window_epoch = int(now.timestamp()) // AUTH_RATE_WINDOW_SEC
+        bucket_key = f"{client_ip}:{window_epoch}"
+        expires_at = datetime.fromtimestamp((window_epoch + 1) * AUTH_RATE_WINDOW_SEC, tz=timezone.utc)
+
+        # Clean expired windows opportunistically
+        sess.execute(text("DELETE FROM auth_rate_limit_windows WHERE expires_at < :now"), {"now": now})
+        row = sess.execute(
+            text(
+                "INSERT INTO auth_rate_limit_windows (bucket_key, count, expires_at) "
+                "VALUES (:bk, 1, :exp) "
+                "ON CONFLICT(bucket_key) DO UPDATE SET count = auth_rate_limit_windows.count + 1 "
+                "RETURNING count"
+            ),
+            {"bk": bucket_key, "exp": expires_at},
+        ).fetchone()
+        sess.commit()
+        current_count = int(row[0]) if row else 1
+        if current_count > limit:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Too many authentication attempts. Please wait a minute and try again.",
             )
-        sess.add(AuthRateLimitEvent(client_ip=client_ip, created_at=now))
-        sess.commit()
+    except HTTPException:
+        raise
+    except Exception:
+        sess.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Rate limiting service temporarily unavailable.",
+        )
     finally:
         if own_session:
             sess.close()
@@ -190,6 +207,17 @@ def purge_expired_revoked_tokens(db: Session) -> int:
     )
     db.commit()
     return int(deleted)
+
+
+def consume_refresh_token_once(jti: str, user_id: str, exp_dt: datetime, db: Session) -> bool:
+    """Atomically consume a one-time refresh token via PRIMARY KEY insert; returns False on concurrent replay."""
+    try:
+        db.add(RevokedToken(jti=jti, user_id=user_id, expires_at=exp_dt))
+        db.commit()
+        return True
+    except IntegrityError:
+        db.rollback()
+        return False
 
 
 def revoke_token(token: str, db: Session) -> None:

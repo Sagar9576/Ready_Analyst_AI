@@ -12,6 +12,7 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./storage/Ready Analyst.db"
     redis_url: str = "redis://localhost:6379/0"
+    enable_in_process_scheduler: bool = True
 
     llm_provider: str = "ollama"  # ollama (free local) | gemini (optional) | none
     ollama_base_url: str = "http://localhost:11434"

@@ -1,9 +1,18 @@
-# Ready Analyst AI — Known Limitations (`KNOWN_LIMITATIONS.md`)
+# Ready Analyst AI — Known Limitations (Version 6)
 
-**Updated:** 2026-12-31 (Reflects verified implementation — stale items removed)
+1. **Docker / PostgreSQL / Redis Runtime Verification Pending Staging Host**
+   - This workstation does not have Docker Desktop, PostgreSQL 16, or Redis 7 installed locally.
+   - All 19 backend tests, Alembic migrations, and frontend builds passed locally against SQLite + atomic SQL UPSERT fallback.
+   - Running `docker compose up -d --build`, `alembic upgrade head` against PostgreSQL 16, and live Redis Lua rate-limit tests in a Docker-enabled staging environment is required before production go-live.
 
-1. **External Database & Cloud SaaS Connectors**: CSV, XLSX, XLS (`xlrd`), JSON, SSRF-hardened streaming REST JSON API (`POST /api/datasets/import-url`), and authenticated SQLite file upload (`POST /api/datasets/import-sqlite`) are implemented and tested. Live external MySQL/PostgreSQL/Google Sheets OAuth credential connectors are not yet exposed in the UI.
-2. **Large-Scale Benchmarking (>100K Rows)**: End-to-end tests verified 1,785 rows × 100 columns and **10,000 rows × 5 columns (`5.67s`)**. Datasets exceeding 100,000 rows have not yet been formally load-tested and should be benchmarked on target PostgreSQL production hardware.
-3. **Frontend Bundle Code-Splitting**: Vite builds cleanly (`0` errors) into a single `766.62 kB` JS bundle (`203.22 kB` gzip) due to Recharts; route-level `React.lazy()` code-splitting is recommended for further initial load reduction.
-4. **Live Redis & PostgreSQL Integration**: The Redis Lua rate limiter (`redis==5.2.1`) and PostgreSQL connection pooling are implemented in code and configured in `docker-compose.yml`; local CI tests ran against SQLite with automatic DB rate-limit fallback (`AuthRateLimitEvent`) because no local Redis/PostgreSQL daemon was running on the test host.
-5. **Frontend Component Unit Tests**: Frontend TypeScript type-checking (`tsc`) and production Vite bundling (`vite build`) pass with 0 errors; dedicated Vitest/Playwright UI unit suites are recommended before enterprise GA.
+2. **Frontend Bundle Size**
+   - `dist/assets/index-*.js` is `766.62 kB` minified (`203.22 kB` gzipped) because Recharts and the Manual Dashboard Editor are bundled in the main chunk. Route-based `React.lazy()` code-splitting is recommended as a future optimization.
+
+3. **LLM Insights Optionality**
+   - By design (zero-cost requirement), the platform runs deterministically with Python analytics and optional local Ollama or Gemini API enrichment. When no LLM API key or Ollama server is configured, natural-language explanations use grounded deterministic templates.
+
+4. **SQLite Concurrency vs. PostgreSQL**
+   - Local development defaults to SQLite (`sqlite:///./storage/Ready Analyst.db`), which serializes concurrent writes at the file level. Production deployments **must** use PostgreSQL 16 as configured in `docker-compose.yml`.
+
+5. **Real-Time Client IP Behind Proxies**
+   - `enforce_auth_rate_limit` reads `request.client.host`. When deployed behind a reverse proxy or load balancer, run Uvicorn with `--proxy-headers --forwarded-allow-ips=<trusted-proxy-ip>` so per-client IP rate limiting reflects real end-user IPs.

@@ -259,9 +259,18 @@ class RevokedToken(Base):
 
 
 class AuthRateLimitEvent(Base):
-    """Shared DB-backed rate limit log (fallback when Redis is not running) for multi-worker consistency."""
-    __tablename__ = "auth_rate_limit_events"
+    """Atomic fixed-window DB rate-limit counter (shared across workers when Redis is unavailable)."""
+    __tablename__ = "auth_rate_limit_windows"
 
-    id = Column(String(36), primary_key=True, default=new_uuid)
-    client_ip = Column(String(64), nullable=False, index=True)
-    created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
+    bucket_key = Column(String(128), primary_key=True)  # "{client_ip}:{window_epoch}"
+    count = Column(Integer, default=0, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+
+
+class SchedulerHeartbeat(Base):
+    """Live heartbeat emitted by active scheduler process(es) for honest /api/ready reporting."""
+    __tablename__ = "scheduler_heartbeats"
+
+    worker_id = Column(String(64), primary_key=True)
+    last_beat_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    status = Column(String(32), default="active", nullable=False)

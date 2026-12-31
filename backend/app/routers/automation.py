@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.agents.orchestrator import orchestrator
 from app.database import SessionLocal, get_db
-from app.models import AlertRecord, AnalysisRun, Dataset, ScheduledJob, User
+from app.models import AlertRecord, AnalysisRun, Dataset, ScheduledJob, SchedulerHeartbeat, User
 from app.security import get_current_user, purge_expired_revoked_tokens
 
 router = APIRouter(prefix="/api/automation", tags=["Automation & Monitoring"])
@@ -164,6 +164,29 @@ def execute_scheduled_job_sync(db: Session, job: ScheduledJob, owner_token: str 
     finally:
         heartbeat.stop()
         release_job_lock(db, job.id, worker_id)
+
+
+def record_scheduler_heartbeat(worker_id: str) -> None:
+    """Persist live scheduler heartbeat so /api/ready reports real scheduler health."""
+    db = SessionLocal()
+    try:
+        now = datetime.now(timezone.utc)
+        hb = db.query(SchedulerHeartbeat).filter(SchedulerHeartbeat.worker_id == worker_id).first()
+        if hb:
+            hb.last_beat_at = now
+            hb.status = "active"
+        else:
+            db.add(SchedulerHeartbeat(worker_id=worker_id, last_beat_at=now, status="active"))
+        db.commit()
+    finally:
+        db.close()
+
+
+def is_scheduler_healthy(db: Session, max_age_seconds: int = 180) -> bool:
+    """Return True only if a scheduler worker emitted a heartbeat within max_age_seconds."""
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=max_age_seconds)
+    recent = db.query(SchedulerHeartbeat).filter(SchedulerHeartbeat.last_beat_at >= cutoff).first()
+    return recent is not None
 
 
 def run_all_due_jobs_global() -> int:
