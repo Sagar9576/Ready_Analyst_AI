@@ -30,6 +30,9 @@ const AgentsPage = lazy(() => import('./pages/AgentsPage').then((m) => ({ defaul
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const DemoStudioPage = lazy(() => import('./pages/DemoStudioPage').then((m) => ({ default: m.DemoStudioPage })));
+const CinematicPreviewPage = lazy(() =>
+  import('./pages/CinematicPreviewPage').then((m) => ({ default: m.CinematicPreviewPage }))
+);
 
 const PageSkeleton: React.FC = () => (
   <div className="space-y-4">
@@ -364,6 +367,22 @@ function AppContent() {
               if (el) el.scrollIntoView({ behavior: 'smooth' });
             }}
           />
+        }
+      />
+
+      {/* Safe Independent Cinematic Preview Route (preserves / as default homepage) */}
+      <Route
+        path="/preview/cinematic"
+        element={
+          <Suspense fallback={<PageSkeleton />}>
+            <CinematicPreviewPage
+              onBackToOriginal={() => navigate(PUBLIC_ROUTES.LANDING)}
+              onSignIn={() => goToLogin()}
+              onExplorePlatform={() => goToRegister()}
+              onTryAiAnalyst={() => goToLogin(AI_ANALYST_ROUTE)}
+              onOpenDashboardStudio={() => goToLogin(APP_ROUTES.powerbi)}
+            />
+          </Suspense>
         }
       />
 
