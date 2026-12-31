@@ -135,19 +135,19 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      {/* KPI Cards — Spacious 3x2 Enterprise Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <KpiCard
           label="Total Records"
           value={kpis.total_records.toLocaleString()}
-          subtext={`${kpis.cleaned_records.toLocaleString()} cleaned`}
+          subtext={`${kpis.cleaned_records.toLocaleString()} cleaned records retained`}
           icon={<Database className="w-4 h-4" />}
-          accent="blue"
+          accent="emerald"
         />
         <KpiCard
           label="Total Columns"
           value={kpis.total_columns}
-          subtext="Schema profiled"
+          subtext="Schema & semantic types profiled"
           icon={<Columns3 className="w-4 h-4" />}
           accent="indigo"
         />
@@ -165,45 +165,63 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
         <KpiCard
           label="Duplicates"
           value={kpis.duplicate_records.toLocaleString()}
-          subtext="Deduplicated"
+          subtext="Exact duplicates identified & removed"
           icon={<Copy className="w-4 h-4" />}
           accent="rose"
         />
         <KpiCard
           label="Quality Score"
           value={`${kpis.data_quality_score}/100`}
-          subtext="Automated audit"
+          subtext="Automated multi-dimension audit"
           icon={<ShieldCheck className="w-4 h-4" />}
-          accent="emerald"
+          accent="forest"
+          progress={kpis.data_quality_score}
+          highlight="sage"
         />
         <KpiCard
           label="Status"
-          value={kpis.completion_status.toUpperCase()}
-          subtext={`${analysis.progress_percent}% complete`}
+          badge={{
+            label: kpis.completion_status.toUpperCase(),
+            tone:
+              kpis.completion_status === 'completed'
+                ? 'success'
+                : kpis.completion_status === 'failed'
+                ? 'error'
+                : 'info',
+          }}
+          subtext={`${analysis.progress_percent}% pipeline completion`}
           icon={<CheckCircle2 className="w-4 h-4" />}
-          accent="slate"
+          accent="emerald"
         />
       </div>
 
-      {/* Overview Section Tabs (keeps Overview clean and scannable) */}
-      <div className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-ed-surface border border-ed-border" role="tablist" aria-label="Overview sections">
-        {[
-          { id: 'insights', label: 'Summary & Insights' },
-          { id: 'charts', label: 'Visualizations' },
-          { id: 'quality', label: 'Data Quality & Logs' },
-          { id: 'explorer', label: 'Data Explorer' },
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={section === t.id}
-            onClick={() => setSection(t.id as any)}
-            className={`ra-tab-item px-3.5 py-2 text-xs ${section === t.id ? 'ra-tab-item-active' : ''}`}
-          >
-            {t.label}
-          </button>
-        ))}
+      {/* Overview Section Tabs (horizontally scrollable on narrow mobile) */}
+      <div className="max-w-full overflow-x-auto pb-1">
+        <div
+          className="inline-flex items-center gap-1 p-1 rounded-xl bg-ed-surface border border-ed-border shadow-editorial whitespace-nowrap"
+          role="tablist"
+          aria-label="Overview sections"
+        >
+          {[
+            { id: 'insights', label: 'Summary & Insights' },
+            { id: 'charts', label: 'Visualizations' },
+            { id: 'quality', label: 'Data Quality & Logs' },
+            { id: 'explorer', label: 'Data Explorer' },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={section === t.id}
+              onClick={() => setSection(t.id as any)}
+              className={`ra-tab-item px-4 py-2 text-xs whitespace-nowrap ${
+                section === t.id ? 'ra-tab-item-active' : ''
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Executive Summary & AI Insights */}
