@@ -145,10 +145,13 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
             <span>Autonomous 4-Agent Pipeline Running (Step {analysis.current_step}/4)</span>
             <span>{analysis.progress_percent}%</span>
           </div>
-          <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+          <div className="w-full h-2.5 rounded-full overflow-hidden border border-[#C8D8CC]" style={{ backgroundColor: '#FDFDFC' }}>
             <div
-              className="h-full bg-blue-600 transition-all duration-300"
-              style={{ width: `${analysis.progress_percent}%` }}
+              className="h-full rounded-full transition-all duration-500 ease-out animate-pulse"
+              style={{
+                width: `${Math.max(0, Math.min(100, analysis.progress_percent))}%`,
+                background: 'linear-gradient(90deg, #174B3A 0%, #2E8060 100%)',
+              }}
             />
           </div>
         </div>

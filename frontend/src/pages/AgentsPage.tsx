@@ -70,15 +70,24 @@ export const AgentsPage: React.FC<{ analysis: AnalysisDashboard | null; onRefres
       {/* Actual Progress Banner */}
       <div className="card-sage p-5 space-y-2.5">
         <div className="flex items-center justify-between text-xs font-semibold">
-          <span className="text-ed-ink">
-            Backend Workflow Status: <span className="uppercase text-ed-forest">{analysis.status}</span>
+          <span className="text-[#25352D]">
+            Backend Workflow Status:{' '}
+            <span className="uppercase text-[#174B3A]">{analysis.status}</span>
           </span>
-          <span className="tabular-nums text-ed-forest">{analysis.progress_percent}%</span>
+          <span className="tabular-nums text-[#174B3A] font-bold">{analysis.progress_percent}%</span>
         </div>
-        <div className="w-full h-2 bg-ed-surface rounded-full overflow-hidden border border-[#C8D8CC]">
+        <div className="w-full h-2.5 rounded-full overflow-hidden border border-[#C8D8CC]" style={{ backgroundColor: '#FDFDFC' }}>
           <div
-            className="h-full bg-ed-forest transition-all duration-300"
-            style={{ width: `${analysis.progress_percent}%` }}
+            className={`h-full rounded-full transition-all duration-500 ease-out ${
+              analysis.status === 'running' ? 'animate-pulse' : ''
+            }`}
+            style={{
+              width: `${Math.max(0, Math.min(100, analysis.progress_percent))}%`,
+              background:
+                analysis.status === 'failed'
+                  ? '#C65C55'
+                  : 'linear-gradient(90deg, #174B3A 0%, #2E8060 100%)',
+            }}
           />
         </div>
       </div>
