@@ -1,10 +1,11 @@
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel, Field
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.agents.orchestrator import orchestrator
-from app.database import get_db
+from app.database import SessionLocal, get_db
 from app.models import AlertRecord, AnalysisRun, Dataset, ScheduledJob, User
 from app.security import get_current_user
 
@@ -23,14 +24,15 @@ def compute_next_run(cadence: str, base_time: datetime | None = None) -> datetim
 
 
 def execute_scheduled_job_sync(db: Session, job: ScheduledJob) -> dict:
-    """Execute a scheduled job with concurrency guard, due-time advance, and quality threshold alert."""
-    if job.is_running:
-        return {"job_id": job.id, "status": "skipped_already_running"}
-
-    job.is_running = True
-    job.last_status = "running"
-    job.last_error = None
+    """Execute a scheduled job with atomic SQL DB lock, due-time advance, and quality threshold alert."""
+    lock_res = db.execute(
+        text("UPDATE scheduled_jobs SET is_running = 1, last_status = 'running', last_error = NULL WHERE id = :jid AND is_running = 0"),
+        {"jid": job.id},
+    )
     db.commit()
+    if lock_res.rowcount != 1:
+        return {"job_id": job.id, "status": "skipped_already_running"}
+    db.refresh(job)
 
     run = AnalysisRun(dataset_id=job.dataset_id, user_id=job.user_id, status="pending", progress_percent=0)
     db.add(run)
@@ -82,6 +84,30 @@ def execute_scheduled_job_sync(db: Session, job: ScheduledJob) -> dict:
     finally:
         job.is_running = False
         db.commit()
+
+
+def run_all_due_jobs_global() -> int:
+    """Background worker sweep: recovers and executes all due active jobs across all users."""
+    db = SessionLocal()
+    executed = 0
+    try:
+        now = datetime.now(timezone.utc)
+        due_jobs = (
+            db.query(ScheduledJob)
+            .filter(
+                ScheduledJob.is_active.is_(True),
+                ScheduledJob.is_running.is_(False),
+                ScheduledJob.next_run_at <= now,
+            )
+            .all()
+        )
+        for job in due_jobs:
+            res = execute_scheduled_job_sync(db, job)
+            if res.get("status") != "skipped_already_running":
+                executed += 1
+        return executed
+    finally:
+        db.close()
 
 
 class ScheduleCreate(BaseModel):

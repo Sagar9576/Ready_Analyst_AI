@@ -35,7 +35,10 @@ export const SettingsPage: React.FC = () => {
     }
     setPwSaving(true);
     try {
-      const res = await api.changePassword(currentPassword, newPassword);
+      const res: any = await api.changePassword(currentPassword, newPassword);
+      if (res.access_token) {
+        localStorage.setItem('Ready Analyst_token', res.access_token);
+      }
       setPwMessage(res.message || 'Password updated successfully.');
       setCurrentPassword('');
       setNewPassword('');

@@ -14,7 +14,7 @@ from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import get_db
-from app.models import User
+from app.models import RevokedToken, User
 
 settings = get_settings()
 ALGORITHM = "HS256"
@@ -75,20 +75,37 @@ def verify_password(password: str, stored_hash: str) -> bool:
         return False
 
 
-def create_access_token(user_id: str, email: str, expires_delta: Optional[timedelta] = None) -> str:
+def create_access_token(
+    user_id: str,
+    email: str,
+    token_version: int = 1,
+    expires_delta: Optional[timedelta] = None,
+) -> str:
     expire = datetime.now(timezone.utc) + (
         expires_delta or timedelta(minutes=settings.access_token_expire_minutes)
     )
-    payload = {"sub": user_id, "email": email, "jti": str(uuid.uuid4()), "exp": expire}
+    payload = {
+        "sub": user_id,
+        "email": email,
+        "tv": int(token_version),
+        "jti": str(uuid.uuid4()),
+        "exp": expire,
+    }
     return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
 
 
-def revoke_token(token: str) -> None:
+def revoke_token(token: str, db: Optional[Session] = None) -> None:
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
         jti = payload.get("jti")
+        sub = payload.get("sub")
         if jti:
             REVOKED_JTIS.add(jti)
+            if db is not None and sub:
+                existing = db.query(RevokedToken).filter(RevokedToken.jti == jti).first()
+                if not existing:
+                    db.add(RevokedToken(jti=jti, user_id=sub))
+                    db.commit()
     except JWTError:
         pass
 
@@ -140,9 +157,11 @@ def validate_file_content(file_type: str, header_bytes: bytes) -> None:
 
 
 def neutralize_formula_cell(value):
-    """Prevent CSV / Excel formula injection (=, +, -, @, tab, CR) when exporting untrusted strings."""
-    if isinstance(value, str) and value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
-        return f"'{value}"
+    """Prevent CSV / Excel formula injection even with leading spaces or control chars (=, +, -, @)."""
+    if isinstance(value, str) and value:
+        stripped = value.lstrip(" \t\r\n\x00\x0b\x0c")
+        if (stripped and stripped[0] in ("=", "+", "-", "@")) or value[0] in ("\t", "\r", "\n"):
+            return f"'{value}"
     return value
 
 
@@ -160,12 +179,17 @@ def get_current_user(
         payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
         user_id: Optional[str] = payload.get("sub")
         jti: Optional[str] = payload.get("jti")
-        if not user_id or (jti and jti in REVOKED_JTIS):
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token revoked or invalid.")
+        token_tv: int = int(payload.get("tv", 1))
+        if not user_id:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token invalid.")
+        if jti and (jti in REVOKED_JTIS or db.query(RevokedToken).filter(RevokedToken.jti == jti).first() is not None):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token revoked.")
     except JWTError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token.")
 
     user = db.query(User).filter(User.id == user_id).first()
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive.")
+    if int(user.token_version or 1) != token_tv:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired due to password change.")
     return user

@@ -1,5 +1,6 @@
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -12,14 +13,30 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
-
+logger = logging.getLogger(__name__)
 settings = get_settings()
+
+
+async def _recurring_scheduler_loop():
+    """Persistent recurring scheduler loop: automatically executes due/missed jobs every 60s."""
+    while True:
+        try:
+            await asyncio.to_thread(automation.run_all_due_jobs_global)
+        except Exception as exc:
+            logger.warning("Recurring scheduler sweep error: %s", exc)
+        await asyncio.sleep(60)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    yield
+    scheduler_task = asyncio.create_task(_recurring_scheduler_loop())
+    try:
+        yield
+    finally:
+        scheduler_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await scheduler_task
 
 
 app = FastAPI(

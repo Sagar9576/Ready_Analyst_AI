@@ -30,6 +30,7 @@ class User(Base):
     email = Column(String(255), unique=True, index=True, nullable=False)
     full_name = Column(String(255), nullable=False)
     hashed_password = Column(String(255), nullable=False)
+    token_version = Column(Integer, default=1, nullable=False)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
@@ -240,3 +241,12 @@ class AlertRecord(Base):
     message = Column(Text, nullable=False)
     is_acknowledged = Column(Boolean, default=False)
     created_at = Column(DateTime(timezone=True), default=utcnow)
+
+
+class RevokedToken(Base):
+    """Persistent JWT revocation blocklist surviving restarts and multi-worker deployments."""
+    __tablename__ = "revoked_tokens"
+
+    jti = Column(String(64), primary_key=True)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    revoked_at = Column(DateTime(timezone=True), default=utcnow)

@@ -9,5 +9,22 @@
 }
 
 .card-surface {
-  @apply bg-white border border-slate-200/80 rounded-xl shadow-sm;
+  @apply bg-white border border-slate-200/80 rounded-xl shadow-sm transition-shadow duration-200;
+}
+
+/* Micro-interactions: Toggle Squash, Search Expand, Tab Pill Glide, Skeleton Shimmer */
+.toggle-squash {
+  @apply transition-transform duration-150 active:scale-90;
+}
+
+.search-expand {
+  @apply w-28 focus:w-48 transition-all duration-200 ease-out;
+}
+
+.tab-pill-glide {
+  @apply transition-all duration-200 ease-out active:scale-95;
+}
+
+.skeleton-shimmer {
+  @apply animate-pulse bg-slate-200/70 rounded-lg;
 }

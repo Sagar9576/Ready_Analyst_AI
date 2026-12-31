@@ -54,8 +54,16 @@ def validate_report_consistency(analysis: AnalysisRun, dataset: Dataset) -> Dict
         "detail": f"Stored {stored_score}/100 vs Formula {recalc_score}/100",
     })
 
-    # Verify cleaned file row count matches if present
-    file_ok = True
+    # Independently verify raw uploaded file and cleaned CSV row counts from disk
+    if dataset.original_path and Path(dataset.original_path).exists():
+        actual_raw_rows = len(load_dataset(dataset.original_path, dataset.file_type))
+        raw_ok = actual_raw_rows == rows_before
+        checks.append({
+            "check": "Original Raw File Row Match",
+            "passed": raw_ok,
+            "detail": f"Disk Raw rows={actual_raw_rows:,} vs Reported={rows_before:,}",
+        })
+
     if dataset.cleaned_path and Path(dataset.cleaned_path).exists():
         actual_cleaned_rows = len(load_dataset(dataset.cleaned_path, "csv"))
         file_ok = actual_cleaned_rows == rows_after
@@ -65,13 +73,15 @@ def validate_report_consistency(analysis: AnalysisRun, dataset: Dataset) -> Dict
             "detail": f"Disk CSV rows={actual_cleaned_rows:,} vs Reported={rows_after:,}",
         })
 
-    all_passed = all(c["passed"] for c in checks)
+    warnings = [f"{c['check']}: {c['detail']}" for c in checks if not c["passed"]]
+    all_passed = len(warnings) == 0
     if not reconciled:
         raise ValueError(f"Report export blocked: record reconciliation mismatch ({checks[0]['detail']}).")
 
     return {
-        "status": "VERIFIED (PASS)" if all_passed else "WARNING",
+        "status": "VERIFIED (PASS)" if all_passed else f"WARNING ({len(warnings)} issue(s))",
         "all_passed": all_passed,
+        "warnings": warnings,
         "recalculated_quality_score": recalc_score,
         "missing_deduction": round(missing_pct * 1.8, 2),
         "duplicate_deduction": round(dup_pct * 1.5, 2),

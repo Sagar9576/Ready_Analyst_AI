@@ -169,6 +169,7 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
 
   // Server-side Filters, Slicers & Drill-Down
   const [catFilters, setCatFilters] = useState<Record<string, string[]>>({});
+  const [slicerSearch, setSlicerSearch] = useState('');
   const [numMin, setNumMin] = useState('');
   const [numMax, setNumMax] = useState('');
   const [breadcrumbs, setBreadcrumbs] = useState<{ column: string; value: string }[]>([]);
@@ -494,7 +495,7 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
               </label>
               <button
                 onClick={() => setTheme((prev) => ({ ...prev, mode: prev.mode === 'light' ? 'dark' : 'light' }))}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700 hover:bg-slate-50"
+                className="toggle-squash inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700 hover:bg-slate-50"
               >
                 {isDark ? <Sun className="w-3.5 h-3.5 text-amber-500" /> : <Moon className="w-3.5 h-3.5" />}
                 {isDark ? 'Light' : 'Dark'}
@@ -579,19 +580,31 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                   <Filter className="w-3.5 h-3.5" style={{ color: theme.primary }} />
                   Slicers:
                 </span>
+                <input
+                  value={slicerSearch}
+                  onChange={(e) => setSlicerSearch(e.target.value)}
+                  placeholder="Search slicers..."
+                  className={`search-expand px-2 py-0.5 rounded-md border text-[11px] focus:outline-none focus:border-blue-500 ${
+                    isDark ? 'bg-slate-800 border-slate-600 text-slate-100' : 'bg-white border-slate-200 text-slate-700'
+                  }`}
+                />
                 {Object.entries(queryResult?.filter_options || {})
                   .slice(0, 3)
-                  .map(([col, opts]: [string, any]) => (
+                  .map(([col, opts]: [string, any]) => {
+                    const visibleOpts = (opts as string[]).filter(
+                      (val) => !slicerSearch.trim() || val.toLowerCase().includes(slicerSearch.trim().toLowerCase())
+                    );
+                    return (
                     <div key={col} className="flex items-center gap-1 flex-wrap">
                       <span className="text-[11px] opacity-70 font-medium">{col}:</span>
-                      {(opts as string[]).map((val) => {
+                      {visibleOpts.map((val) => {
                         const active = (catFilters[col] || []).includes(val);
                         return (
                           <button
                             key={val}
                             onClick={() => toggleCatFilter(col, val)}
                             style={active ? { backgroundColor: theme.primary, color: '#fff' } : undefined}
-                            className={`px-2 py-0.5 rounded text-[11px] font-medium border ${
+                            className={`tab-pill-glide px-2 py-0.5 rounded text-[11px] font-medium border ${
                               active
                                 ? 'border-transparent'
                                 : isDark
@@ -604,7 +617,8 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                         );
                       })}
                     </div>
-                  ))}
+                  );
+                  })}
                 <div className="flex items-center gap-1 text-[11px]">
                   <span className="opacity-70">{primaryMetric}:</span>
                   <input

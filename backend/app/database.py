@@ -35,6 +35,11 @@ def init_db():
     Base.metadata.create_all(bind=engine)
     # Non-destructive additive column migrations for existing SQLite databases
     inspector = inspect(engine)
+    if "users" in inspector.get_table_names():
+        user_cols = {c["name"] for c in inspector.get_columns("users")}
+        with engine.begin() as conn:
+            if "token_version" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 1 NOT NULL"))
     if "scheduled_jobs" in inspector.get_table_names():
         existing_cols = {c["name"] for c in inspector.get_columns("scheduled_jobs")}
         with engine.begin() as conn:

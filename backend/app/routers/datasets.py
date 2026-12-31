@@ -10,7 +10,7 @@ from app.database import get_db
 from app.models import AnalysisRun, Dataset, User
 from app.schemas import DatasetOut
 from app.security import get_current_user, sanitize_filename, validate_file_content, validate_upload_file
-from app.services.connectors import fetch_rest_json_dataframe
+from app.services.connectors import extract_sqlite_table_dataframe, fetch_rest_json_dataframe
 from app.services.file_processor import load_dataset, query_dataframe_page, save_dataframe
 
 router = APIRouter(prefix="/api/datasets", tags=["Datasets"])
@@ -155,6 +155,77 @@ def import_from_rest_url(
 
     analysis_id = None
     if payload.auto_analyze:
+        run = AnalysisRun(dataset_id=ds.id, user_id=current_user.id, status="pending", progress_percent=0)
+        db.add(run)
+        db.commit()
+        db.refresh(run)
+        orchestrator.initialize_logs(db, run)
+        analysis_id = run.id
+        background_tasks.add_task(orchestrator.run_workflow, run.id)
+
+    return {"dataset": DatasetOut.model_validate(ds), "analysis_id": analysis_id}
+
+
+@router.post("/import-sqlite", status_code=status.HTTP_201_CREATED)
+async def import_from_sqlite_upload(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    table_name: str = Form(...),
+    name: Optional[str] = Form(default=None),
+    auto_analyze: bool = Form(default=True),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Authenticated SQLite file upload connector (validates SQLite magic header; no local path traversal)."""
+    max_bytes = settings.max_upload_size_mb * 1024 * 1024
+    temp_path = settings.storage_path / "uploads" / f"tmp_{current_user.id}_{sanitize_filename(file.filename or 'db.sqlite')}"
+    total = 0
+    first_chunk = b""
+    try:
+        with open(temp_path, "wb") as out_f:
+            while True:
+                chunk = await file.read(STREAM_CHUNK_BYTES)
+                if not chunk:
+                    break
+                if total == 0:
+                    first_chunk = chunk[:32]
+                total += len(chunk)
+                if total > max_bytes:
+                    raise HTTPException(status_code=413, detail="SQLite file exceeds size limit.")
+                out_f.write(chunk)
+        if not first_chunk.startswith(b"SQLite format 3\x00"):
+            raise HTTPException(status_code=400, detail="Invalid SQLite file content (missing SQLite 3 header).")
+        df = extract_sqlite_table_dataframe(str(temp_path), table_name.strip())
+    except HTTPException:
+        temp_path.unlink(missing_ok=True)
+        raise
+    except Exception as exc:
+        temp_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail=str(exc))
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+    ds = Dataset(
+        user_id=current_user.id,
+        name=(name.strip() if name and name.strip() else f"SQLite: {table_name}"),
+        original_filename=f"{sanitize_filename(table_name)}.csv",
+        file_type="csv",
+        file_size_bytes=0,
+        original_path="",
+        row_count=int(len(df)),
+        column_count=int(len(df.columns)),
+    )
+    db.add(ds)
+    db.flush()
+    upload_path = settings.storage_path / "uploads" / f"{ds.id}_{sanitize_filename(table_name)}.csv"
+    save_dataframe(df, upload_path)
+    ds.original_path = str(upload_path)
+    ds.file_size_bytes = upload_path.stat().st_size
+    db.commit()
+    db.refresh(ds)
+
+    analysis_id = None
+    if auto_analyze:
         run = AnalysisRun(dataset_id=ds.id, user_id=current_user.id, status="pending", progress_percent=0)
         db.add(run)
         db.commit()

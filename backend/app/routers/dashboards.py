@@ -46,6 +46,8 @@ class DashboardQueryRequest(BaseModel):
     filters: Optional[Dict[str, Any]] = None
     visuals: List[Dict[str, Any]] = Field(default_factory=list)
     primary_metric: Optional[str] = None
+    max_slicers: int = Field(default=6, ge=1, le=20)
+    max_options: int = Field(default=50, ge=5, le=200)
 
 
 class DynamicGenerateRequest(BaseModel):
@@ -368,8 +370,8 @@ def query_dashboard_data(
     ]
     ordered_slicer_cols = priority_cats + [c for c in cat_cols if c not in priority_cats]
     filter_options = {
-        c: _sort_slicer_values(c, [str(v) for v in df[c].dropna().unique()[:30]])
-        for c in ordered_slicer_cols[:6]
+        c: _sort_slicer_values(c, [str(v) for v in df[c].dropna().unique()[: payload.max_options]])
+        for c in ordered_slicer_cols[: payload.max_slicers]
     }
     hierarchies = detect_hierarchies(df, cat_cols)
 

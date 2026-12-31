@@ -6,7 +6,8 @@ from fastapi.testclient import TestClient
 from app.database import SessionLocal, init_db
 from app.main import app
 from app.models import ScheduledJob
-from app.security import neutralize_formula_cell
+from app.routers.automation import execute_scheduled_job_sync
+from app.security import REVOKED_JTIS, neutralize_formula_cell
 
 init_db()
 client = TestClient(app)
@@ -27,8 +28,64 @@ def test_logout_revokes_jwt_token():
     headers, _ = _register("logout")
     assert client.get("/api/auth/me", headers=headers).status_code == 200
     assert client.post("/api/auth/logout", headers=headers).status_code == 200
-    # After logout, the same token MUST be rejected with 401
+    # Simulate server restart / different worker by clearing in-memory set
+    REVOKED_JTIS.clear()
+    # Must STILL be rejected with 401 via persistent DB revoked_tokens table
     assert client.get("/api/auth/me", headers=headers).status_code == 401
+
+
+def test_password_change_invalidates_old_tokens_and_sqlite_connector():
+    import sqlite3
+    import tempfile
+    from pathlib import Path
+
+    headers, _ = _register("pwrev")
+    assert client.get("/api/auth/me", headers=headers).status_code == 200
+
+    # Change password -> old token must immediately fail with 401, new token succeeds
+    cp = client.post(
+        "/api/auth/change-password",
+        headers=headers,
+        json={"current_password": "Password@123", "new_password": "NewStrong@456"},
+    )
+    assert cp.status_code == 200, cp.text
+    assert client.get("/api/auth/me", headers=headers).status_code == 401
+    new_headers = {"Authorization": f"Bearer {cp.json()['access_token']}"}
+    assert client.get("/api/auth/me", headers=new_headers).status_code == 200
+
+    # Leading-space and control-char formula injection neutralization
+    assert neutralize_formula_cell("   =CMD()").startswith("'   =CMD")
+    assert neutralize_formula_cell("\t+1+1").startswith("'\t+1+1")
+
+    # Reject spoofed SQLite file
+    bad_db = client.post(
+        "/api/datasets/import-sqlite",
+        headers=new_headers,
+        files={"file": ("fake.sqlite", io.BytesIO(b"not a sqlite db"), "application/octet-stream")},
+        data={"table_name": "sales"},
+    )
+    assert bad_db.status_code == 400
+
+    # Valid SQLite upload extraction
+    with tempfile.NamedTemporaryFile(suffix=".sqlite", delete=False) as tf:
+        tmp_db = Path(tf.name)
+    try:
+        conn = sqlite3.connect(str(tmp_db))
+        conn.execute("CREATE TABLE sales (region TEXT, revenue REAL)")
+        conn.executemany("INSERT INTO sales VALUES (?, ?)", [("North", 1200.0), ("South", 950.0), ("East", 1450.0)])
+        conn.commit()
+        conn.close()
+        with open(tmp_db, "rb") as f:
+            ok_db = client.post(
+                "/api/datasets/import-sqlite",
+                headers=new_headers,
+                files={"file": ("sample.sqlite", f, "application/octet-stream")},
+                data={"table_name": "sales", "auto_analyze": "false"},
+            )
+        assert ok_db.status_code == 201, ok_db.text
+        assert ok_db.json()["dataset"]["row_count"] == 3
+    finally:
+        tmp_db.unlink(missing_ok=True)
 
 
 def test_file_content_magic_bytes_and_ssrf_blocking():
@@ -125,6 +182,20 @@ def test_formula_injection_pdf_escaping_analytics_and_scheduler_alerts():
     due_res = client.post("/api/automation/run-due", headers=headers)
     assert due_res.status_code == 200
     assert due_res.json()["executed_count"] == 1
+
+    # Verify atomic DB lock prevents duplicate concurrent execution
+    db2 = SessionLocal()
+    try:
+        j2 = db2.query(ScheduledJob).filter(ScheduledJob.id == job_id).first()
+        j2.is_running = True
+        db2.commit()
+        skip_res = execute_scheduled_job_sync(db2, j2)
+        assert skip_res["status"] == "skipped_already_running"
+        j2.is_running = False
+        db2.commit()
+    finally:
+        db2.close()
+
     # Alert should exist if quality < 99.9 or schedule succeeded cleanly
     alerts = client.get("/api/automation/alerts", headers=headers)
     assert alerts.status_code == 200

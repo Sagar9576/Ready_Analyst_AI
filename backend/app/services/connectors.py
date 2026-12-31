@@ -32,23 +32,27 @@ def _validate_public_http_url(url: str) -> None:
 
 
 def fetch_rest_json_dataframe(url: str, timeout: float = 10.0) -> pd.DataFrame:
-    """Fetch a public JSON REST API endpoint with per-hop redirect SSRF validation and size cap."""
+    """Stream a public JSON REST API endpoint with per-hop redirect SSRF validation and strict 10 MB byte cap."""
+    import json as _json
+
     current_url = url
-    resp = None
+    raw_chunks = bytearray()
     for _ in range(MAX_REDIRECTS + 1):
         _validate_public_http_url(current_url)
-        resp = httpx.get(current_url, timeout=timeout, follow_redirects=False)
-        if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("location"):
-            current_url = urljoin(current_url, resp.headers["location"])
-            continue
-        break
-    if resp is None:
-        raise ValueError("Failed to fetch REST endpoint.")
-    resp.raise_for_status()
-    if len(resp.content) > MAX_RESPONSE_BYTES:
-        raise ValueError("REST response exceeds 10 MB safety limit.")
+        with httpx.stream("GET", current_url, timeout=timeout, follow_redirects=False) as resp:
+            if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("location"):
+                current_url = urljoin(current_url, resp.headers["location"])
+                continue
+            resp.raise_for_status()
+            for chunk in resp.iter_bytes(chunk_size=65536):
+                raw_chunks.extend(chunk)
+                if len(raw_chunks) > MAX_RESPONSE_BYTES:
+                    raise ValueError("REST response exceeds 10 MB streaming safety limit.")
+            break
 
-    payload = resp.json()
+    if not raw_chunks:
+        raise ValueError("REST endpoint returned an empty body.")
+    payload = _json.loads(raw_chunks.decode("utf-8"))
     if isinstance(payload, list):
         df = pd.json_normalize(payload)
     elif isinstance(payload, dict):
