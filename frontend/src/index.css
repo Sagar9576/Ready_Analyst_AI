@@ -122,8 +122,6 @@
   html,
   body {
     font-family: var(--ra-font-ui);
-    font-size: 15px;
-    line-height: 1.55;
     background-color: var(--ra-bg);
     color: var(--ra-text-primary);
     -webkit-font-smoothing: antialiased;
@@ -135,7 +133,6 @@
   h2,
   h3 {
     font-family: var(--ra-font-display);
-    text-wrap: balance;
     letter-spacing: -0.02em;
   }
 
@@ -197,10 +194,10 @@
 
 .ra-page-title {
   font-family: var(--ra-font-display);
-  font-size: clamp(1.625rem, 2.2vw, 2.125rem);
+  font-size: 1.375rem;
   font-weight: 700;
-  line-height: 1.18;
-  letter-spacing: -0.025em;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
   color: var(--ra-text-primary);
 }
 

@@ -93,7 +93,7 @@ export const TopNav: React.FC<TopNavProps> = ({
         <button
           type="button"
           onClick={onOpenCommandPalette}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-ed-border bg-ed-canvasSoft text-xs text-ed-inkMuted hover:text-ed-ink hover:border-ed-emerald/50 transition-colors"
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-ed-border bg-ed-canvasSoft text-xs text-ed-inkMuted hover:text-ed-ink hover:border-ed-emerald/50 transition-colors whitespace-nowrap shrink-0"
           aria-label="Open command palette (Ctrl+K)"
         >
           <Search className="w-3.5 h-3.5 text-ed-forest" />
@@ -126,7 +126,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           type="button"
           onClick={onOpenChat}
           aria-label="Open AI Analyst"
-          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-ed-sage text-ed-forest hover:bg-[#CBE0D1] text-xs font-semibold transition-colors"
+          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-ed-sage text-ed-forest hover:bg-[#CBE0D1] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
         >
           <MessageSquareText className="w-3.5 h-3.5" />
           <span className="hidden md:inline">AI Analyst</span>

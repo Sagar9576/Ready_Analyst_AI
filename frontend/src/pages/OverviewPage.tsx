@@ -75,14 +75,19 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
       )}
       {/* Header Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="ra-page-title">{analysis.dataset_name}</h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-ed-sage text-ed-forest border border-[#C8D8CC]">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <h1
+              className="font-display text-xl font-bold tracking-[-0.02em] leading-snug text-ed-ink truncate max-w-md lg:max-w-xl"
+              title={analysis.dataset_name}
+            >
+              {analysis.dataset_name}
+            </h1>
+            <span className="shrink-0 px-2.5 py-0.5 rounded-full text-xs font-medium bg-ed-sage text-ed-forest border border-[#C8D8CC]">
               {analysis.detected_domain}
             </span>
           </div>
-          <p className="ra-desc mt-1">
+          <p className="font-sans text-xs text-ed-inkSecondary mt-1">
             {analysis.status === 'completed'
               ? 'All 4 autonomous agents completed successfully.'
               : `Workflow status: ${analysis.status} (${analysis.progress_percent}%)`}
@@ -135,19 +140,19 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
         </div>
       )}
 
-      {/* KPI Cards — Spacious 3x2 Enterprise Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <KpiCard
           label="Total Records"
           value={kpis.total_records.toLocaleString()}
-          subtext={`${kpis.cleaned_records.toLocaleString()} cleaned records retained`}
+          subtext={`${kpis.cleaned_records.toLocaleString()} cleaned`}
           icon={<Database className="w-4 h-4" />}
-          accent="emerald"
+          accent="blue"
         />
         <KpiCard
           label="Total Columns"
           value={kpis.total_columns}
-          subtext="Schema & semantic types profiled"
+          subtext="Schema profiled"
           icon={<Columns3 className="w-4 h-4" />}
           accent="indigo"
         />
@@ -165,63 +170,45 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
         <KpiCard
           label="Duplicates"
           value={kpis.duplicate_records.toLocaleString()}
-          subtext="Exact duplicates identified & removed"
+          subtext="Deduplicated"
           icon={<Copy className="w-4 h-4" />}
           accent="rose"
         />
         <KpiCard
           label="Quality Score"
           value={`${kpis.data_quality_score}/100`}
-          subtext="Automated multi-dimension audit"
+          subtext="Automated audit"
           icon={<ShieldCheck className="w-4 h-4" />}
-          accent="forest"
-          progress={kpis.data_quality_score}
-          highlight="sage"
+          accent="emerald"
         />
         <KpiCard
           label="Status"
-          badge={{
-            label: kpis.completion_status.toUpperCase(),
-            tone:
-              kpis.completion_status === 'completed'
-                ? 'success'
-                : kpis.completion_status === 'failed'
-                ? 'error'
-                : 'info',
-          }}
-          subtext={`${analysis.progress_percent}% pipeline completion`}
+          value={kpis.completion_status.toUpperCase()}
+          subtext={`${analysis.progress_percent}% complete`}
           icon={<CheckCircle2 className="w-4 h-4" />}
-          accent="emerald"
+          accent="slate"
         />
       </div>
 
-      {/* Overview Section Tabs (horizontally scrollable on narrow mobile) */}
-      <div className="max-w-full overflow-x-auto pb-1">
-        <div
-          className="inline-flex items-center gap-1 p-1 rounded-xl bg-ed-surface border border-ed-border shadow-editorial whitespace-nowrap"
-          role="tablist"
-          aria-label="Overview sections"
-        >
-          {[
-            { id: 'insights', label: 'Summary & Insights' },
-            { id: 'charts', label: 'Visualizations' },
-            { id: 'quality', label: 'Data Quality & Logs' },
-            { id: 'explorer', label: 'Data Explorer' },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={section === t.id}
-              onClick={() => setSection(t.id as any)}
-              className={`ra-tab-item px-4 py-2 text-xs whitespace-nowrap ${
-                section === t.id ? 'ra-tab-item-active' : ''
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+      {/* Overview Section Tabs (keeps Overview clean and scannable) */}
+      <div className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-ed-surface border border-ed-border" role="tablist" aria-label="Overview sections">
+        {[
+          { id: 'insights', label: 'Summary & Insights' },
+          { id: 'charts', label: 'Visualizations' },
+          { id: 'quality', label: 'Data Quality & Logs' },
+          { id: 'explorer', label: 'Data Explorer' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={section === t.id}
+            onClick={() => setSection(t.id as any)}
+            className={`ra-tab-item px-3.5 py-2 text-xs ${section === t.id ? 'ra-tab-item-active' : ''}`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
       {/* Executive Summary & AI Insights */}
