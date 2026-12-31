@@ -121,10 +121,10 @@ const STAGE_META: Record<
   },
   mesh: {
     label: '02 AI Lattice',
-    subtitle: '7-stage autonomous correlation, ANOVA & cleaning mesh',
+    subtitle: '4 AI agents executing all 7 cleaning, EDA & statistical stages',
     metricLabel: 'Correlation Signal',
     metricValue: 'r = 0.93 · p < 0.001',
-    badge: '7-Agent Core',
+    badge: '4-Agent Core',
   },
   sculpture: {
     label: '03 Intelligence',

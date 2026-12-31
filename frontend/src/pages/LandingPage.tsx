@@ -51,7 +51,7 @@ export interface LandingPageProps {
 const CHAPTERS = [
   { id: 'hero', num: '00', label: 'Overview' },
   { id: 'transform', num: '01', label: 'Transform' },
-  { id: 'agents', num: '02', label: '7 Agents' },
+  { id: 'agents', num: '02', label: '4 Agents' },
   { id: 'dashboards', num: '03', label: 'Ready Dash' },
   { id: 'industries', num: '04', label: 'Industries' },
   { id: 'ai-analyst', num: '05', label: 'AI Analyst' },
@@ -60,18 +60,19 @@ const CHAPTERS = [
 
 const NAV_LINKS = [
   { id: 'transform', label: 'Transformation' },
-  { id: 'agents', label: '7 Agents' },
+  { id: 'agents', label: '4 Agents · 7 Steps' },
   { id: 'dashboards', label: 'Dashboard Studio' },
   { id: 'industries', label: 'Industries' },
   { id: 'ai-analyst', label: 'AI Analyst' },
 ];
 
 /* --------------------------------------------------------------------------
-   SEVEN AGENTS JOURNEY DATA
+   4 AI AGENTS EXECUTING ALL 7 ANALYTICAL STAGES
    -------------------------------------------------------------------------- */
-const SEVEN_AGENTS = [
+const PIPELINE_STAGES = [
   {
     num: '01',
+    agent: 'Agent 1 · DataPrepAgent',
     name: 'Data Understanding',
     short: 'Understand',
     input: 'Raw CSV / Excel / SQLite (1,785 rows × 100 cols)',
@@ -80,6 +81,7 @@ const SEVEN_AGENTS = [
   },
   {
     num: '02',
+    agent: 'Agent 1 · DataPrepAgent',
     name: 'Data Cleaning',
     short: 'Clean',
     input: '1,420 missing cells · 63 exact duplicates · 14 IQR outliers',
@@ -88,6 +90,7 @@ const SEVEN_AGENTS = [
   },
   {
     num: '03',
+    agent: 'Agent 2 · TransformEDAAgent',
     name: 'Data Transformation',
     short: 'Transform',
     input: 'Mixed date strings & inconsistent channel casing',
@@ -96,6 +99,7 @@ const SEVEN_AGENTS = [
   },
   {
     num: '04',
+    agent: 'Agent 2 · TransformEDAAgent',
     name: 'Exploratory Analysis',
     short: 'EDA',
     input: 'Audited analytical table (zero silent exclusions)',
@@ -104,6 +108,7 @@ const SEVEN_AGENTS = [
   },
   {
     num: '05',
+    agent: 'Agent 3 · StatsVizAgent',
     name: 'Statistical Analysis',
     short: 'Statistics',
     input: 'Numeric & categorical feature pairs',
@@ -112,6 +117,7 @@ const SEVEN_AGENTS = [
   },
   {
     num: '06',
+    agent: 'Agent 3 · StatsVizAgent',
     name: 'Visualization Engine',
     short: 'Visualize',
     input: 'Semantic column roles & verified statistical drivers',
@@ -120,6 +126,7 @@ const SEVEN_AGENTS = [
   },
   {
     num: '07',
+    agent: 'Agent 4 · InsightReportAgent',
     name: 'Insight Reporting',
     short: 'Report',
     input: 'Reconciled audit trail & validated visual outputs',
@@ -621,7 +628,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   useEffect(() => {
     if (!agentsAutoPlay) return;
     const timer = window.setInterval(() => {
-      setActiveAgentIdx((prev) => (prev + 1) % SEVEN_AGENTS.length);
+      setActiveAgentIdx((prev) => (prev + 1) % PIPELINE_STAGES.length);
     }, 2900);
     return () => window.clearInterval(timer);
   }, [agentsAutoPlay]);
@@ -909,7 +916,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     Modern Editorial Intelligence
                   </div>
                   <div className="text-xs font-medium text-[#5B6A62] mt-1">
-                    Autonomous 7-Stage Analytics & Ready Dash BI
+                    4 AI Agents · 7 Analytical Stages & Ready Dash BI
                   </div>
                 </div>
               </div>
@@ -1147,7 +1154,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* ====================================================================
-          02 — SEVEN AGENTS SEQUENTIAL JOURNEY (#F5F2EA Warm Ivory)
+          02 — 4 AI AGENTS EXECUTING ALL 7 STAGES (#F5F2EA Warm Ivory)
          ==================================================================== */}
       <section
         id="agents"
@@ -1157,12 +1164,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="cp-reveal flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl space-y-3">
               <div className="text-[11px] font-mono font-bold uppercase tracking-[0.2em] text-[#174B3A]">
-                02 — The AI Engine
+                02 — The AI Engine · 4 Agents · 7 Steps
               </div>
               <h2 className="cine-section-display text-[#25352D]">
-                Seven agents.
+                Four AI agents.
                 <br />
-                <span className="italic text-[#174B3A]">One autonomous journey.</span>
+                <span className="italic text-[#174B3A]">Seven complete stages.</span>
               </h2>
             </div>
 
@@ -1180,7 +1187,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 {agentsAutoPlay ? 'Pause Journey' : 'Resume Journey'}
               </button>
               <span className="text-xs font-mono text-[#5B6A62] px-3 py-2 rounded-lg bg-[#E3EAE3]">
-                Stage {activeAgentIdx + 1} / {SEVEN_AGENTS.length}
+                Step {activeAgentIdx + 1} / {PIPELINE_STAGES.length}
               </span>
             </div>
           </div>
@@ -1190,21 +1197,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="hidden md:block absolute top-[26px] left-[4%] right-[4%] h-1 rounded-full bg-[#D9E1DA]" />
               <div
                 className="hidden md:block absolute top-[26px] left-[4%] h-1 rounded-full bg-gradient-to-r from-[#4D8B72] to-[#174B3A] transition-all duration-500 ease-out"
-                style={{ width: `${(activeAgentIdx / (SEVEN_AGENTS.length - 1)) * 92}%` }}
+                style={{ width: `${(activeAgentIdx / (PIPELINE_STAGES.length - 1)) * 92}%` }}
               />
               <div
                 ref={agentPulseRef}
                 aria-hidden="true"
                 className="hidden md:flex items-center justify-center absolute top-[18px] w-5 h-5 rounded-full bg-[#D8A76A] ring-4 ring-[#174B3A]/20 shadow-md transition-all duration-500 ease-out pointer-events-none"
                 style={{
-                  left: `calc(${4 + (activeAgentIdx / (SEVEN_AGENTS.length - 1)) * 92}% - 10px)`,
+                  left: `calc(${4 + (activeAgentIdx / (PIPELINE_STAGES.length - 1)) * 92}% - 10px)`,
                 }}
               >
                 <span className="w-2 h-2 rounded-full bg-[#174B3A]" />
               </div>
 
               <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2.5 pt-5">
-                {SEVEN_AGENTS.map((a, idx) => {
+                {PIPELINE_STAGES.map((a, idx) => {
                   const active = activeAgentIdx === idx;
                   const done = idx < activeAgentIdx;
                   return (
@@ -1234,6 +1241,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         />
                       </div>
                       <div className="mt-1 font-display text-xs font-bold leading-snug">{a.short}</div>
+                      <div
+                        className={`mt-1 text-[10px] font-mono truncate ${
+                          active ? 'text-[#C7D8C5]' : 'text-[#5B6A62]'
+                        }`}
+                      >
+                        {a.agent.split(' · ')[0]}
+                      </div>
                     </button>
                   );
                 })}
@@ -1243,25 +1257,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="rounded-2xl bg-[#174B3A] text-white p-6 sm:p-8 shadow-editorial-lg grid lg:grid-cols-12 gap-6 items-center">
               <div className="lg:col-span-5 space-y-2">
                 <div className="font-mono text-xs uppercase tracking-[0.18em] text-[#D8A76A]">
-                  Active Stage · {SEVEN_AGENTS[activeAgentIdx].num} / 07
+                  Step {PIPELINE_STAGES[activeAgentIdx].num} / 07 · {PIPELINE_STAGES[activeAgentIdx].agent}
                 </div>
                 <h3 className="font-serifDisplay text-3xl sm:text-4xl text-white">
-                  {SEVEN_AGENTS[activeAgentIdx].name}
+                  {PIPELINE_STAGES[activeAgentIdx].name}
                 </h3>
-                <p className="text-sm leading-relaxed text-[#E3EAE3]">{SEVEN_AGENTS[activeAgentIdx].action}</p>
+                <p className="text-sm leading-relaxed text-[#E3EAE3]">{PIPELINE_STAGES[activeAgentIdx].action}</p>
               </div>
 
               <div className="lg:col-span-7 grid sm:grid-cols-2 gap-4">
                 <div className="p-4 rounded-xl bg-white/10 border border-white/15 space-y-1.5">
                   <div className="text-[10px] font-mono uppercase tracking-wider text-[#C7D8C5]">Stage Input</div>
                   <div className="text-xs sm:text-sm font-medium text-white">
-                    {SEVEN_AGENTS[activeAgentIdx].input}
+                    {PIPELINE_STAGES[activeAgentIdx].input}
                   </div>
                 </div>
                 <div className="p-4 rounded-xl bg-[#252923]/60 border border-[#D8A76A]/40 space-y-1.5">
                   <div className="text-[10px] font-mono uppercase tracking-wider text-[#D8A76A]">Verified Output</div>
                   <div className="text-xs sm:text-sm font-semibold text-white">
-                    {SEVEN_AGENTS[activeAgentIdx].output}
+                    {PIPELINE_STAGES[activeAgentIdx].output}
                   </div>
                 </div>
               </div>
