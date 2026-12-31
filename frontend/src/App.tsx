@@ -7,7 +7,7 @@ import { DataExplorer } from './components/DataExplorer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Sidebar, type NavTab } from './components/Sidebar';
 import { TopNav } from './components/TopNav';
-import { api } from './lib/api';
+import { API_BASE, api } from './lib/api';
 import {
   AI_ANALYST_ROUTE,
   APP_ROUTES,
@@ -30,6 +30,7 @@ const AgentsPage = lazy(() => import('./pages/AgentsPage').then((m) => ({ defaul
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const DemoStudioPage = lazy(() => import('./pages/DemoStudioPage').then((m) => ({ default: m.DemoStudioPage })));
+const FeedbackPage = lazy(() => import('./pages/FeedbackPage').then((m) => ({ default: m.FeedbackPage })));
 
 const PageSkeleton: React.FC = () => (
   <div className="space-y-4">
@@ -184,6 +185,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                   onOpenChat={() => setChatOpen(true)}
                 />
               )}
+              {activeTab === 'feedback' && <FeedbackPage user={user} />}
               {activeTab === 'settings' && <SettingsPage />}
             </Suspense>
           </main>
@@ -293,7 +295,7 @@ function AppContent() {
   const handleLogout = useCallback(async () => {
     const token = localStorage.getItem('Ready Analyst_token');
     if (token) {
-      await fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+      await fetch(`${API_BASE}/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
     }
     localStorage.removeItem('Ready Analyst_token');
     // Navigate away from /app/* first so the protected route guard doesn't intercept logout to /login

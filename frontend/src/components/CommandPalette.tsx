@@ -118,6 +118,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           ]
         : []),
       {
+        id: 'act-feedback',
+        label: 'Feedback & Feature Request Centre',
+        sublabel: 'Submit feature ideas, bug reports, or responsiveness feedback',
+        group: 'Quick Actions',
+        keywords: 'feedback bug feature request responsiveness suggestion',
+        icon: MessageSquareText,
+        action: () => onNavigate('feedback'),
+      },
+      {
         id: 'view-guided',
         label: 'Switch Workspace Layout → Guided View',
         sublabel: 'Simplified guidance for beginners',

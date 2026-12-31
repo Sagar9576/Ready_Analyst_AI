@@ -7,12 +7,18 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_name: str = "Ready Analyst AI"
     app_env: str = "development"
+    environment: str = ""  # Optional alias for app_env (e.g. ENVIRONMENT=production)
     secret_key: str = "Ready Analyst-dev-secret-key-change-in-production-64chars"
+    jwt_secret_key: str = ""  # Optional alias for secret_key
     access_token_expire_minutes: int = 1440
 
     database_url: str = "sqlite:///./storage/Ready Analyst.db"
     redis_url: str = "redis://localhost:6379/0"
     enable_in_process_scheduler: bool = True
+
+    # MongoDB Atlas (M0 Free Tier / document store for conversations, feedback, logs, metadata)
+    mongodb_uri: str = ""
+    mongodb_database: str = "ready_analyst_ai"
 
     llm_provider: str = "ollama"  # ollama (free local) | gemini (optional) | none
     ollama_base_url: str = "http://localhost:11434"
@@ -22,6 +28,7 @@ class Settings(BaseSettings):
 
     storage_dir: str = "./storage"
     max_upload_size_mb: int = 50
+    frontend_url: str = ""  # Deployed frontend URL (e.g. https://ready-analyst-ai.vercel.app)
     cors_origins: str = "http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173"
 
     model_config = SettingsConfigDict(
@@ -31,8 +38,21 @@ class Settings(BaseSettings):
     )
 
     @property
+    def effective_env(self) -> str:
+        return (self.environment or self.app_env or "development").strip().lower()
+
+    @property
+    def effective_secret_key(self) -> str:
+        return self.jwt_secret_key.strip() if self.jwt_secret_key.strip() else self.secret_key
+
+    @property
     def cors_origin_list(self) -> List[str]:
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        origins = [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
+        if self.frontend_url.strip():
+            f_url = self.frontend_url.strip().rstrip("/")
+            if f_url not in origins:
+                origins.append(f_url)
+        return origins
 
     @property
     def storage_path(self) -> Path:
@@ -48,7 +68,12 @@ class Settings(BaseSettings):
 @lru_cache()
 def get_settings() -> Settings:
     s = Settings()
-    if s.app_env.lower() == "production":
-        if not s.secret_key or "change" in s.secret_key.lower() or "dev" in s.secret_key.lower() or len(s.secret_key) < 32:
-            raise RuntimeError("Production requires a strong SECRET_KEY environment variable (>= 32 random chars).")
+    if s.jwt_secret_key.strip():
+        s.secret_key = s.jwt_secret_key.strip()
+    if s.environment.strip():
+        s.app_env = s.environment.strip()
+    if s.effective_env == "production":
+        sk = s.effective_secret_key
+        if not sk or "change" in sk.lower() or "dev" in sk.lower() or len(sk) < 32:
+            raise RuntimeError("Production requires a strong SECRET_KEY / JWT_SECRET_KEY (>= 32 random chars).")
     return s

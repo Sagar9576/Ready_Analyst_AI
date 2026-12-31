@@ -21,13 +21,16 @@ export const KpiCard: React.FC<KpiCardProps> = ({ label, value, subtext, icon, a
   const isTextStatus = typeof value === 'string' && /^[A-Z\s_-]+$/.test(value) && value.length >= 6;
 
   return (
-    <div className="card-surface p-4 flex items-start justify-between gap-2 hover:border-ed-emerald/45 transition-all">
-      <div className="min-w-0">
-        <div className="font-sans text-[10px] font-semibold text-ed-inkMuted uppercase tracking-[0.03em] leading-tight">
+    <div className="card-surface p-4 flex items-start justify-between gap-2.5 overflow-hidden hover:border-ed-emerald/45 transition-all min-w-0">
+      <div className="min-w-0 flex-1">
+        <div
+          className="font-sans text-[10px] font-semibold text-ed-inkMuted uppercase tracking-[0.03em] leading-tight truncate"
+          title={label}
+        >
           {label}
         </div>
         <div
-          className={`font-display mt-1.5 font-bold text-ed-ink tracking-[-0.02em] tabular-nums leading-tight ${
+          className={`font-display mt-1.5 font-bold text-ed-ink tracking-[-0.02em] tabular-nums leading-tight truncate ${
             isTextStatus ? 'text-[13px] tracking-normal text-ed-forest' : 'text-xl'
           }`}
           title={String(value)}
@@ -35,7 +38,7 @@ export const KpiCard: React.FC<KpiCardProps> = ({ label, value, subtext, icon, a
           {value}
         </div>
         {subtext && (
-          <div className="font-sans mt-1 text-[11px] text-ed-inkSecondary leading-snug">{subtext}</div>
+          <div className="font-sans mt-1 text-[11px] text-ed-inkSecondary leading-snug break-words">{subtext}</div>
         )}
       </div>
       <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${ACCENT_MAP[accent]}`}>

@@ -274,3 +274,23 @@ class SchedulerHeartbeat(Base):
     worker_id = Column(String(64), primary_key=True)
     last_beat_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
     status = Column(String(32), default="active", nullable=False)
+
+
+class FeedbackItem(Base):
+    """User-submitted feedback, feature requests, bug reports, and admin triage workflow."""
+    __tablename__ = "feedback_items"
+
+    id = Column(String(36), primary_key=True, default=new_uuid)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    category = Column(String(32), nullable=False, index=True)  # feature_request, bug_report, ui_ux, performance, general
+    title = Column(String(200), nullable=False)
+    description = Column(Text, nullable=False)
+    page_reference = Column(String(128), nullable=True)
+    status = Column(String(32), default="submitted", nullable=False, index=True)  # submitted, under_review, planned, in_progress, completed, declined
+    screenshot_path = Column(String(1024), nullable=True)
+    screenshot_filename = Column(String(255), nullable=True)
+    internal_notes = Column(Text, default="", nullable=False)  # Admin-only; never exposed to regular users
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+    user = relationship("User")

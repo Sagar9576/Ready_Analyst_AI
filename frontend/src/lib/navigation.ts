@@ -17,6 +17,7 @@ export const APP_ROUTES: Record<NavTab, string> = {
   reports: '/app/reports',
   automation: '/app/automation',
   demo: '/app/showcase',
+  feedback: '/app/feedback',
   settings: '/app/settings',
 };
 
@@ -38,6 +39,7 @@ const PATH_TO_TAB: Record<string, NavTab> = {
   '/app/automation': 'automation',
   '/app/showcase': 'demo',
   '/app/demo': 'demo',
+  '/app/feedback': 'feedback',
   '/app/settings': 'settings',
 };
 
