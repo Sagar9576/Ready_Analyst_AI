@@ -140,8 +140,15 @@ def compute_forecast(dataset: Dataset, analysis: AnalysisRun, periods: int = 6) 
     }
 
 
-def compute_mis_kpi_tracker(dataset: Dataset, analysis: AnalysisRun) -> Dict[str, Any]:
-    """Generate MIS department/rep performance tracker with KPI attainment & incentive tiering."""
+def compute_mis_kpi_tracker(
+    dataset: Dataset,
+    analysis: AnalysisRun,
+    custom_benchmark: Optional[float] = None,
+    platinum_rate: float = 0.10,
+    gold_rate: float = 0.06,
+    silver_rate: float = 0.03,
+) -> Dict[str, Any]:
+    """Generate MIS department/rep performance tracker with documented benchmark & configurable incentive rates."""
     df = _load_active_df(dataset)
     understanding = analysis.understanding_output or {}
     cat_cols = [c for c in understanding.get("categorical_columns", []) if c in df.columns]
@@ -153,24 +160,34 @@ def compute_mis_kpi_tracker(dataset: Dataset, analysis: AnalysisRun) -> Dict[str
     target_candidates = understanding.get("target_candidates", num_cols)
     metric = next((c for c in target_candidates if c in num_cols), num_cols[0])
 
+    working = df[[dim, metric]].copy()
+    working[metric] = pd.to_numeric(working[metric], errors="coerce")
+    working = working.dropna(subset=[dim, metric])
+
     grouped = (
-        df.groupby(dim, dropna=False)[metric]
+        working.groupby(dim)[metric]
         .agg(["count", "sum", "mean", "min", "max"])
         .reset_index()
         .sort_values("sum", ascending=False)
     )
-    avg_total = float(grouped["sum"].mean()) if len(grouped) > 0 else 1.0
+    mean_total = float(grouped["sum"].mean()) if len(grouped) > 0 else 1.0
+    benchmark = float(custom_benchmark) if (custom_benchmark is not None and custom_benchmark > 0) else mean_total
+    benchmark_source = (
+        "Admin-configured custom target"
+        if (custom_benchmark is not None and custom_benchmark > 0)
+        else f"Mean total {metric} across all {len(grouped)} {dim} segments"
+    )
 
     tracker_rows = []
     for _, r in grouped.head(25).iterrows():
         total_val = float(r["sum"] or 0)
-        attainment = round((total_val / max(avg_total, 1e-6)) * 100, 1)
+        attainment = round((total_val / max(benchmark, 1e-6)) * 100, 1)
         if attainment >= 120:
-            tier, bonus_rate = "Platinum (120%+)", 0.10
+            tier, bonus_rate = "Platinum (120%+)", platinum_rate
         elif attainment >= 100:
-            tier, bonus_rate = "Gold (100–119%)", 0.06
+            tier, bonus_rate = "Gold (100–119%)", gold_rate
         elif attainment >= 80:
-            tier, bonus_rate = "Silver (80–99%)", 0.03
+            tier, bonus_rate = "Silver (80–99%)", silver_rate
         else:
             tier, bonus_rate = "Needs Focus (<80%)", 0.0
 
@@ -181,9 +198,10 @@ def compute_mis_kpi_tracker(dataset: Dataset, analysis: AnalysisRun) -> Dict[str
             "average": round(float(r["mean"] or 0), 2),
             "min": round(float(r["min"] or 0), 2),
             "max": round(float(r["max"] or 0), 2),
-            "target_benchmark": round(avg_total, 2),
+            "target_benchmark": round(benchmark, 2),
             "attainment_pct": attainment,
             "kpi_tier": tier,
+            "applied_rate_pct": round(bonus_rate * 100, 2),
             "estimated_incentive": round(total_val * bonus_rate, 2),
         })
 
@@ -191,6 +209,15 @@ def compute_mis_kpi_tracker(dataset: Dataset, analysis: AnalysisRun) -> Dict[str
         "available": True,
         "dimension": dim,
         "metric": metric,
-        "benchmark_target": round(avg_total, 2),
+        "records_used": int(len(working)),
+        "benchmark_target": round(benchmark, 2),
+        "benchmark_source": benchmark_source,
+        "incentive_formula": "Estimated Incentive = Segment Total × Applied Tier Rate (configurable; estimate only)",
+        "tier_rates": {
+            "platinum_120_plus": round(platinum_rate * 100, 2),
+            "gold_100_to_119": round(gold_rate * 100, 2),
+            "silver_80_to_99": round(silver_rate * 100, 2),
+            "below_80": 0.0,
+        },
         "rows": tracker_rows,
     }

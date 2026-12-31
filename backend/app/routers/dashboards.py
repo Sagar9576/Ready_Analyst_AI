@@ -349,8 +349,28 @@ def query_dashboard_data(
                 "max": safe_to_python(s.max()),
             })
 
-    # Compute filter options from full dataset
-    filter_options = {c: sorted([str(v) for v in df[c].dropna().unique()[:25]]) for c in cat_cols[:6]}
+    # Compute filter options from full dataset with semantic ordering (Mon-Sun, Q1-Q4)
+    WEEKDAY_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    QUARTER_ORDER = ["Q1", "Q2", "Q3", "Q4"]
+
+    def _sort_slicer_values(col_name: str, vals: List[str]) -> List[str]:
+        low = col_name.lower()
+        if "week" in low or all(v in WEEKDAY_ORDER for v in vals):
+            return sorted(vals, key=lambda x: WEEKDAY_ORDER.index(x) if x in WEEKDAY_ORDER else 99)
+        if "quarter" in low or all(v in QUARTER_ORDER for v in vals):
+            return sorted(vals, key=lambda x: QUARTER_ORDER.index(x) if x in QUARTER_ORDER else 99)
+        return sorted(vals)
+
+    # Prioritize weekday, quarter, region, category, channel, product slicers if present
+    priority_cats = [
+        c for c in cat_cols
+        if any(k in c.lower() for k in ("weekday", "quarter", "region", "category", "channel", "product", "department", "status"))
+    ]
+    ordered_slicer_cols = priority_cats + [c for c in cat_cols if c not in priority_cats]
+    filter_options = {
+        c: _sort_slicer_values(c, [str(v) for v in df[c].dropna().unique()[:30]])
+        for c in ordered_slicer_cols[:6]
+    }
     hierarchies = detect_hierarchies(df, cat_cols)
 
     visual_results = {}

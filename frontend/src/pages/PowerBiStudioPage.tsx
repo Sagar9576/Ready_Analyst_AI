@@ -580,11 +580,11 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                   Slicers:
                 </span>
                 {Object.entries(queryResult?.filter_options || {})
-                  .slice(0, 2)
+                  .slice(0, 3)
                   .map(([col, opts]: [string, any]) => (
                     <div key={col} className="flex items-center gap-1 flex-wrap">
                       <span className="text-[11px] opacity-70 font-medium">{col}:</span>
-                      {(opts as string[]).slice(0, 5).map((val) => {
+                      {(opts as string[]).map((val) => {
                         const active = (catFilters[col] || []).includes(val);
                         return (
                           <button

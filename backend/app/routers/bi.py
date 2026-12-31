@@ -87,11 +87,22 @@ def get_forecast(
 @router.get("/{analysis_id}/mis-tracker")
 def get_mis_tracker(
     analysis_id: str,
+    benchmark_target: Optional[float] = Query(default=None, gt=0),
+    platinum_rate: float = Query(default=0.10, ge=0.0, le=1.0),
+    gold_rate: float = Query(default=0.06, ge=0.0, le=1.0),
+    silver_rate: float = Query(default=0.03, ge=0.0, le=1.0),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     run, dataset = _get_analysis_and_dataset(analysis_id, db, current_user)
-    return compute_mis_kpi_tracker(dataset, run)
+    return compute_mis_kpi_tracker(
+        dataset,
+        run,
+        custom_benchmark=benchmark_target,
+        platinum_rate=platinum_rate,
+        gold_rate=gold_rate,
+        silver_rate=silver_rate,
+    )
 
 
 @router.get("/{analysis_id}/advanced-analytics")

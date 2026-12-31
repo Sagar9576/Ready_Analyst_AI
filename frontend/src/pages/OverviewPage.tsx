@@ -276,10 +276,21 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
                 Score = 100 − (Missing% × 1.8) − (Duplicate% × 1.5) − (Outlier% × 0.8)
               </div>
               <div className="text-slate-600">
-                Missing: {cleaning.missing_percent ?? 0}% ({(cleaning.total_missing_before ?? 0).toLocaleString()} → {(cleaning.total_missing_after ?? 0).toLocaleString()} after imputation) •
-                Duplicates: {(cleaning.duplicate_count ?? 0).toLocaleString()} •
-                Outliers Flagged: {(cleaning.total_outliers ?? 0).toLocaleString()}
+                Missing: {cleaning.missing_percent ?? 0}% ({(cleaning.total_missing_before ?? 0).toLocaleString()} → {(cleaning.total_missing_after ?? 0).toLocaleString()} remaining; {(cleaning.cells_imputed ?? 0).toLocaleString()} imputed) •
+                Duplicates Removed: {(cleaning.duplicate_count ?? 0).toLocaleString()} ({(cleaning.exact_duplicates_raw ?? 0).toLocaleString()} exact + {(cleaning.normalized_duplicates_additional ?? 0).toLocaleString()} after normalization) •
+                Invalid Removed: {(cleaning.invalid_records_removed ?? 0).toLocaleString()} •
+                Outliers Flagged (Retained): {(cleaning.total_outliers ?? 0).toLocaleString()}
               </div>
+              {cleaning.audit_log?.length > 0 && (
+                <div className="pt-2 border-t border-blue-200/60 space-y-1">
+                  <div className="font-semibold text-blue-900">Detailed Cleaning Audit Log</div>
+                  {cleaning.audit_log.map((entry: any, i: number) => (
+                    <div key={i} className="text-[11px] text-slate-700">
+                      • <b>{entry.operation}</b> ({entry.affected_records} affected, {entry.records_removed} removed): {entry.notes}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 

@@ -228,6 +228,29 @@ class AgentOrchestrator:
                 for agent in AGENTS:
                     self._execute_single_agent(db, analysis, dataset, agent, context)
 
+            # Strict validation gate: never mark completed/100% unless all required outputs & row accounting pass
+            cleaning = analysis.cleaning_output or {}
+            rows_ok = (
+                cleaning.get("rows_before", 0)
+                - cleaning.get("duplicate_count", 0)
+                - cleaning.get("invalid_records_removed", 0)
+                == cleaning.get("rows_after", -1)
+            )
+            outputs_ok = all([
+                analysis.understanding_output,
+                analysis.cleaning_output,
+                analysis.transformation_output,
+                analysis.eda_output,
+                analysis.statistical_output,
+                analysis.visualization_output,
+                analysis.insights_output,
+            ])
+            if not (rows_ok and outputs_ok):
+                analysis.status = "failed"
+                analysis.error_message = "Validation gate failed: incomplete stage outputs or record accounting mismatch."
+                db.commit()
+                return
+
             analysis.status = "completed"
             analysis.progress_percent = 100
             analysis.completed_at = datetime.now(timezone.utc)
