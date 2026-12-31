@@ -1,116 +1,223 @@
 # Ready Analyst AI
 
-![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=flat&logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=flat&logo=fastapi&logoColor=white)
-![React](https://img.shields.io/badge/React-18-61DAFB?style=flat&logo=react&logoColor=black)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat&logo=typescript&logoColor=white)
-![LangGraph](https://img.shields.io/badge/Orchestration-LangGraph-1C3C3C?style=flat)
-![Gemini](https://img.shields.io/badge/AI-Google%20Gemini-4285F4?style=flat&logo=google&logoColor=white)
+> **Your Data. Your AI Analyst. Your Decisions.**
 
-**Ready Analyst AI** is an autonomous multi-agent data analysis, Business Intelligence (BI), and MIS reporting platform. Upload any **CSV, XLSX, XLS, or JSON** dataset and seven specialized AI agents automatically execute the complete analytics lifecycle—from schema profiling and non-destructive data cleaning to statistical hypothesis testing, dynamic visualization, SQL/Pivot analysis, forecasting, and executive PDF/Excel reporting.
+![Python](https://img.shields.io/badge/Python-3.11+-314C3C?style=flat&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115-174B3A?style=flat&logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-18-2E8060?style=flat&logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.7-4D8B72?style=flat&logo=typescript&logoColor=white)
+![LangGraph](https://img.shields.io/badge/Orchestration-LangGraph-252923?style=flat)
+![Tests](https://img.shields.io/badge/Backend%20Tests-19%2F19%20Passing-26845A?style=flat)
 
----
-
-## Application Preview
-
-### 1. Cinematic Editorial Landing Page
-Modern Editorial Intelligence public experience featuring GSAP scroll choreography, an animated Canvas Data-Intelligence Centerpiece, interactive 6-domain showcase, and live Ready Dash Builder preview.
-
-![Ready Analyst AI Landing Page](docs/screenshots/landing.png)
-
-### 2. Executive Overview & Automated Insights
-KPI summary cards, domain detection, executive summary, key findings, prioritized recommendations, and tabbed access to visualizations, data quality audits, and the interactive data explorer.
-
-![Executive Overview Dashboard](docs/screenshots/overview.png)
-
-### 3. Ready Dash Studio — Branded Executive Dashboard Builder
-Upload a company name and logo to automatically extract the brand color palette and dynamically theme an interactive executive dashboard with a 3-pane Manual Dashboard Editor, custom visuals, cross-filtering slicers, drill-down, Formula Studio, Data Modelling, and print-ready export.
-
-![Ready Dash Studio](docs/screenshots/powerbi_studio.png)
-
-### 4. BI & MIS Studio (SQL Lab, Pivot Tables, Forecasting & KPI Tracker)
-Built-in MIS & Incentive Tracker with conditional attainment tiers, Excel-grade Pivot Table builder, read-only SQL Query Lab (CTEs, Subqueries, Window Functions), multi-table JOINs, and recurring automation schedules.
-
-![BI and MIS Studio](docs/screenshots/bi_studio.png)
-
-### 5. 4-Agent Autonomous Pipeline Monitor
-Real-time visibility into the 4 cost-optimized LangGraph-orchestrated agents covering all 7 analytics stages, including execution status, duration, output summaries, decision reasoning, and workflow resume support.
-
-![AI Agent Activity Monitor](docs/screenshots/ai_agents.png)
+**Ready Analyst AI** is an autonomous, multi-agent data analytics and Business Intelligence (BI) platform designed with a **Modern Editorial Intelligence** visual identity (DM Serif Display, Manrope & Inter typography, WCAG 2.2 AA verified contrast). Upload any **CSV, XLSX, XLS, or JSON** dataset (or connect SQLite / REST JSON sources) and the platform automatically understands the schema, cleans and reconciles data non-destructively, runs statistical analysis, generates interactive domain-aware dashboards, answers natural-language questions backed by deterministic Python calculations, and exports validated PDF and Excel reports.
 
 ---
 
-## Core Capabilities
+## Application Screenshots
 
-- **4-Agent Cost-Optimized Autonomous Pipeline** (covering all 7 analytics stages in 4 streamlined LangGraph nodes):
-  1. `DataPrepAgent` — Schema profiling, domain detection, non-destructive cleaning, deduplication, imputation, IQR outlier flagging, Data Quality Score, and feature engineering.
-  2. `AnalyticsStatsAgent` — Descriptive statistics, distributions, correlation matrices, time trends, Pearson significance, Welch's t-test / One-way ANOVA, and Shapiro-Wilk normality tests.
-  3. `VisualizationAgent` — Dynamic chart selection (area, bar, histogram, donut, scatter, quartile summary, and correlation heatmap).
-  4. `InsightReportingAgent` — Executive summary, risks, opportunities, recommendations, and downloadable PDF & Excel reports.
-- **Natural Language Data Analyst**: Grounded Q&A chat backed by deterministic dataset calculations (no fabricated metrics).
-- **Enterprise Authentication & Isolation**: Strict JWT authentication with PBKDF2-HMAC-SHA256 hashing and complete per-user data isolation.
+All screenshots below were captured directly from the running application at `1440 × 900` using sample demonstration data.
+
+### 1. Public Cinematic Landing Page
+Warm stone, ivory, forest green, and charcoal editorial storytelling with GSAP ScrollTrigger choreography, an animated Canvas Data-Intelligence Centerpiece, 6-domain interactive preview, and live Ready Dash Builder controls.
+
+![Ready Analyst AI Landing Page](docs/screenshots/landing-page.png)
+
+### 2. Executive Overview Dashboard
+Compact KPI summary cards, domain detection, executive narrative, prioritized recommendations, and tabbed access to Visualizations, Data Quality Audits, and Data Explorer.
+
+![Overview Dashboard](docs/screenshots/overview-dashboard.png)
+
+### 3. Dataset Upload & Ingestion
+Drag-and-drop bounded streaming upload with magic-byte validation for CSV, XLSX, XLS, and JSON files, preserving original raw files untouched.
+
+![Dataset Upload](docs/screenshots/dataset-upload.png)
+
+### 4. 4-Agent Autonomous Pipeline Monitor
+Real-time telemetry across the 4 cost-optimized LangGraph agents covering all 7 analytical stages, including actual status, execution duration, output summaries, decision reasoning, and failed-run resume support.
+
+![AI Analysis Pipeline](docs/screenshots/ai-analysis.png)
+
+### 5. AI Analyst Assistant (Non-Overlapping Side-by-Side)
+Natural-language Q&A panel docked cleanly beside the desktop workspace (slide-over on tablet, full-screen on mobile) with inline Recharts evidence, expandable methodology notes, and retry support.
+
+![AI Analyst Assistant](docs/screenshots/ai-analyst.png)
+
+### 6. Ready Dash Studio — Visual Dashboard Builder
+Auto-generated domain dashboards with a 3-pane Manual Dashboard Editor, drag-and-drop widgets, cross-filtering slicers, drill-down, DAX-style Formula Studio, Data Modelling, and saved dashboard versions.
+
+![Ready Dash Studio](docs/screenshots/dashboard-studio.png)
+
+### 7. BI & MIS Studio
+MIS & KPI Incentive Tracker, Excel-style Pivot Table Builder, read-only SQL Query Lab (with timeouts and row caps), multi-table cardinality-validated JOINs, forecasting, and recurring scheduled jobs.
+
+![BI and MIS Studio](docs/screenshots/bi-mis-studio.png)
 
 ---
 
-## Project Structure
+## Key Features
 
-```text
-├── backend/
-│   ├── app/
-│   │   ├── agents/          # 7 specialized agents + LangGraph orchestrator
-│   │   ├── routers/         # Auth, Datasets, Analyses, BI/MIS, Chat, Reports
-│   │   ├── services/        # File processor, BI/SQL engine, LLM, Report generator
-│   │   ├── config.py        # Environment configuration
-│   │   ├── database.py      # SQLAlchemy engine & session management
-│   │   ├── models.py        # Relational schema
-│   │   └── security.py      # JWT auth, password hashing, upload validation
-│   ├── tests/               # Integration, pipeline & isolation tests
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── components/      # Sidebar, KPI cards, Dynamic charts, Heatmap, Explorer, Chat
-│   │   ├── pages/           # Overview, Upload, Ready Dash, BI Studio, Agents, Reports
-│   │   └── lib/api.ts       # Typed authenticated API client
-│   └── package.json
-├── docs/screenshots/        # Application preview images
-├── docker-compose.yml       # PostgreSQL, Redis, Backend & Frontend stack
-└── .env.example             # Environment variable template
+### Implemented & Verified
+- **Multi-Format Ingestion**: CSV, XLSX, XLS (`xlrd`), JSON, plus authenticated SQLite and SSRF-guarded REST JSON connectors.
+- **Non-Destructive Data Cleaning & Audit**: Separately tracks original nulls, invalid entries, imputed cells, remaining nulls, duplicates removed, and IQR outliers while preserving the raw upload.
+- **Deterministic EDA & Statistical Analysis**: Descriptive statistics, quartiles, Pearson & Spearman correlations, ANOVA, Welch's t-tests, chi-square tests, regression diagnostics, clustering, and forecasting in Python.
+- **Ready Dash Studio & Manual Dashboard Editor**: Dynamic domain-matched dashboards with edit/preview modes, slicers, drill-down, Formula Studio, and versioned persistence.
+- **BI & MIS Studio**: Pivot tables, read-only SQL Lab, cardinality-checked multi-table JOINs, and persistent recurring scheduler (`daily`, `weekly`, `monthly`) with lease heartbeats and dead-letter retry limits.
+- **AI Analyst Assistant**: Grounded conversational analytics using deterministic dataset aggregations (works at \$0 without paid LLM APIs; optional local Ollama or Google Gemini enrichment).
+- **Validated PDF & Excel Exports**: 10-section ReportLab PDF briefs and OpenPyXL Excel workbooks with CSV/Excel formula-injection neutralization, XML escaping, and independent raw-vs-cleaned reconciliation checks.
+- **Enterprise Security & Tenant Isolation**: JWT access + atomic one-time-use refresh-token rotation, persistent DB token revocation, RBAC (`admin`, `analyst`, `viewer`), Redis Lua + atomic SQL UPSERT rate limiting, and strict per-user data isolation.
+- **Global SPA Navigation**: React Router v6 routes with preserved Browser Back/Forward history, protected-route redirect restoration, and `Ctrl+K` / `Cmd+K` Command Palette.
+
+---
+
+## AI Agent Architecture
+
+Ready Analyst AI executes the complete 7-stage analytics lifecycle across **4 cost-optimized consolidated LangGraph agents** to minimize latency and compute overhead while preserving full stage-level audit logs:
+
+```mermaid
+flowchart LR
+    U[Raw Dataset Upload] --> A1["Agent 1: DataPrepAgent\n(Understanding + Cleaning)"]
+    A1 --> A2["Agent 2: AnalyticsStatsAgent\n(Transform + EDA + Stats)"]
+    A2 --> A3["Agent 3: VisualizationAgent\n(Domain Charts + KPIs)"]
+    A3 --> A4["Agent 4: InsightReportingAgent\n(Narrative + PDF/Excel)"]
+    A4 --> D[Ready Dash & AI Analyst]
+```
+
+1. **DataPrepAgent** (Stages 1 & 2 — Data Understanding & Data Cleaning): Profiles schema, detects domain, deduplicates records, imputes missing values, flags outliers, and calculates the documented Data Quality Score.
+2. **AnalyticsStatsAgent** (Stages 3, 4 & 5 — Transformation, EDA & Statistical Analysis): Standardizes dates, engineers features, computes distributions/trends, and runs statistical tests with effect sizes.
+3. **VisualizationAgent** (Stage 6 — Visualization): Selects meaningful business charts (area, bar, histogram, donut, scatter, quartile summary, correlation heatmap) with explicit record counts.
+4. **InsightReportingAgent** (Stage 7 — Insight Reporting): Generates grounded executive summaries, risks, opportunities, prioritized recommendations, and validated PDF/Excel exports.
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart TD
+    Browser["React 18 + TypeScript + Vite\n(React Router v6 · Recharts · GSAP)"] -->|/api proxy| API["FastAPI Backend\n(JWT · RBAC · Rate Limiter)"]
+    API --> LG["LangGraph 4-Agent Pipeline\n(Pandas · NumPy · SciPy · Statsmodels)"]
+    API --> DB[(PostgreSQL 16 / SQLite\nSQLAlchemy + Alembic)]
+    API --> Redis[(Redis 7\nAtomic Lua Rate Limit)]
+    Sched["Standalone Scheduler Worker\n(python -m app.scheduler_worker)"] --> DB
+    API --> Files["Isolated Tenant Storage\n(Original + Cleaned Files)"]
 ```
 
 ---
 
-## Getting Started
+## Technology Stack
 
-### 1. Configure Environment
+Verified directly against `frontend/package.json` and `backend/requirements.txt`:
+
+- **Frontend**: React 18, TypeScript 5.7, Vite 6, Tailwind CSS 3.4, React Router DOM, Recharts, GSAP (`ScrollTrigger`), Lucide React.
+- **Backend**: Python 3.11+, FastAPI, Uvicorn, SQLAlchemy 2, Alembic, Pydantic v2.
+- **Data & AI**: Pandas, NumPy, SciPy, Scikit-learn, Statsmodels, LangGraph, OpenPyXL, `xlrd`, ReportLab, optional Google Gemini (`google-genai`) / local Ollama.
+- **Infrastructure**: PostgreSQL 16, Redis 7, Nginx (reverse proxy + SPA serving), Docker Compose.
+
+---
+
+## Installation & Local Setup
+
+### Prerequisites
+- Python 3.11+
+- Node.js 18+ and npm
+- (Optional) Docker & Docker Compose for containerized production deployment
+
+### 1. Clone the Repository
+```bash
+git clone https://github.com/Sagar9576/Ready_Analyst_AI.git
+cd Ready_Analyst_AI
+```
+
+### 2. Configure Environment Variables
 ```bash
 cp .env.example backend/.env
 ```
-Optionally set `GEMINI_API_KEY` in `backend/.env` to enable LLM-enriched executive narratives.
+| Variable | Required | Description |
+| --- | :---: | --- |
+| `SECRET_KEY` | Production | 32+ char cryptographic secret for JWT signing |
+| `DATABASE_URL` | Yes | SQLite path (local dev) or PostgreSQL URL (production) |
+| `REDIS_URL` | Optional | Enables atomic Redis Lua rate limiting (falls back to atomic SQL UPSERT) |
+| `GEMINI_API_KEY` | Optional | Enables Gemini narrative enrichment (deterministic analytics work at \$0 without it) |
+| `ENABLE_IN_PROCESS_SCHEDULER` | Optional | `true` for local dev; `false` in Docker where the dedicated `scheduler` container runs |
 
-### 2. Run Backend
+### 3. Run Backend (Windows PowerShell)
 ```powershell
 cd backend
 python -m venv .venv
 .\.venv\Scripts\pip.exe install -r requirements.txt
-.\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
+$env:PYTHONPATH="."
+.\.venv\Scripts\alembic.exe upgrade head
+.\.venv\Scripts\uvicorn.exe app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-### 3. Run Frontend
+### 4. Run Frontend (Separate Terminal)
 ```powershell
 cd frontend
 npm install
 npm run dev
 ```
-Access the application at `http://localhost:5173` and API documentation at `http://localhost:8000/docs`.
+Open **http://localhost:5173/** in your browser (API docs at **http://127.0.0.1:8000/docs**).
 
-### 4. Run Tests
+### 5. Production Docker Compose Stack
+```bash
+cp .env.example .env
+# Edit .env with strong SECRET_KEY and POSTGRES_PASSWORD
+docker compose up -d --build
+docker compose run --rm backend alembic upgrade head
+```
+
+---
+
+## Usage Guide
+
+1. Open **http://localhost:5173/** and explore the public landing page.
+2. Click **Open Workspace** or **Sign in** to create an isolated account.
+3. Go to **Upload Dataset** and upload a CSV, XLSX, XLS, or JSON file.
+4. Monitor real-time progress in **AI Analysis** across the 4 consolidated agents.
+5. Review KPIs, Data Quality reconciliation, and AI insights in **Overview**.
+6. Customize visuals, slicers, and DAX-style formulas in **Dashboards (Ready Dash Studio)**.
+7. Run Pivot Tables, SQL queries, multi-table JOINs, and recurring schedules in **BI / MIS Studio**.
+8. Open **AI Analyst** (`Ctrl+K` or TopNav button) to ask natural-language questions.
+9. Export audit-validated PDF and Excel reports from **Reports**.
+
+---
+
+## Testing & Verification
+
+### Backend Tests (19 / 19 Passing)
 ```powershell
 cd backend
 $env:PYTHONPATH="."
 .\.venv\Scripts\pytest.exe -v -p no:cacheprovider
 ```
+Covers end-to-end 4-agent pipeline, 1,785-row noisy CSV reconciliation against independent Pandas, 10,000-row benchmark (`5.77s`), concurrent atomic refresh-token rotation, concurrent atomic DB rate limiting, RBAC, multi-user isolation, magic-byte upload & SSRF guards, formula-injection neutralization, and multi-table JOIN cardinality guards.
 
-### 5. Docker Deployment
-```bash
-docker compose up --build
+### Frontend TypeScript & Production Build
+```powershell
+cd frontend
+npm run build
 ```
+Verified with `tsc && vite build` (`0` errors, lazy-loaded route chunks).
+
+### Additional Documentation
+- [Enterprise Readiness Audit](docs/ENTERPRISE_READINESS_AUDIT.md)
+- [Security Audit](docs/SECURITY_AUDIT.md)
+- [Test Results](docs/TEST_RESULTS.md)
+- [Production Deployment Guide](docs/DEPLOYMENT_GUIDE.md)
+- [Known Limitations](docs/KNOWN_LIMITATIONS.md)
+
+---
+
+## Project Roadmap (Planned Enhancements)
+
+- Automated frontend Vitest + Playwright CI workflow on GitHub Actions.
+- Live PostgreSQL 16 + Redis 7 container integration tests in CI.
+- Additional cloud warehouse connectors (BigQuery, Snowflake, S3) with OAuth.
+- Vendor chunk splitting (`manualChunks`) in Vite for smaller initial JS payload.
+
+---
+
+## Contributing & License
+
+- **Contributing**: Fork the repository, create a feature branch, run `pytest` and `npm run build` before opening a pull request, and never commit `.env` files, credentials, or private datasets.
+- **License**: No `LICENSE` file is currently configured in this repository; please contact the repository owner before commercial redistribution.
+- **Repository**: https://github.com/Sagar9576/Ready_Analyst_AI

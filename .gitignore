@@ -10,17 +10,26 @@ env/
 
 # Node / Frontend
 node_modules/
+dist/
+build/
 frontend/dist/
+frontend/build/
 frontend/.vite/
 *.log
 
 # Environment & Secrets
 .env
+.env.*
+!.env.example
 backend/.env
+backend/.env.*
 frontend/.env
+frontend/.env.*
 
-# Local Data & Storage
+# Local Data, Storage & Archives
 storage/
+backend/storage/
 *.db
 *.sqlite
 *.sqlite3
+*.zip
