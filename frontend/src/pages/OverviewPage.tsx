@@ -272,6 +272,21 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
               </div>
             </div>
 
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200/70">
+                <div className="text-[11px] text-amber-800">Missing Detected</div>
+                <div className="text-base font-bold text-amber-900">{(cleaning.total_missing_before ?? 0).toLocaleString()}</div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-blue-50/70 border border-blue-200/70">
+                <div className="text-[11px] text-blue-800">Cells Imputed</div>
+                <div className="text-base font-bold text-blue-900">{(cleaning.cells_imputed ?? 0).toLocaleString()}</div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
+                <div className="text-[11px] text-slate-600">Missing Remaining</div>
+                <div className="text-base font-bold text-slate-900">{(cleaning.total_missing_after ?? 0).toLocaleString()}</div>
+              </div>
+            </div>
+
             <div className="p-3.5 rounded-lg bg-blue-50/60 border border-blue-200/70 space-y-1.5 text-xs">
               <div className="font-semibold text-blue-900">
                 Data Quality Score Formula: {cleaning.data_quality_score}/100

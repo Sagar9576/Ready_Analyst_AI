@@ -1,7 +1,7 @@
 # Ready Analyst AI — Enterprise Readiness Audit
 
 **Audit Date:** 2026-12-31  
-**Automated Evidence:** `pytest` **12/12 PASSED (103.34s)** · `tsc && vite build` **PASSED (0 errors)**
+**Automated Evidence:** `pytest` **12/12 PASSED (84.95s)** · `tsc && vite build` **PASSED (0 errors)**
 
 | Phase / Area | Original State | Problem Found | Code Changes | Test Evidence | Status |
 |---|---|---|---|---|---|
@@ -21,5 +21,5 @@
 | **Automation & Alerts** | Trigger-only schedule; no due-time or alert persistence | Missed jobs after restart were not recovered; no persistent alerts | Added `next_run_at`, `is_running` lock, `last_error`, `AlertRecord` table, `POST /api/automation/run-due`, `GET /api/automation/alerts` | `test_formula_injection...` | **PASS** |
 | **Connectors** | REST connector not exposed via API | No authenticated endpoint | Exposed `POST /api/datasets/import-url` + safe read-only `extract_sqlite_table_dataframe` | `test_file_content_magic_bytes_and_ssrf_blocking` | **PASS** |
 | **Multi-Table Join Execution** | Relationship metadata only | No safe JOIN execution or row-multiplication guard | Added `POST /api/models/relationships/{rel_id}/query` enforcing 1:1, N:1, 1:N, N:N cardinality & 20x expansion cap | `test_multi_table_joins_cardinality_and_row_multiplication_guard` | **PASS** |
-| **Scheduler Leases & JWT Expiry Purge** | No lease expiry or token table cleanup | Crashed workers could leave stale locks; revoked_tokens could grow unbounded | Added `locked_until` 15m lease crash recovery, exponential backoff (`2^retry` min), and `purge_expired_revoked_tokens` | `test_formula_injection_pdf_escaping_analytics_and_scheduler_alerts` | **PASS** |
-| **Dashboard Data Quality & Methodology** | Hardcoded `"Imputed cleanly"` subtext | Misleading when non-numeric nulls remain | Shows exact `imputed · remaining`, individual quality penalties, and Data Quality vs. Data Accuracy note in UI & PDF | `tsc && vite build`, `test_noisy_1785_csv_full_audit_against_independent_pandas` | **PASS** |
+| **Scheduler Leases & JWT Expiry Purge** | No lease heartbeat or owner token; in-memory revocation/rate limit | Long jobs (>15m) could lose lock; stale worker could release another worker's lock; in-memory state not shared across workers | Added `lock_owner` token, `_LeaseHeartbeat` renewal thread, owner-only `release_job_lock`, `retry_scheduled` vs `retries_exhausted`, removed in-memory `REVOKED_JTIS`, added Redis + DB `AuthRateLimitEvent` shared rate limiter | `test_logout_revokes_jwt_token`, `test_formula_injection_pdf_escaping_analytics_and_scheduler_alerts` | **PASS** |
+| **Dashboard Data Quality & Independent Report Validation** | Stored JSON trusted without raw disk recompute; combined missing count | Stored vs disk mismatch could slip through | Independent raw & cleaned disk recomputation blocking both PDF & Excel (`422`) on mismatch; separate Missing Detected / Cells Imputed / Missing Remaining cards in UI | `test_formula_injection_pdf_escaping_analytics_and_scheduler_alerts`, `tsc && vite build` | **PASS** |

@@ -2,45 +2,78 @@ import hashlib
 import hmac
 import re
 import secrets
-import time
 import uuid
-from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Deque, Dict, Optional, Set
+from typing import Optional
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 from app.config import get_settings
-from app.database import get_db
-from app.models import RevokedToken, User
+from app.database import SessionLocal, get_db
+from app.models import AuthRateLimitEvent, RevokedToken, User
 
 settings = get_settings()
 ALGORITHM = "HS256"
 ALLOWED_EXTENSIONS = {".csv", ".xlsx", ".xls", ".json"}
 bearer_scheme = HTTPBearer(auto_error=False)
 
-# In-memory JWT revocation blocklist (jti) and sliding-window auth rate limiter
-REVOKED_JTIS: Set[str] = set()
-_AUTH_ATTEMPTS: Dict[str, Deque[float]] = defaultdict(deque)
-AUTH_RATE_LIMIT = 30
-AUTH_RATE_WINDOW_SEC = 60.0
+AUTH_RATE_LIMIT = 40
+AUTH_RATE_WINDOW_SEC = 60
 
 
-def enforce_auth_rate_limit(request: Request) -> None:
-    """Sliding-window rate limiter on authentication endpoints (per client IP)."""
+def _try_redis_rate_limit(client_ip: str) -> Optional[bool]:
+    """Use Redis INCR+EXPIRE when Redis is installed & reachable; returns None if unavailable."""
+    try:
+        import redis  # type: ignore
+
+        r = redis.Redis.from_url(settings.redis_url, socket_connect_timeout=0.3, socket_timeout=0.3)
+        key = f"ra:ratelimit:{client_ip}"
+        count = r.incr(key)
+        if count == 1:
+            r.expire(key, AUTH_RATE_WINDOW_SEC)
+        return count <= AUTH_RATE_LIMIT
+    except Exception:
+        return None
+
+
+def enforce_auth_rate_limit(request: Request, db: Optional[Session] = None) -> None:
+    """Shared multi-worker rate limiter (Redis primary, persistent DB fallback — zero process-local state)."""
     client_ip = request.client.host if request.client else "unknown"
-    now = time.monotonic()
-    bucket = _AUTH_ATTEMPTS[client_ip]
-    while bucket and (now - bucket[0]) > AUTH_RATE_WINDOW_SEC:
-        bucket.popleft()
-    if len(bucket) >= AUTH_RATE_LIMIT:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many authentication attempts. Please wait a minute and try again.",
+
+    redis_ok = _try_redis_rate_limit(client_ip)
+    if redis_ok is not None:
+        if not redis_ok:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many authentication attempts. Please wait a minute and try again.",
+            )
+        return
+
+    # Shared persistent DB fallback (works across multiple workers & restarts)
+    own_session = db is None
+    sess = db or SessionLocal()
+    try:
+        now = datetime.now(timezone.utc)
+        window_start = now - timedelta(seconds=AUTH_RATE_WINDOW_SEC)
+        sess.query(AuthRateLimitEvent).filter(AuthRateLimitEvent.created_at < window_start).delete(synchronize_session=False)
+        recent = (
+            sess.query(AuthRateLimitEvent)
+            .filter(AuthRateLimitEvent.client_ip == client_ip, AuthRateLimitEvent.created_at >= window_start)
+            .count()
         )
-    bucket.append(now)
+        if recent >= AUTH_RATE_LIMIT:
+            sess.commit()
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many authentication attempts. Please wait a minute and try again.",
+            )
+        sess.add(AuthRateLimitEvent(client_ip=client_ip, created_at=now))
+        sess.commit()
+    finally:
+        if own_session:
+            sess.close()
 
 
 def hash_password(password: str) -> str:
@@ -95,7 +128,7 @@ def create_access_token(
 
 
 def purge_expired_revoked_tokens(db: Session) -> int:
-    """Delete expired rows from revoked_tokens to keep the blocklist table bounded."""
+    """Delete expired rows from revoked_tokens to keep the persistent blocklist bounded."""
     now = datetime.now(timezone.utc)
     deleted = (
         db.query(RevokedToken)
@@ -106,21 +139,24 @@ def purge_expired_revoked_tokens(db: Session) -> int:
     return int(deleted)
 
 
-def revoke_token(token: str, db: Optional[Session] = None) -> None:
+def revoke_token(token: str, db: Session) -> None:
+    """Persistently revoke a JWT in the database (zero in-memory state)."""
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
         jti = payload.get("jti")
         sub = payload.get("sub")
         exp = payload.get("exp")
-        exp_dt = datetime.fromtimestamp(exp, tz=timezone.utc) if exp else (datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes))
-        if jti:
-            REVOKED_JTIS.add(jti)
-            if db is not None and sub:
-                purge_expired_revoked_tokens(db)
-                existing = db.query(RevokedToken).filter(RevokedToken.jti == jti).first()
-                if not existing:
-                    db.add(RevokedToken(jti=jti, user_id=sub, expires_at=exp_dt))
-                    db.commit()
+        exp_dt = (
+            datetime.fromtimestamp(exp, tz=timezone.utc)
+            if exp
+            else (datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes))
+        )
+        if jti and sub:
+            purge_expired_revoked_tokens(db)
+            existing = db.query(RevokedToken).filter(RevokedToken.jti == jti).first()
+            if not existing:
+                db.add(RevokedToken(jti=jti, user_id=sub, expires_at=exp_dt))
+                db.commit()
     except JWTError:
         pass
 
@@ -197,7 +233,7 @@ def get_current_user(
         token_tv: int = int(payload.get("tv", 1))
         if not user_id:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token invalid.")
-        if jti and (jti in REVOKED_JTIS or db.query(RevokedToken).filter(RevokedToken.jti == jti).first() is not None):
+        if jti and db.query(RevokedToken).filter(RevokedToken.jti == jti).first() is not None:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token revoked.")
     except JWTError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token.")

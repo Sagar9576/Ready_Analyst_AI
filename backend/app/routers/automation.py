@@ -1,5 +1,7 @@
+import threading
+import uuid
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -12,6 +14,7 @@ from app.security import get_current_user, purge_expired_revoked_tokens
 router = APIRouter(prefix="/api/automation", tags=["Automation & Monitoring"])
 
 LEASE_DURATION = timedelta(minutes=15)
+HEARTBEAT_INTERVAL_SEC = 60.0
 CADENCE_DELTA = {
     "daily": timedelta(days=1),
     "weekly": timedelta(days=7),
@@ -24,21 +27,74 @@ def compute_next_run(cadence: str, base_time: datetime | None = None) -> datetim
     return now + CADENCE_DELTA.get(cadence, timedelta(days=1))
 
 
-def execute_scheduled_job_sync(db: Session, job: ScheduledJob) -> dict:
-    """Execute a scheduled job with atomic lease lock (stale crash recovery), exponential backoff, and quality alerts."""
+def renew_job_lease(job_id: str, owner_token: str, lease_duration: timedelta = LEASE_DURATION) -> bool:
+    """Extend locked_until ONLY if this worker still owns the lock."""
+    db = SessionLocal()
+    try:
+        new_lease = datetime.now(timezone.utc) + lease_duration
+        res = db.execute(
+            text("UPDATE scheduled_jobs SET locked_until = :lease WHERE id = :jid AND lock_owner = :owner AND is_running = 1"),
+            {"lease": new_lease, "jid": job_id, "owner": owner_token},
+        )
+        db.commit()
+        return res.rowcount == 1
+    finally:
+        db.close()
+
+
+def release_job_lock(db: Session, job_id: str, owner_token: str) -> bool:
+    """Owner-only lock release: a stale or usurped worker can NEVER release another worker's lock."""
+    res = db.execute(
+        text("UPDATE scheduled_jobs SET is_running = 0, lock_owner = NULL, locked_until = NULL WHERE id = :jid AND lock_owner = :owner"),
+        {"jid": job_id, "owner": owner_token},
+    )
+    db.commit()
+    return res.rowcount == 1
+
+
+class _LeaseHeartbeat:
+    """Background heartbeat thread that renews a job's lease for executions exceeding 15 minutes."""
+
+    def __init__(self, job_id: str, owner_token: str, interval_sec: float = HEARTBEAT_INTERVAL_SEC):
+        self.job_id = job_id
+        self.owner_token = owner_token
+        self.interval_sec = interval_sec
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+
+    def _loop(self):
+        while not self._stop.wait(self.interval_sec):
+            renew_job_lease(self.job_id, self.owner_token)
+
+    def start(self):
+        self._thread.start()
+
+    def stop(self):
+        self._stop.set()
+        self._thread.join(timeout=1.0)
+
+
+def execute_scheduled_job_sync(db: Session, job: ScheduledJob, owner_token: str | None = None) -> dict:
+    """Execute a scheduled job with unique worker ownership token, lease heartbeat, owner-only release & backoff."""
+    worker_id = owner_token or f"worker-{uuid.uuid4().hex}"
     now = datetime.now(timezone.utc)
     lease_until = now + LEASE_DURATION
+
     lock_res = db.execute(
         text(
-            "UPDATE scheduled_jobs SET is_running = 1, locked_until = :lease, last_status = 'running', last_error = NULL "
+            "UPDATE scheduled_jobs SET is_running = 1, lock_owner = :owner, locked_until = :lease, "
+            "last_status = 'running', last_error = NULL "
             "WHERE id = :jid AND (is_running = 0 OR locked_until IS NULL OR locked_until < :now)"
         ),
-        {"jid": job.id, "lease": lease_until, "now": now},
+        {"jid": job.id, "owner": worker_id, "lease": lease_until, "now": now},
     )
     db.commit()
     if lock_res.rowcount != 1:
         return {"job_id": job.id, "status": "skipped_already_running"}
     db.refresh(job)
+
+    heartbeat = _LeaseHeartbeat(job.id, worker_id)
+    heartbeat.start()
 
     run = AnalysisRun(dataset_id=job.dataset_id, user_id=job.user_id, status="pending", progress_percent=0)
     db.add(run)
@@ -52,25 +108,23 @@ def execute_scheduled_job_sync(db: Session, job: ScheduledJob) -> dict:
         done_at = datetime.now(timezone.utc)
         job.last_run_at = done_at
         job.run_count = (job.run_count or 0) + 1
-        job.last_status = run.status
 
         if run.status == "failed":
             job.last_error = run.error_message
             job.retry_count = int(job.retry_count or 0) + 1
             max_r = int(job.max_retries or 3)
             if job.retry_count <= max_r:
+                job.last_status = "retry_scheduled"
                 job.next_run_at = done_at + timedelta(minutes=2 ** job.retry_count)
+                msg = f"Scheduled job '{job.name}' failed (retry {job.retry_count}/{max_r} scheduled): {run.error_message}"
             else:
+                job.last_status = "retries_exhausted"
                 job.retry_count = 0
                 job.next_run_at = compute_next_run(job.cadence, done_at)
-            db.add(AlertRecord(
-                user_id=job.user_id,
-                job_id=job.id,
-                analysis_id=run.id,
-                severity="critical",
-                message=f"Scheduled job '{job.name}' failed (retry {job.retry_count}/{max_r}): {run.error_message}",
-            ))
+                msg = f"Scheduled job '{job.name}' exhausted all {max_r} retries; rescheduled to next {job.cadence} window: {run.error_message}"
+            db.add(AlertRecord(user_id=job.user_id, job_id=job.id, analysis_id=run.id, severity="critical", message=msg))
         else:
+            job.last_status = "completed"
             job.retry_count = 0
             job.next_run_at = compute_next_run(job.cadence, done_at)
             if (run.data_quality_score or 0.0) < (job.quality_alert_threshold or 80.0):
@@ -84,42 +138,44 @@ def execute_scheduled_job_sync(db: Session, job: ScheduledJob) -> dict:
                         f"is below threshold {job.quality_alert_threshold}/100."
                     ),
                 ))
-        return {"job_id": job.id, "analysis_id": run.id, "status": run.status, "quality_score": run.data_quality_score, "next_run_at": job.next_run_at}
+        db.commit()
+        return {
+            "job_id": job.id,
+            "owner": worker_id,
+            "analysis_id": run.id,
+            "status": job.last_status,
+            "quality_score": run.data_quality_score,
+            "next_run_at": job.next_run_at,
+        }
     except Exception as exc:
         done_at = datetime.now(timezone.utc)
-        job.last_status = "failed"
         job.last_error = str(exc)
         job.retry_count = int(job.retry_count or 0) + 1
         max_r = int(job.max_retries or 3)
-        job.next_run_at = (
-            done_at + timedelta(minutes=2 ** job.retry_count)
-            if job.retry_count <= max_r
-            else compute_next_run(job.cadence, done_at)
-        )
-        db.add(AlertRecord(
-            user_id=job.user_id,
-            job_id=job.id,
-            analysis_id=run.id,
-            severity="critical",
-            message=f"Scheduled job '{job.name}' crashed: {exc}",
-        ))
-        return {"job_id": job.id, "analysis_id": run.id, "status": "failed", "error": str(exc)}
-    finally:
-        job.is_running = False
-        job.locked_until = None
+        if job.retry_count <= max_r:
+            job.last_status = "retry_scheduled"
+            job.next_run_at = done_at + timedelta(minutes=2 ** job.retry_count)
+        else:
+            job.last_status = "retries_exhausted"
+            job.retry_count = 0
+            job.next_run_at = compute_next_run(job.cadence, done_at)
+        db.add(AlertRecord(user_id=job.user_id, job_id=job.id, analysis_id=run.id, severity="critical", message=f"Scheduled job '{job.name}' crashed: {exc}"))
         db.commit()
+        return {"job_id": job.id, "owner": worker_id, "analysis_id": run.id, "status": job.last_status, "error": str(exc)}
+    finally:
+        heartbeat.stop()
+        release_job_lock(db, job.id, worker_id)
 
 
 def run_all_due_jobs_global() -> int:
-    """Background worker sweep: recovers stale locks, purges expired revoked tokens, and executes due jobs."""
+    """Background worker sweep: recovers stale leases, purges expired revoked tokens, and executes due jobs."""
     db = SessionLocal()
     executed = 0
     try:
         purge_expired_revoked_tokens(db)
         now = datetime.now(timezone.utc)
-        # Release any crashed worker leases before sweeping
         db.execute(
-            text("UPDATE scheduled_jobs SET is_running = 0, locked_until = NULL WHERE is_running = 1 AND locked_until IS NOT NULL AND locked_until < :now"),
+            text("UPDATE scheduled_jobs SET is_running = 0, lock_owner = NULL, locked_until = NULL WHERE is_running = 1 AND locked_until IS NOT NULL AND locked_until < :now"),
             {"now": now},
         )
         db.commit()
@@ -170,6 +226,8 @@ def list_schedules(
             "quality_alert_threshold": j.quality_alert_threshold,
             "is_active": j.is_active,
             "is_running": j.is_running,
+            "lock_owner": j.lock_owner,
+            "retry_count": j.retry_count,
             "last_status": j.last_status,
             "last_error": j.last_error,
             "last_run_at": j.last_run_at,

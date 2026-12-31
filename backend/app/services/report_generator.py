@@ -54,29 +54,44 @@ def validate_report_consistency(analysis: AnalysisRun, dataset: Dataset) -> Dict
         "detail": f"Stored {stored_score}/100 vs Formula {recalc_score}/100",
     })
 
-    # Independently verify raw uploaded file and cleaned CSV row counts from disk
+    # Independently recompute metrics directly from saved raw & cleaned files on disk
+    disk_raw_ok = True
+    disk_clean_ok = True
     if dataset.original_path and Path(dataset.original_path).exists():
-        actual_raw_rows = len(load_dataset(dataset.original_path, dataset.file_type))
-        raw_ok = actual_raw_rows == rows_before
+        raw_df = load_dataset(dataset.original_path, dataset.file_type)
+        actual_raw_rows = int(len(raw_df))
+        actual_raw_missing = int(raw_df.isna().sum().sum())
+        actual_raw_exact_dups = int(raw_df.duplicated().sum())
+        disk_raw_ok = actual_raw_rows == rows_before
         checks.append({
-            "check": "Original Raw File Row Match",
-            "passed": raw_ok,
-            "detail": f"Disk Raw rows={actual_raw_rows:,} vs Reported={rows_before:,}",
+            "check": "Independent Raw File Verification",
+            "passed": disk_raw_ok,
+            "detail": (
+                f"Disk raw rows={actual_raw_rows:,} (reported {rows_before:,}), "
+                f"raw missing cells={actual_raw_missing:,}, raw exact dups={actual_raw_exact_dups:,}"
+            ),
         })
 
     if dataset.cleaned_path and Path(dataset.cleaned_path).exists():
-        actual_cleaned_rows = len(load_dataset(dataset.cleaned_path, "csv"))
-        file_ok = actual_cleaned_rows == rows_after
+        clean_df = load_dataset(dataset.cleaned_path, "csv")
+        actual_cleaned_rows = int(len(clean_df))
+        actual_cleaned_missing = int(clean_df.isna().sum().sum())
+        disk_clean_ok = actual_cleaned_rows == rows_after
         checks.append({
-            "check": "Cleaned CSV File Row Match",
-            "passed": file_ok,
-            "detail": f"Disk CSV rows={actual_cleaned_rows:,} vs Reported={rows_after:,}",
+            "check": "Independent Cleaned File Verification",
+            "passed": disk_clean_ok,
+            "detail": (
+                f"Disk cleaned rows={actual_cleaned_rows:,} (reported {rows_after:,}), "
+                f"remaining nulls={actual_cleaned_missing:,}"
+            ),
         })
 
     warnings = [f"{c['check']}: {c['detail']}" for c in checks if not c["passed"]]
     all_passed = len(warnings) == 0
     if not reconciled:
         raise ValueError(f"Report export blocked: record reconciliation mismatch ({checks[0]['detail']}).")
+    if not disk_raw_ok or not disk_clean_ok:
+        raise ValueError(f"Report export blocked: saved file row count mismatch ({'; '.join(warnings)}).")
 
     return {
         "status": "VERIFIED (PASS)" if all_passed else f"WARNING ({len(warnings)} issue(s))",
@@ -365,7 +380,7 @@ def generate_pdf_report(analysis: AnalysisRun, dataset: Dataset) -> str:
 
 
 def generate_excel_report(analysis: AnalysisRun, dataset: Dataset) -> str:
-    validate_report_consistency(analysis, dataset)
+    validation = validate_report_consistency(analysis, dataset)
     settings = get_settings()
     output_path = settings.storage_path / "reports" / f"Ready_Analyst_Report_{analysis.id[:8]}.xlsx"
     wb = Workbook()
@@ -382,6 +397,7 @@ def generate_excel_report(analysis: AnalysisRun, dataset: Dataset) -> str:
 
     rows = [
         ["Ready Analyst AI Report", dataset.name],
+        ["Report Validation Status", validation["status"]],
         ["Detected Domain", analysis.detected_domain],
         ["Data Quality Score", f"{analysis.data_quality_score}/100"],
         ["Original Rows", cleaning.get("rows_before", understanding.get("row_count", 0))],

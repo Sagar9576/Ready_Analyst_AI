@@ -45,6 +45,8 @@ def init_db():
         with engine.begin() as conn:
             if "is_running" not in existing_cols:
                 conn.execute(text("ALTER TABLE scheduled_jobs ADD COLUMN is_running BOOLEAN DEFAULT 0"))
+            if "lock_owner" not in existing_cols:
+                conn.execute(text("ALTER TABLE scheduled_jobs ADD COLUMN lock_owner VARCHAR(64)"))
             if "locked_until" not in existing_cols:
                 conn.execute(text("ALTER TABLE scheduled_jobs ADD COLUMN locked_until DATETIME"))
             if "retry_count" not in existing_cols:

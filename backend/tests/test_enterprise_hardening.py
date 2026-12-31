@@ -5,9 +5,9 @@ from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from app.database import SessionLocal, init_db
 from app.main import app
-from app.models import RevokedToken, ScheduledJob
-from app.routers.automation import execute_scheduled_job_sync, run_all_due_jobs_global
-from app.security import REVOKED_JTIS, neutralize_formula_cell, purge_expired_revoked_tokens
+from app.models import AnalysisRun, RevokedToken, ScheduledJob
+from app.routers.automation import execute_scheduled_job_sync, release_job_lock, renew_job_lease, run_all_due_jobs_global
+from app.security import neutralize_formula_cell, purge_expired_revoked_tokens
 
 init_db()
 client = TestClient(app)
@@ -28,9 +28,7 @@ def test_logout_revokes_jwt_token():
     headers, _ = _register("logout")
     assert client.get("/api/auth/me", headers=headers).status_code == 200
     assert client.post("/api/auth/logout", headers=headers).status_code == 200
-    # Simulate server restart / different worker by clearing in-memory set
-    REVOKED_JTIS.clear()
-    # Must STILL be rejected with 401 via persistent DB revoked_tokens table
+    # Zero in-memory revocation blocklist: DB revoked_tokens table enforces 401 across workers/restarts
     assert client.get("/api/auth/me", headers=headers).status_code == 401
 
 
@@ -188,12 +186,20 @@ def test_formula_injection_pdf_escaping_analytics_and_scheduler_alerts():
     try:
         j2 = db2.query(ScheduledJob).filter(ScheduledJob.id == job_id).first()
         j2.is_running = True
+        j2.lock_owner = "worker-A"
         j2.locked_until = datetime.now(timezone.utc) + timedelta(minutes=10)
         db2.commit()
-        skip_res = execute_scheduled_job_sync(db2, j2)
+        skip_res = execute_scheduled_job_sync(db2, j2, owner_token="worker-B")
         assert skip_res["status"] == "skipped_already_running"
 
-        # Simulate crashed worker with EXPIRED lease -> must recover and execute cleanly!
+        # Verify lease heartbeat renewal works ONLY for owner worker-A (simulates >15m job)
+        assert renew_job_lease(job_id, "worker-B") is False
+        assert renew_job_lease(job_id, "worker-A", lease_duration=timedelta(minutes=20)) is True
+
+        # Verify owner-only lock release: worker-B CANNOT release worker-A's lock!
+        assert release_job_lock(db2, job_id, "worker-B") is False
+
+        # Simulate crashed worker-A with EXPIRED lease -> must recover and execute cleanly!
         j2.locked_until = datetime.now(timezone.utc) - timedelta(minutes=5)
         j2.next_run_at = datetime.now(timezone.utc) - timedelta(minutes=5)
         db2.commit()
@@ -202,6 +208,23 @@ def test_formula_injection_pdf_escaping_analytics_and_scheduler_alerts():
 
     recovered_count = run_all_due_jobs_global()
     assert recovered_count >= 1
+
+    # Verify independent report validation blocks PDF & Excel (422) if stored row count mismatches disk!
+    db_tamp = SessionLocal()
+    try:
+        run_obj = db_tamp.query(AnalysisRun).filter(AnalysisRun.id == analysis_id).first()
+        orig_cleaning = dict(run_obj.cleaning_output)
+        tampered = dict(orig_cleaning)
+        tampered["rows_after"] = 99999
+        run_obj.cleaning_output = tampered
+        db_tamp.commit()
+        assert client.get(f"/api/reports/{analysis_id}/pdf", headers=headers).status_code == 422
+        assert client.get(f"/api/reports/{analysis_id}/excel", headers=headers).status_code == 422
+        # Restore valid cleaning_output
+        run_obj.cleaning_output = orig_cleaning
+        db_tamp.commit()
+    finally:
+        db_tamp.close()
 
     # Verify expired RevokedToken rows are automatically purged while active ones stay
     db3 = SessionLocal()

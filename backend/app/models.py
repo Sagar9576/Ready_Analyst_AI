@@ -221,6 +221,7 @@ class ScheduledJob(Base):
     quality_alert_threshold = Column(Float, default=80.0)
     is_active = Column(Boolean, default=True)
     is_running = Column(Boolean, default=False)
+    lock_owner = Column(String(64), nullable=True)
     locked_until = Column(DateTime(timezone=True), nullable=True)
     retry_count = Column(Integer, default=0)
     max_retries = Column(Integer, default=3)
@@ -254,3 +255,12 @@ class RevokedToken(Base):
     user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
     expires_at = Column(DateTime(timezone=True), nullable=True, index=True)
     revoked_at = Column(DateTime(timezone=True), default=utcnow)
+
+
+class AuthRateLimitEvent(Base):
+    """Shared DB-backed rate limit log (fallback when Redis is not running) for multi-worker consistency."""
+    __tablename__ = "auth_rate_limit_events"
+
+    id = Column(String(36), primary_key=True, default=new_uuid)
+    client_ip = Column(String(64), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
