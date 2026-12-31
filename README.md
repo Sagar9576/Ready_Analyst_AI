@@ -1,6 +1,6 @@
 # Ready Analyst AI
 
-> **Your Data. Your AI Analyst. Your Decisions.**
+> **From Raw Data to Real Intelligence**
 
 ![Python](https://img.shields.io/badge/Python-3.11+-314C3C?style=flat&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-174B3A?style=flat&logo=fastapi&logoColor=white)

@@ -315,7 +315,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="lg:col-span-5 space-y-6">
               <div className="cine-hero-reveal inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#C7D8C5]/60 border border-[#A6B49B]/50 text-[#174B3A] text-[11px] font-semibold uppercase tracking-[0.14em]">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#314C3C]" />
-                Your Data. Your AI Analyst. Your Decisions.
+                From Raw Data to Real Intelligence
               </div>
 
               <h1 className="cine-hero-reveal cine-hero-display text-[#242B25]">
@@ -989,7 +989,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           <div className="pt-8 border-t border-white/15 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#C7D8C5]">
             <span>Ready Analyst AI — Modern Editorial Intelligence</span>
-            <span>Your Data. Your AI Analyst. Your Decisions.</span>
+            <span>From Raw Data to Real Intelligence</span>
           </div>
         </div>
       </footer>
