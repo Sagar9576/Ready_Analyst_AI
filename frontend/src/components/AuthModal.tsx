@@ -27,7 +27,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [slowWakeup, setSlowWakeup] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!loading) {
+      setSlowWakeup(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlowWakeup(true), 3500);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -175,8 +185,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             )}
 
             <button type="submit" disabled={loading} className="btn-forest w-full py-2.5 text-sm disabled:opacity-50">
-              {loading ? 'Authenticating...' : mode === 'login' ? 'Sign In to Workspace' : 'Create Free Workspace'}
+              {loading ? (slowWakeup ? 'Waking up server...' : 'Authenticating...') : mode === 'login' ? 'Sign In to Workspace' : 'Create Free Workspace'}
             </button>
+
+            {slowWakeup && (
+              <div className="p-2.5 rounded-lg bg-[#E3EAE3] border border-[#C7D8C5] text-[11px] text-[#174B3A] text-center leading-relaxed">
+                Waking up the free-tier analytics server — first request after inactivity can take ~30 seconds.
+              </div>
+            )}
           </form>
         </div>
       </div>

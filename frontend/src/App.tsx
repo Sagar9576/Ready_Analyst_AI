@@ -227,6 +227,13 @@ function AppContent() {
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
   const [activeAnalysis, setActiveAnalysis] = useState<AnalysisDashboard | null>(null);
 
+  // Quietly pre-warm the Render free-tier backend on initial page load so it is ready before Sign In
+  useEffect(() => {
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      fetch(`${API_BASE}/health`, { method: 'GET' }).catch(() => {});
+    }
+  }, []);
+
   useEffect(() => {
     const token = localStorage.getItem('Ready Analyst_token');
     if (!token) {
