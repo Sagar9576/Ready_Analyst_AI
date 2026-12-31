@@ -3,20 +3,28 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models import User
+from app.models import RevokedToken, User
 from app.schemas import AuthResponse, UserLogin, UserOut, UserRegister
 from app.security import (
+    ALGORITHM,
     bearer_scheme,
     create_access_token,
+    create_refresh_token,
     enforce_auth_rate_limit,
     get_current_user,
     hash_password,
     revoke_token,
+    settings,
     validate_strong_password,
     verify_password,
 )
+from jose import JWTError, jwt
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str = Field(min_length=10, max_length=2000)
 
 
 class ChangePasswordRequest(BaseModel):
@@ -42,8 +50,9 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
     db.add(user)
     db.commit()
     db.refresh(user)
-    token = create_access_token(user.id, user.email, token_version=user.token_version or 1)
-    return AuthResponse(access_token=token, user=UserOut.model_validate(user))
+    token = create_access_token(user.id, user.email, token_version=user.token_version or 1, role=user.role or "analyst")
+    refresh = create_refresh_token(user.id, user.email, token_version=user.token_version or 1)
+    return AuthResponse(access_token=token, refresh_token=refresh, user=UserOut.model_validate(user))
 
 
 @router.post("/login", response_model=AuthResponse)
@@ -55,8 +64,35 @@ def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
         )
-    token = create_access_token(user.id, user.email, token_version=user.token_version or 1)
-    return AuthResponse(access_token=token, user=UserOut.model_validate(user))
+    token = create_access_token(user.id, user.email, token_version=user.token_version or 1, role=user.role or "analyst")
+    refresh = create_refresh_token(user.id, user.email, token_version=user.token_version or 1)
+    return AuthResponse(access_token=token, refresh_token=refresh, user=UserOut.model_validate(user))
+
+
+@router.post("/refresh", response_model=AuthResponse)
+def refresh_session(payload: RefreshRequest, db: Session = Depends(get_db)):
+    """Rotate refresh token and prevent replay/reuse via persistent DB revocation."""
+    try:
+        decoded = jwt.decode(payload.refresh_token, settings.secret_key, algorithms=[ALGORITHM])
+    except JWTError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired refresh token.")
+    if decoded.get("type") != "refresh":
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token is not a refresh token.")
+    jti = decoded.get("jti")
+    user_id = decoded.get("sub")
+    tv = int(decoded.get("tv", 1))
+    if not jti or not user_id or db.query(RevokedToken).filter(RevokedToken.jti == jti).first() is not None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token already used or revoked.")
+
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user or not user.is_active or int(user.token_version or 1) != tv:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User session invalid.")
+
+    # Revoke old refresh token immediately to block replay attacks
+    revoke_token(payload.refresh_token, db=db)
+    new_access = create_access_token(user.id, user.email, token_version=user.token_version or 1, role=user.role or "analyst")
+    new_refresh = create_refresh_token(user.id, user.email, token_version=user.token_version or 1)
+    return AuthResponse(access_token=new_access, refresh_token=new_refresh, user=UserOut.model_validate(user))
 
 
 @router.get("/me", response_model=UserOut)

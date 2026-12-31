@@ -21,18 +21,43 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 AUTH_RATE_LIMIT = 40
 AUTH_RATE_WINDOW_SEC = 60
+_REDIS_CLIENT = None
+_LUA_RATE_LIMIT = """
+local current = redis.call('INCR', KEYS[1])
+if current == 1 then
+  redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+end
+return current
+"""
+
+
+def get_redis_client():
+    """Reusable Redis client backed by a shared connection pool."""
+    global _REDIS_CLIENT
+    if _REDIS_CLIENT is None:
+        try:
+            import redis
+
+            _REDIS_CLIENT = redis.Redis.from_url(
+                settings.redis_url,
+                socket_connect_timeout=0.3,
+                socket_timeout=0.3,
+                max_connections=20,
+                decode_responses=True,
+            )
+        except Exception:
+            return None
+    return _REDIS_CLIENT
 
 
 def _try_redis_rate_limit(client_ip: str) -> Optional[bool]:
-    """Use Redis INCR+EXPIRE when Redis is installed & reachable; returns None if unavailable."""
+    """Atomic Redis rate limiting via Lua script (INCR + EXPIRE in one atomic operation)."""
+    client = get_redis_client()
+    if client is None:
+        return None
     try:
-        import redis  # type: ignore
-
-        r = redis.Redis.from_url(settings.redis_url, socket_connect_timeout=0.3, socket_timeout=0.3)
         key = f"ra:ratelimit:{client_ip}"
-        count = r.incr(key)
-        if count == 1:
-            r.expire(key, AUTH_RATE_WINDOW_SEC)
+        count = int(client.eval(_LUA_RATE_LIMIT, 1, key, AUTH_RATE_WINDOW_SEC))
         return count <= AUTH_RATE_LIMIT
     except Exception:
         return None
@@ -112,6 +137,7 @@ def create_access_token(
     user_id: str,
     email: str,
     token_version: int = 1,
+    role: str = "analyst",
     expires_delta: Optional[timedelta] = None,
 ) -> str:
     expire = datetime.now(timezone.utc) + (
@@ -120,11 +146,38 @@ def create_access_token(
     payload = {
         "sub": user_id,
         "email": email,
+        "role": role,
+        "type": "access",
         "tv": int(token_version),
         "jti": str(uuid.uuid4()),
         "exp": expire,
     }
     return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
+
+
+def create_refresh_token(user_id: str, email: str, token_version: int = 1) -> str:
+    expire = datetime.now(timezone.utc) + timedelta(days=7)
+    payload = {
+        "sub": user_id,
+        "email": email,
+        "type": "refresh",
+        "tv": int(token_version),
+        "jti": str(uuid.uuid4()),
+        "exp": expire,
+    }
+    return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
+
+
+def require_roles(*allowed_roles: str):
+    """Backend RBAC dependency enforcing allowed user roles (admin, analyst, viewer)."""
+    def _checker(current_user: User = Depends(get_current_user)) -> User:
+        if (current_user.role or "analyst") not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Role '{current_user.role}' is not authorized for this action.",
+            )
+        return current_user
+    return _checker
 
 
 def purge_expired_revoked_tokens(db: Session) -> int:

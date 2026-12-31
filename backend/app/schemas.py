@@ -18,6 +18,7 @@ class UserOut(BaseModel):
     id: str
     email: str
     full_name: str
+    role: str = "analyst"
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -25,6 +26,7 @@ class UserOut(BaseModel):
 
 class AuthResponse(BaseModel):
     access_token: str
+    refresh_token: Optional[str] = None
     token_type: str = "bearer"
     user: UserOut
 

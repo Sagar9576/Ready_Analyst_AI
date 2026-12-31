@@ -94,15 +94,14 @@ def execute_scheduled_job_sync(db: Session, job: ScheduledJob, owner_token: str 
     db.refresh(job)
 
     heartbeat = _LeaseHeartbeat(job.id, worker_id)
-    heartbeat.start()
-
-    run = AnalysisRun(dataset_id=job.dataset_id, user_id=job.user_id, status="pending", progress_percent=0)
-    db.add(run)
-    db.commit()
-    db.refresh(run)
-    orchestrator.initialize_logs(db, run)
-
+    run = None
     try:
+        heartbeat.start()
+        run = AnalysisRun(dataset_id=job.dataset_id, user_id=job.user_id, status="pending", progress_percent=0)
+        db.add(run)
+        db.commit()
+        db.refresh(run)
+        orchestrator.initialize_logs(db, run)
         orchestrator.run_workflow(run.id)
         db.refresh(run)
         done_at = datetime.now(timezone.utc)

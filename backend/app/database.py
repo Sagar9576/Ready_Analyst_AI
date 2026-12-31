@@ -38,6 +38,8 @@ def init_db():
     if "users" in inspector.get_table_names():
         user_cols = {c["name"] for c in inspector.get_columns("users")}
         with engine.begin() as conn:
+            if "role" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN role VARCHAR(32) DEFAULT 'analyst' NOT NULL"))
             if "token_version" not in user_cols:
                 conn.execute(text("ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 1 NOT NULL"))
     if "scheduled_jobs" in inspector.get_table_names():
