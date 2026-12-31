@@ -60,78 +60,51 @@ const CHAPTERS = [
 
 const NAV_LINKS = [
   { id: 'transform', label: 'Transformation' },
-  { id: 'agents', label: '4 Agents · 7 Steps' },
+  { id: 'agents', label: '4 AI Agents' },
   { id: 'dashboards', label: 'Dashboard Studio' },
   { id: 'industries', label: 'Industries' },
   { id: 'ai-analyst', label: 'AI Analyst' },
 ];
 
 /* --------------------------------------------------------------------------
-   4 AI AGENTS EXECUTING ALL 7 ANALYTICAL STAGES
+   4 AUTONOMOUS AI AGENTS JOURNEY DATA
    -------------------------------------------------------------------------- */
 const PIPELINE_STAGES = [
   {
     num: '01',
-    agent: 'Agent 1 · DataPrepAgent',
-    name: 'Data Understanding',
-    short: 'Understand',
+    agent: 'DataPrepAgent',
+    name: 'Data Understanding & Cleaning',
+    short: 'DataPrepAgent',
     input: 'Raw CSV / Excel / SQLite (1,785 rows × 100 cols)',
-    action: 'Profiles column schemas, semantic types, keys, dates & business domain.',
-    output: 'Domain: Sales & E-Commerce · 14 KPIs mapped',
+    action: 'Profiles column schemas, detects business domain, removes exact duplicates, imputes nulls, and flags IQR outliers while preserving the original file.',
+    output: 'Domain mapped · Original upload preserved · Quality 96.4/100',
   },
   {
     num: '02',
-    agent: 'Agent 1 · DataPrepAgent',
-    name: 'Data Cleaning',
-    short: 'Clean',
-    input: '1,420 missing cells · 63 exact duplicates · 14 IQR outliers',
-    action: 'Deduplicates safely, imputes numeric/categorical nulls, flags outliers.',
-    output: 'Original upload preserved · Quality 96.4/100',
+    agent: 'TransformEDAAgent',
+    name: 'Transformation & EDA',
+    short: 'TransformEDAAgent',
+    input: 'Audited analytical table with mixed dates & categories',
+    action: 'Standardizes ISO dates, normalizes categories, engineers KPI features, and computes distributions, quartiles & longitudinal trends.',
+    output: '34 deterministic transformations · 12-period trends verified',
   },
   {
     num: '03',
-    agent: 'Agent 2 · TransformEDAAgent',
-    name: 'Data Transformation',
-    short: 'Transform',
-    input: 'Mixed date strings & inconsistent channel casing',
-    action: 'Standardizes ISO dates, normalizes categories, engineers profit margin.',
-    output: '34 deterministic transformations logged',
+    agent: 'StatsVizAgent',
+    name: 'Statistics & Visualization',
+    short: 'StatsVizAgent',
+    input: 'Clean numeric & categorical feature pairs',
+    action: 'Runs Pearson/Spearman correlations, ANOVA, t-tests & effect sizes, then builds Ready Dash KPIs, slicers & domain-appropriate charts.',
+    output: 'Units ↔ Profit r = 0.93 (p < 0.001) · 9 Ready Dash visuals',
   },
   {
     num: '04',
-    agent: 'Agent 2 · TransformEDAAgent',
-    name: 'Exploratory Analysis',
-    short: 'EDA',
-    input: 'Audited analytical table (zero silent exclusions)',
-    action: 'Computes distributions, quartiles, cohort shares & monthly trends.',
-    output: '4 key findings & 12-period trend verified',
-  },
-  {
-    num: '05',
-    agent: 'Agent 3 · StatsVizAgent',
-    name: 'Statistical Analysis',
-    short: 'Statistics',
-    input: 'Numeric & categorical feature pairs',
-    action: 'Runs Pearson/Spearman correlations, ANOVA, t-tests & effect sizes.',
-    output: 'Units ↔ Profit r = 0.93 (p < 0.001)',
-  },
-  {
-    num: '06',
-    agent: 'Agent 3 · StatsVizAgent',
-    name: 'Visualization Engine',
-    short: 'Visualize',
-    input: 'Semantic column roles & verified statistical drivers',
-    action: 'Builds Ready Dash KPIs, slicers, cross-filters & domain charts.',
-    output: '9 interactive visuals pinned to Ready Dash',
-  },
-  {
-    num: '07',
-    agent: 'Agent 4 · InsightReportAgent',
-    name: 'Insight Reporting',
-    short: 'Report',
+    agent: 'InsightReportAgent',
+    name: 'Insights & Executive Reporting',
+    short: 'InsightReportAgent',
     input: 'Reconciled audit trail & validated visual outputs',
-    action: 'Generates executive brief, action plan & validated PDF/Excel exports.',
-    output: '10-section Executive PDF & Excel ready',
+    action: 'Synthesizes executive findings, prioritized business recommendations, and validated multi-page PDF & Excel reports.',
+    output: '10-section Executive PDF & Excel ready for leadership',
   },
 ];
 
@@ -916,7 +889,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     Modern Editorial Intelligence
                   </div>
                   <div className="text-xs font-medium text-[#5B6A62] mt-1">
-                    4 AI Agents · 7 Analytical Stages & Ready Dash BI
+                    4 Autonomous AI Agents & Ready Dash BI
                   </div>
                 </div>
               </div>
@@ -1154,7 +1127,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* ====================================================================
-          02 — 4 AI AGENTS EXECUTING ALL 7 STAGES (#F5F2EA Warm Ivory)
+          02 — 4 AUTONOMOUS AI AGENTS JOURNEY (#F5F2EA Warm Ivory)
          ==================================================================== */}
       <section
         id="agents"
@@ -1164,12 +1137,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="cp-reveal flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl space-y-3">
               <div className="text-[11px] font-mono font-bold uppercase tracking-[0.2em] text-[#174B3A]">
-                02 — The AI Engine · 4 Agents · 7 Steps
+                02 — The AI Engine · 4 Autonomous Agents
               </div>
               <h2 className="cine-section-display text-[#25352D]">
                 Four AI agents.
                 <br />
-                <span className="italic text-[#174B3A]">Seven complete stages.</span>
+                <span className="italic text-[#174B3A]">One autonomous workflow.</span>
               </h2>
             </div>
 
@@ -1187,30 +1160,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 {agentsAutoPlay ? 'Pause Journey' : 'Resume Journey'}
               </button>
               <span className="text-xs font-mono text-[#5B6A62] px-3 py-2 rounded-lg bg-[#E3EAE3]">
-                Step {activeAgentIdx + 1} / {PIPELINE_STAGES.length}
+                Agent {activeAgentIdx + 1} / {PIPELINE_STAGES.length}
               </span>
             </div>
           </div>
 
           <div className="cp-reveal space-y-6">
             <div className="relative pt-4 pb-2">
-              <div className="hidden md:block absolute top-[26px] left-[4%] right-[4%] h-1 rounded-full bg-[#D9E1DA]" />
+              <div className="hidden md:block absolute top-[26px] left-[8%] right-[8%] h-1 rounded-full bg-[#D9E1DA]" />
               <div
-                className="hidden md:block absolute top-[26px] left-[4%] h-1 rounded-full bg-gradient-to-r from-[#4D8B72] to-[#174B3A] transition-all duration-500 ease-out"
-                style={{ width: `${(activeAgentIdx / (PIPELINE_STAGES.length - 1)) * 92}%` }}
+                className="hidden md:block absolute top-[26px] left-[8%] h-1 rounded-full bg-gradient-to-r from-[#4D8B72] to-[#174B3A] transition-all duration-500 ease-out"
+                style={{ width: `${(activeAgentIdx / (PIPELINE_STAGES.length - 1)) * 84}%` }}
               />
               <div
                 ref={agentPulseRef}
                 aria-hidden="true"
                 className="hidden md:flex items-center justify-center absolute top-[18px] w-5 h-5 rounded-full bg-[#D8A76A] ring-4 ring-[#174B3A]/20 shadow-md transition-all duration-500 ease-out pointer-events-none"
                 style={{
-                  left: `calc(${4 + (activeAgentIdx / (PIPELINE_STAGES.length - 1)) * 92}% - 10px)`,
+                  left: `calc(${8 + (activeAgentIdx / (PIPELINE_STAGES.length - 1)) * 84}% - 10px)`,
                 }}
               >
                 <span className="w-2 h-2 rounded-full bg-[#174B3A]" />
               </div>
 
-              <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2.5 pt-5">
+              <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5 pt-5">
                 {PIPELINE_STAGES.map((a, idx) => {
                   const active = activeAgentIdx === idx;
                   const done = idx < activeAgentIdx;
@@ -1222,7 +1195,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         setActiveAgentIdx(idx);
                         setAgentsAutoPlay(false);
                       }}
-                      className={`text-left p-3.5 rounded-xl border transition-all duration-300 ${
+                      className={`text-left p-4 rounded-xl border transition-all duration-300 ${
                         active
                           ? 'bg-[#174B3A] border-[#174B3A] text-white shadow-editorial -translate-y-1'
                           : done
@@ -1231,22 +1204,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       }`}
                     >
                       <div className="flex items-center justify-between">
-                        <span className={`font-serifDisplay text-xl ${active ? 'text-[#D8A76A]' : 'text-[#174B3A]'}`}>
+                        <span className={`font-serifDisplay text-2xl ${active ? 'text-[#D8A76A]' : 'text-[#174B3A]'}`}>
                           {a.num}
                         </span>
                         <CheckCircle2
-                          className={`w-3.5 h-3.5 ${
+                          className={`w-4 h-4 ${
                             active ? 'text-[#C7D8C5]' : done ? 'text-[#26845A]' : 'text-[#C8D4CA]'
                           }`}
                         />
                       </div>
-                      <div className="mt-1 font-display text-xs font-bold leading-snug">{a.short}</div>
+                      <div className="mt-1.5 font-display text-sm font-bold leading-snug">{a.agent}</div>
                       <div
-                        className={`mt-1 text-[10px] font-mono truncate ${
+                        className={`mt-1 text-xs leading-snug ${
                           active ? 'text-[#C7D8C5]' : 'text-[#5B6A62]'
                         }`}
                       >
-                        {a.agent.split(' · ')[0]}
+                        {a.name}
                       </div>
                     </button>
                   );
@@ -1257,7 +1230,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="rounded-2xl bg-[#174B3A] text-white p-6 sm:p-8 shadow-editorial-lg grid lg:grid-cols-12 gap-6 items-center">
               <div className="lg:col-span-5 space-y-2">
                 <div className="font-mono text-xs uppercase tracking-[0.18em] text-[#D8A76A]">
-                  Step {PIPELINE_STAGES[activeAgentIdx].num} / 07 · {PIPELINE_STAGES[activeAgentIdx].agent}
+                  Agent {PIPELINE_STAGES[activeAgentIdx].num} / 04 · {PIPELINE_STAGES[activeAgentIdx].agent}
                 </div>
                 <h3 className="font-serifDisplay text-3xl sm:text-4xl text-white">
                   {PIPELINE_STAGES[activeAgentIdx].name}
@@ -1267,7 +1240,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
               <div className="lg:col-span-7 grid sm:grid-cols-2 gap-4">
                 <div className="p-4 rounded-xl bg-white/10 border border-white/15 space-y-1.5">
-                  <div className="text-[10px] font-mono uppercase tracking-wider text-[#C7D8C5]">Stage Input</div>
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-[#C7D8C5]">Agent Input</div>
                   <div className="text-xs sm:text-sm font-medium text-white">
                     {PIPELINE_STAGES[activeAgentIdx].input}
                   </div>
