@@ -426,18 +426,17 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                     </option>
                   ))}
                 </select>
-                {activeDashboardId && (
-                  <button
-                    type="button"
-                    onClick={handleDeleteDashboard}
-                    title="Delete selected saved dashboard"
-                    aria-label="Delete saved dashboard"
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#C65C55]/35 bg-[#C65C55]/12 text-[#8C2F2A] hover:bg-[#C65C55]/20 text-xs font-semibold transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Delete
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={handleDeleteDashboard}
+                  disabled={!activeDashboardId}
+                  title={activeDashboardId ? 'Delete selected saved dashboard' : 'Select a saved dashboard from the dropdown to delete'}
+                  aria-label="Delete saved dashboard"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#C65C55]/35 bg-[#C65C55]/12 text-[#8C2F2A] hover:bg-[#C65C55]/20 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete
+                </button>
               </div>
             )}
             <input
