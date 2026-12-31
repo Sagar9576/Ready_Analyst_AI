@@ -17,6 +17,7 @@ import { DataExplorer } from '../components/DataExplorer';
 import { DynamicChart } from '../components/DynamicChart';
 import { KpiCard } from '../components/KpiCard';
 import { api } from '../lib/api';
+import { useTheme } from '../lib/theme';
 import type { AnalysisDashboard } from '../types';
 
 interface OverviewPageProps {
@@ -26,6 +27,7 @@ interface OverviewPageProps {
 }
 
 export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload, onOpenChat }) => {
+  const { profile } = useTheme();
   const [section, setSection] = useState<'insights' | 'charts' | 'quality' | 'explorer'>('insights');
   if (!analysis) {
     return (
@@ -55,7 +57,22 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ analysis, onGoUpload
   const rowsRemoved = Math.max(0, (cleaning?.rows_before ?? kpis.total_records) - (cleaning?.rows_after ?? kpis.cleaned_records));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 ra-page-enter">
+      {/* Experience Profile Guidance Strip (Presentation only) */}
+      {profile === 'beginner' && (
+        <div className="p-3.5 rounded-xl bg-emerald-500/12 border border-emerald-500/30 flex items-center justify-between gap-3 text-xs">
+          <span className="text-ra-text">
+            <strong className="text-emeraldBrand-primary">Beginner Guided Mode:</strong> Start with the KPI cards below, then explore AI Insights or click <em>Ask AI Analyst</em> to ask questions in plain English.
+          </span>
+        </div>
+      )}
+      {profile === 'executive' && (
+        <div className="p-3.5 rounded-xl bg-ra-surface border border-ra-border flex items-center justify-between gap-3 text-xs">
+          <span className="text-ra-textSecondary">
+            <strong className="text-emeraldBrand-primary">Executive Brief View:</strong> Focused on KPI attainment, risk indicators, and exportable executive PDF/Excel summaries.
+          </span>
+        </div>
+      )}
       {/* Header Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>

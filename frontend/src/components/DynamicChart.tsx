@@ -16,18 +16,28 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { CHART_PALETTE, getChartTheme, useTheme } from '../lib/theme';
 import type { ChartSpec } from '../types';
 
-const PALETTE = ['#2563eb', '#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
-
 export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
+  const { resolvedTheme } = useTheme();
+  const ct = getChartTheme(resolvedTheme);
+
   if (!spec.data || spec.data.length === 0) return null;
 
+  const tooltipStyle = {
+    backgroundColor: ct.tooltipBg,
+    borderColor: ct.tooltipBorder,
+    borderRadius: '10px',
+    color: ct.tooltipText,
+    fontSize: '12px',
+  };
+
   return (
-    <div className="card-surface p-5 flex flex-col">
+    <div className="card-surface p-5 flex flex-col hover:border-emeraldBrand-primary/35 transition-colors">
       <div className="mb-4">
-        <h3 className="text-sm font-semibold text-slate-900">{spec.title}</h3>
-        <p className="text-xs text-slate-500 mt-0.5">{spec.subtitle}</p>
+        <h3 className="text-sm font-semibold text-ra-text">{spec.title}</h3>
+        <p className="text-xs text-ra-textSecondary mt-0.5">{spec.subtitle}</p>
       </div>
 
       <div className="h-64 w-full">
@@ -36,25 +46,35 @@ export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
             <AreaChart data={spec.data}>
               <defs>
                 <linearGradient id={`grad-${spec.id}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#2563eb" stopOpacity={0.25} />
-                  <stop offset="95%" stopColor="#2563eb" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor={ct.primarySeries} stopOpacity={0.3} />
+                  <stop offset="95%" stopColor={ct.primarySeries} stopOpacity={0.02} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey={spec.x_key} tick={{ fontSize: 11, fill: '#64748b' }} />
-              <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
-              <Tooltip />
-              <Legend />
-              <Area type="monotone" dataKey={spec.y_keys[0]} stroke="#2563eb" strokeWidth={2} fill={`url(#grad-${spec.id})`} />
+              <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
+              <XAxis dataKey={spec.x_key} tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
+              <YAxis tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Legend wrapperStyle={{ fontSize: '12px', color: ct.tick }} />
+              <Area
+                type="monotone"
+                dataKey={spec.y_keys[0]}
+                stroke={ct.primarySeries}
+                strokeWidth={2.2}
+                fill={`url(#grad-${spec.id})`}
+              />
             </AreaChart>
           ) : spec.type === 'bar' || spec.type === 'histogram' ? (
             <BarChart data={spec.data}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey={spec.x_key} tick={{ fontSize: 11, fill: '#64748b' }} />
-              <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
-              <Tooltip />
-              <Legend />
-              <Bar dataKey={spec.y_keys[0]} fill={spec.type === 'histogram' ? '#6366f1' : '#2563eb'} radius={[6, 6, 0, 0]} />
+              <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
+              <XAxis dataKey={spec.x_key} tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
+              <YAxis tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Legend wrapperStyle={{ fontSize: '12px', color: ct.tick }} />
+              <Bar
+                dataKey={spec.y_keys[0]}
+                fill={spec.type === 'histogram' ? CHART_PALETTE[1] : ct.primarySeries}
+                radius={[6, 6, 0, 0]}
+              />
             </BarChart>
           ) : spec.type === 'pie' ? (
             <PieChart>
@@ -69,30 +89,30 @@ export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
                 paddingAngle={2}
               >
                 {spec.data.map((_, idx) => (
-                  <Cell key={idx} fill={PALETTE[idx % PALETTE.length]} />
+                  <Cell key={idx} fill={CHART_PALETTE[idx % CHART_PALETTE.length]} />
                 ))}
               </Pie>
-              <Tooltip />
-              <Legend />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Legend wrapperStyle={{ fontSize: '12px', color: ct.tick }} />
             </PieChart>
           ) : spec.type === 'scatter' ? (
             <ScatterChart>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis type="number" dataKey="x" name={spec.x_label} tick={{ fontSize: 11, fill: '#64748b' }} />
-              <YAxis type="number" dataKey="y" name={spec.y_label} tick={{ fontSize: 11, fill: '#64748b' }} />
-              <Tooltip cursor={{ strokeDasharray: '3 3' }} />
-              <Scatter name={`${spec.x_label} vs ${spec.y_label}`} data={spec.data} fill="#2563eb" />
+              <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
+              <XAxis type="number" dataKey="x" name={spec.x_label} tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
+              <YAxis type="number" dataKey="y" name={spec.y_label} tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
+              <Tooltip cursor={{ strokeDasharray: '3 3' }} contentStyle={tooltipStyle} />
+              <Scatter name={`${spec.x_label} vs ${spec.y_label}`} data={spec.data} fill={ct.primarySeries} />
             </ScatterChart>
           ) : (
             <BarChart data={spec.data}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="metric" tick={{ fontSize: 11, fill: '#64748b' }} />
-              <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
-              <Tooltip />
-              <Legend />
-              <Bar dataKey="q25" fill="#94a3b8" name="Q1 (25%)" />
-              <Bar dataKey="median" fill="#2563eb" name="Median" />
-              <Bar dataKey="q75" fill="#6366f1" name="Q3 (75%)" />
+              <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
+              <XAxis dataKey="metric" tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
+              <YAxis tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Legend wrapperStyle={{ fontSize: '12px', color: ct.tick }} />
+              <Bar dataKey="q25" fill={CHART_PALETTE[6]} name="Q1 (25%)" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="median" fill={CHART_PALETTE[0]} name="Median" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="q75" fill={CHART_PALETTE[1]} name="Q3 (75%)" radius={[4, 4, 0, 0]} />
             </BarChart>
           )}
         </ResponsiveContainer>
