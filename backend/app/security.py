@@ -2,10 +2,13 @@ import hashlib
 import hmac
 import re
 import secrets
+import time
+import uuid
+from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Optional
-from fastapi import Depends, HTTPException, status
+from typing import Deque, Dict, Optional, Set
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
@@ -17,6 +20,27 @@ settings = get_settings()
 ALGORITHM = "HS256"
 ALLOWED_EXTENSIONS = {".csv", ".xlsx", ".xls", ".json"}
 bearer_scheme = HTTPBearer(auto_error=False)
+
+# In-memory JWT revocation blocklist (jti) and sliding-window auth rate limiter
+REVOKED_JTIS: Set[str] = set()
+_AUTH_ATTEMPTS: Dict[str, Deque[float]] = defaultdict(deque)
+AUTH_RATE_LIMIT = 30
+AUTH_RATE_WINDOW_SEC = 60.0
+
+
+def enforce_auth_rate_limit(request: Request) -> None:
+    """Sliding-window rate limiter on authentication endpoints (per client IP)."""
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    bucket = _AUTH_ATTEMPTS[client_ip]
+    while bucket and (now - bucket[0]) > AUTH_RATE_WINDOW_SEC:
+        bucket.popleft()
+    if len(bucket) >= AUTH_RATE_LIMIT:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many authentication attempts. Please wait a minute and try again.",
+        )
+    bucket.append(now)
 
 
 def hash_password(password: str) -> str:
@@ -55,8 +79,18 @@ def create_access_token(user_id: str, email: str, expires_delta: Optional[timede
     expire = datetime.now(timezone.utc) + (
         expires_delta or timedelta(minutes=settings.access_token_expire_minutes)
     )
-    payload = {"sub": user_id, "email": email, "exp": expire}
+    payload = {"sub": user_id, "email": email, "jti": str(uuid.uuid4()), "exp": expire}
     return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
+
+
+def revoke_token(token: str) -> None:
+    try:
+        payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
+        jti = payload.get("jti")
+        if jti:
+            REVOKED_JTIS.add(jti)
+    except JWTError:
+        pass
 
 
 def sanitize_filename(filename: str) -> str:
@@ -86,19 +120,30 @@ def validate_upload_file(filename: str, size_bytes: int) -> str:
     return ext.lstrip(".")
 
 
-def get_or_create_demo_user(db: Session) -> User:
-    demo_email = "analyst@Ready Analyst.ai"
-    user = db.query(User).filter(User.email == demo_email).first()
-    if not user:
-        user = User(
-            email=demo_email,
-            full_name="Ready Analyst Workspace",
-            hashed_password=hash_password("Ready Analyst-demo-2026"),
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-    return user
+def validate_file_content(file_type: str, header_bytes: bytes) -> None:
+    """Validate actual file magic bytes / content structure, not just filename extension."""
+    if not header_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if file_type == "xlsx":
+        if not header_bytes.startswith(b"PK\x03\x04"):
+            raise HTTPException(status_code=400, detail="Invalid XLSX file content (missing ZIP/OOXML signature).")
+    elif file_type == "xls":
+        if not header_bytes.startswith(b"\xd0\xcf\x11\xe0"):
+            raise HTTPException(status_code=400, detail="Invalid XLS file content (missing OLE2 signature).")
+    elif file_type == "json":
+        stripped = header_bytes.lstrip()
+        if not (stripped.startswith(b"{") or stripped.startswith(b"[")):
+            raise HTTPException(status_code=400, detail="Invalid JSON file content (must start with '{' or '[').")
+    elif file_type == "csv":
+        if b"\x00" in header_bytes[:1024]:
+            raise HTTPException(status_code=400, detail="Invalid CSV file content (binary null bytes detected).")
+
+
+def neutralize_formula_cell(value):
+    """Prevent CSV / Excel formula injection (=, +, -, @, tab, CR) when exporting untrusted strings."""
+    if isinstance(value, str) and value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{value}"
+    return value
 
 
 def get_current_user(
@@ -114,8 +159,9 @@ def get_current_user(
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
         user_id: Optional[str] = payload.get("sub")
-        if not user_id:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token.")
+        jti: Optional[str] = payload.get("jti")
+        if not user_id or (jti and jti in REVOKED_JTIS):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token revoked or invalid.")
     except JWTError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token.")
 

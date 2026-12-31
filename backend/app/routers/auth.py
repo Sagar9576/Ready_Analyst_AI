@@ -1,10 +1,20 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import User
 from app.schemas import AuthResponse, UserLogin, UserOut, UserRegister
-from app.security import create_access_token, get_current_user, hash_password, validate_strong_password, verify_password
+from app.security import (
+    bearer_scheme,
+    create_access_token,
+    enforce_auth_rate_limit,
+    get_current_user,
+    hash_password,
+    revoke_token,
+    validate_strong_password,
+    verify_password,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
@@ -15,7 +25,8 @@ class ChangePasswordRequest(BaseModel):
 
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
-def register(payload: UserRegister, db: Session = Depends(get_db)):
+def register(payload: UserRegister, request: Request, db: Session = Depends(get_db)):
+    enforce_auth_rate_limit(request)
     existing = db.query(User).filter(User.email == payload.email.lower()).first()
     if existing:
         raise HTTPException(
@@ -36,7 +47,8 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=AuthResponse)
-def login(payload: UserLogin, db: Session = Depends(get_db)):
+def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
+    enforce_auth_rate_limit(request)
     user = db.query(User).filter(User.email == payload.email.lower()).first()
     if not user or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(
@@ -50,6 +62,16 @@ def login(payload: UserLogin, db: Session = Depends(get_db)):
 @router.get("/me", response_model=UserOut)
 def me(current_user: User = Depends(get_current_user)):
     return UserOut.model_validate(current_user)
+
+
+@router.post("/logout")
+def logout(
+    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    _current_user: User = Depends(get_current_user),
+):
+    if credentials and credentials.credentials:
+        revoke_token(credentials.credentials)
+    return {"status": "ok", "message": "Signed out and token invalidated."}
 
 
 @router.post("/change-password")

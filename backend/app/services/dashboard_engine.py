@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 import pandas as pd
 from app.models import Dataset
+from app.security import neutralize_formula_cell
 from app.services.file_processor import load_dataset, safe_to_python
 
 
@@ -107,7 +108,9 @@ def aggregate_visual_data(
 
 def export_filtered_csv_bytes(dataset: Dataset, filters: Optional[Dict[str, Any]]) -> bytes:
     df = load_active_dataframe(dataset)
-    filtered = apply_filters(df, filters)
+    filtered = apply_filters(df, filters).copy()
+    for col in filtered.select_dtypes(include=["object"]).columns:
+        filtered[col] = filtered[col].apply(neutralize_formula_cell)
     buf = io.StringIO()
     filtered.to_csv(buf, index=False)
     return buf.getvalue().encode("utf-8")

@@ -1,5 +1,6 @@
 import re
 import sqlite3
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 import numpy as np
@@ -31,10 +32,22 @@ def run_safe_sql(dataset: Dataset, query: str) -> Dict[str, Any]:
 
     df = _load_active_df(dataset)
     conn = sqlite3.connect(":memory:")
+    start_ts = time.monotonic()
+    timeout_sec = 5.0
+
+    def _timeout_guard():
+        return 1 if (time.monotonic() - start_ts) > timeout_sec else 0
+
     try:
         df.to_sql("data", conn, index=False, if_exists="replace")
+        conn.set_progress_handler(_timeout_guard, 10000)
         result_df = pd.read_sql_query(cleaned_q, conn)
+    except sqlite3.OperationalError as exc:
+        if "interrupted" in str(exc).lower():
+            raise ValueError("SQL query exceeded 5-second safety timeout.")
+        raise
     finally:
+        conn.set_progress_handler(None, 0)
         conn.close()
 
     rows = [
@@ -131,11 +144,35 @@ def compute_forecast(dataset: Dataset, analysis: AnalysisRun, periods: int = 6) 
             "upper": round(pred + margin, 2),
         })
 
+    # Backtest evaluation: Linear trend vs Naive last-value baseline
+    backtest = {"available": False}
+    if len(y) >= 4:
+        split = max(2, len(y) - 2)
+        tr_x, tr_y = np.arange(split, dtype=float), y[:split]
+        te_x, te_y = np.arange(split, len(y), dtype=float), y[split:]
+        b_slope, b_int = np.polyfit(tr_x, tr_y, 1)
+        lin_preds = b_slope * te_x + b_int
+        naive_preds = np.full_like(te_y, tr_y[-1])
+        lin_mae = float(np.mean(np.abs(te_y - lin_preds)))
+        naive_mae = float(np.mean(np.abs(te_y - naive_preds)))
+        nonzero = te_y != 0
+        lin_mape = float(np.mean(np.abs((te_y[nonzero] - lin_preds[nonzero]) / te_y[nonzero])) * 100) if np.any(nonzero) else 0.0
+        backtest = {
+            "available": True,
+            "holdout_periods": int(len(te_y)),
+            "linear_mae": round(lin_mae, 2),
+            "linear_mape_pct": round(lin_mape, 2),
+            "naive_baseline_mae": round(naive_mae, 2),
+            "beats_naive_baseline": bool(lin_mae <= naive_mae),
+        }
+
     return {
         "available": True,
         "metric": trend.get("metric", "Value"),
         "date_column": trend.get("date_column", "Date"),
         "slope_per_period": round(float(slope), 2),
+        "backtest": backtest,
+        "assumptions": "Linear trend extrapolation assumes steady rate of change; does not model abrupt seasonality shifts.",
         "series": history + future,
     }
 

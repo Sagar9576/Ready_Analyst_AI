@@ -219,7 +219,24 @@ class ScheduledJob(Base):
     cadence = Column(String(32), default="daily")  # daily, weekly, monthly
     quality_alert_threshold = Column(Float, default=80.0)
     is_active = Column(Boolean, default=True)
+    is_running = Column(Boolean, default=False)
     last_status = Column(String(32), default="idle")
+    last_error = Column(Text, nullable=True)
     last_run_at = Column(DateTime(timezone=True), nullable=True)
+    next_run_at = Column(DateTime(timezone=True), nullable=True)
     run_count = Column(Integer, default=0)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+
+class AlertRecord(Base):
+    """Persistent data quality and pipeline failure alerts."""
+    __tablename__ = "alert_records"
+
+    id = Column(String(36), primary_key=True, default=new_uuid)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    job_id = Column(String(36), ForeignKey("scheduled_jobs.id", ondelete="CASCADE"), nullable=True, index=True)
+    analysis_id = Column(String(36), ForeignKey("analysis_runs.id"), nullable=True, index=True)
+    severity = Column(String(16), default="warning")  # info, warning, critical
+    message = Column(Text, nullable=False)
+    is_acknowledged = Column(Boolean, default=False)
     created_at = Column(DateTime(timezone=True), default=utcnow)

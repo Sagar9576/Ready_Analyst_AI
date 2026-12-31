@@ -46,4 +46,8 @@ class Settings(BaseSettings):
 
 @lru_cache()
 def get_settings() -> Settings:
-    return Settings()
+    s = Settings()
+    if s.app_env.lower() == "production":
+        if not s.secret_key or "change" in s.secret_key.lower() or "dev" in s.secret_key.lower() or len(s.secret_key) < 32:
+            raise RuntimeError("Production requires a strong SECRET_KEY environment variable (>= 32 random chars).")
+    return s

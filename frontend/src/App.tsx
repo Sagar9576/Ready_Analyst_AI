@@ -78,7 +78,11 @@ export default function App() {
     }
   }, [user, activeAnalysisId, activeAnalysis, loadActiveAnalysis, loadAnalyses]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    const token = localStorage.getItem('Ready Analyst_token');
+    if (token) {
+      await fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+    }
     localStorage.removeItem('Ready Analyst_token');
     setUser(null);
     setAnalyses([]);

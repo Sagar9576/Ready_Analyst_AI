@@ -30,4 +30,17 @@ def get_db():
 
 def init_db():
     import app.models  # noqa: F401
+    from sqlalchemy import inspect, text
+
     Base.metadata.create_all(bind=engine)
+    # Non-destructive additive column migrations for existing SQLite databases
+    inspector = inspect(engine)
+    if "scheduled_jobs" in inspector.get_table_names():
+        existing_cols = {c["name"] for c in inspector.get_columns("scheduled_jobs")}
+        with engine.begin() as conn:
+            if "is_running" not in existing_cols:
+                conn.execute(text("ALTER TABLE scheduled_jobs ADD COLUMN is_running BOOLEAN DEFAULT 0"))
+            if "last_error" not in existing_cols:
+                conn.execute(text("ALTER TABLE scheduled_jobs ADD COLUMN last_error TEXT"))
+            if "next_run_at" not in existing_cols:
+                conn.execute(text("ALTER TABLE scheduled_jobs ADD COLUMN next_run_at DATETIME"))

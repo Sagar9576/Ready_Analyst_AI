@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.agents.orchestrator import orchestrator
@@ -8,11 +9,19 @@ from app.config import get_settings
 from app.database import get_db
 from app.models import AnalysisRun, Dataset, User
 from app.schemas import DatasetOut
-from app.security import get_current_user, sanitize_filename, validate_upload_file
-from app.services.file_processor import load_dataset, query_dataframe_page
+from app.security import get_current_user, sanitize_filename, validate_file_content, validate_upload_file
+from app.services.connectors import fetch_rest_json_dataframe
+from app.services.file_processor import load_dataset, query_dataframe_page, save_dataframe
 
 router = APIRouter(prefix="/api/datasets", tags=["Datasets"])
 settings = get_settings()
+STREAM_CHUNK_BYTES = 1024 * 1024  # 1 MB bounded chunks
+
+
+class RestImportRequest(BaseModel):
+    url: str = Field(min_length=8, max_length=2000)
+    name: Optional[str] = None
+    auto_analyze: bool = True
 
 
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
@@ -24,24 +33,47 @@ async def upload_dataset(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    content = await file.read()
-    file_type = validate_upload_file(file.filename or "dataset.csv", len(content))
+    # Bounded streaming upload (prevents unbounded RAM exhaustion) + content signature validation
     safe_name = sanitize_filename(file.filename or "dataset.csv")
+    ext_type = validate_upload_file(safe_name, 1)  # validate extension early
+    max_bytes = settings.max_upload_size_mb * 1024 * 1024
 
     dataset = Dataset(
         user_id=current_user.id,
         name=(name.strip() if name and name.strip() else Path(safe_name).stem),
         original_filename=safe_name,
-        file_type=file_type,
-        file_size_bytes=len(content),
+        file_type=ext_type,
+        file_size_bytes=0,
         original_path="",
     )
     db.add(dataset)
     db.flush()
 
     upload_path = settings.storage_path / "uploads" / f"{dataset.id}_{safe_name}"
-    with open(upload_path, "wb") as f:
-        f.write(content)
+    total_written = 0
+    first_chunk = b""
+    try:
+        with open(upload_path, "wb") as out_f:
+            while True:
+                chunk = await file.read(STREAM_CHUNK_BYTES)
+                if not chunk:
+                    break
+                if total_written == 0:
+                    first_chunk = chunk[:4096]
+                total_written += len(chunk)
+                if total_written > max_bytes:
+                    raise HTTPException(
+                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                        detail=f"File exceeds maximum allowed size of {settings.max_upload_size_mb} MB.",
+                    )
+                out_f.write(chunk)
+        file_type = validate_upload_file(safe_name, total_written)
+        validate_file_content(file_type, first_chunk)
+        dataset.file_size_bytes = total_written
+    except HTTPException:
+        upload_path.unlink(missing_ok=True)
+        db.rollback()
+        raise
 
     try:
         df = load_dataset(str(upload_path), file_type)
@@ -86,6 +118,52 @@ async def upload_dataset(
         "dataset": DatasetOut.model_validate(dataset),
         "analysis_id": analysis_id,
     }
+
+
+@router.post("/import-url", status_code=status.HTTP_201_CREATED)
+def import_from_rest_url(
+    payload: RestImportRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Authenticated, SSRF-hardened REST JSON API dataset connector."""
+    try:
+        df = fetch_rest_json_dataframe(payload.url)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    ds = Dataset(
+        user_id=current_user.id,
+        name=(payload.name.strip() if payload.name and payload.name.strip() else "REST API Dataset"),
+        original_filename="rest_import.csv",
+        file_type="csv",
+        file_size_bytes=0,
+        original_path="",
+        row_count=int(len(df)),
+        column_count=int(len(df.columns)),
+    )
+    db.add(ds)
+    db.flush()
+
+    upload_path = settings.storage_path / "uploads" / f"{ds.id}_rest_import.csv"
+    save_dataframe(df, upload_path)
+    ds.original_path = str(upload_path)
+    ds.file_size_bytes = upload_path.stat().st_size
+    db.commit()
+    db.refresh(ds)
+
+    analysis_id = None
+    if payload.auto_analyze:
+        run = AnalysisRun(dataset_id=ds.id, user_id=current_user.id, status="pending", progress_percent=0)
+        db.add(run)
+        db.commit()
+        db.refresh(run)
+        orchestrator.initialize_logs(db, run)
+        analysis_id = run.id
+        background_tasks.add_task(orchestrator.run_workflow, run.id)
+
+    return {"dataset": DatasetOut.model_validate(ds), "analysis_id": analysis_id}
 
 
 @router.get("", response_model=List[DatasetOut])

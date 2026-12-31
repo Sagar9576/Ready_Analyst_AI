@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Tuple
+from xml.sax.saxutils import escape as xml_escape
 import pandas as pd
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
@@ -13,7 +14,13 @@ from reportlab.lib.units import inch
 from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from app.config import get_settings
 from app.models import AnalysisRun, Dataset
+from app.security import neutralize_formula_cell
 from app.services.file_processor import load_dataset
+
+
+def _safe_p(text: Any) -> str:
+    """Escape untrusted XML/HTML characters before inserting into ReportLab Paragraph."""
+    return xml_escape(str(text if text is not None else ""))
 
 
 def validate_report_consistency(analysis: AnalysisRun, dataset: Dataset) -> Dict[str, Any]:
@@ -149,10 +156,10 @@ def generate_pdf_report(analysis: AnalysisRun, dataset: Dataset) -> str:
     # Title Header
     story.append(Paragraph("Ready Analyst AI — Executive Analytics Report", title_style))
     story.append(Paragraph(
-        f"<b>Dataset:</b> {dataset.name} ({dataset.original_filename}) &nbsp;|&nbsp; "
-        f"<b>Domain:</b> {analysis.detected_domain} &nbsp;|&nbsp; "
+        f"<b>Dataset:</b> {_safe_p(dataset.name)} ({_safe_p(dataset.original_filename)}) &nbsp;|&nbsp; "
+        f"<b>Domain:</b> {_safe_p(analysis.detected_domain)} &nbsp;|&nbsp; "
         f"<b>Generated:</b> {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}<br/>"
-        f"<b>Report Validation Status:</b> <font color='#047857'><b>{validation['status']}</b></font> &nbsp;|&nbsp; "
+        f"<b>Report Validation Status:</b> <font color='#047857'><b>{_safe_p(validation['status'])}</b></font> &nbsp;|&nbsp; "
         f"<b>Data Quality Score:</b> {analysis.data_quality_score}/100",
         body_style,
     ))
@@ -160,7 +167,7 @@ def generate_pdf_report(analysis: AnalysisRun, dataset: Dataset) -> str:
 
     # 1. Executive Summary
     story.append(Paragraph("1. Executive Summary", h1_style))
-    story.append(Paragraph(insights.get("executive_summary", "Autonomous analysis completed."), body_style))
+    story.append(Paragraph(_safe_p(insights.get("executive_summary", "Autonomous analysis completed.")), body_style))
 
     # 2. Dataset Profile
     story.append(Paragraph("2. Dataset Profile", h1_style))
@@ -232,7 +239,7 @@ def generate_pdf_report(analysis: AnalysisRun, dataset: Dataset) -> str:
         story.append(Spacer(1, 6))
 
     for item in insights.get("key_findings", []):
-        story.append(Paragraph(f"• <b>{item.get('title', '')}</b>: {item.get('detail', '')}", body_style))
+        story.append(Paragraph(f"• <b>{_safe_p(item.get('title', ''))}</b>: {_safe_p(item.get('detail', ''))}", body_style))
 
     # 5. Visualizations
     story.append(Paragraph("5. Visualizations &amp; Chart Audit", h1_style))
@@ -416,7 +423,7 @@ def generate_excel_report(analysis: AnalysisRun, dataset: Dataset) -> str:
             cell.fill = header_fill
             cell.font = header_font
         for _, row in df.iterrows():
-            ws4.append([None if pd.isna(v) else v for v in row.tolist()])
+            ws4.append([None if pd.isna(v) else neutralize_formula_cell(v) for v in row.tolist()])
 
     wb.save(str(output_path))
     return str(output_path)
