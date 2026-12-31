@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   ExternalLink,
   MessageSquareText,
-  SlidersHorizontal,
 } from 'lucide-react';
 import {
   Area,
@@ -175,12 +174,12 @@ const AI_DEMO_CHART = [
 ];
 
 const BUILDER_SAMPLE_DATA = [
-  { month: 'Jan', revenue: 420, profit: 118, region: 'North' },
-  { month: 'Feb', revenue: 465, profit: 132, region: 'South' },
-  { month: 'Mar', revenue: 518, profit: 149, region: 'North' },
-  { month: 'Apr', revenue: 492, profit: 138, region: 'South' },
-  { month: 'May', revenue: 584, profit: 171, region: 'North' },
-  { month: 'Jun', revenue: 642, profit: 194, region: 'South' },
+  { month: 'Jan', north_rev: 230, south_rev: 190, north_prof: 68, south_prof: 50 },
+  { month: 'Feb', north_rev: 245, south_rev: 220, north_prof: 74, south_prof: 58 },
+  { month: 'Mar', north_rev: 288, south_rev: 230, north_prof: 89, south_prof: 60 },
+  { month: 'Apr', north_rev: 262, south_rev: 230, north_prof: 79, south_prof: 59 },
+  { month: 'May', north_rev: 324, south_rev: 260, north_prof: 102, south_prof: 69 },
+  { month: 'Jun', north_rev: 352, south_rev: 290, north_prof: 114, south_prof: 80 },
 ];
 
 export const LandingPage: React.FC<LandingPageProps> = ({
@@ -201,10 +200,28 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const domainData = DEMO_DASHBOARDS[activeDomain];
   const ct = EDITORIAL_CHART_THEME;
 
-  const filteredBuilderData =
-    builderRegion === 'All'
-      ? BUILDER_SAMPLE_DATA
-      : BUILDER_SAMPLE_DATA.filter((d) => d.region === builderRegion);
+  const filteredBuilderData = BUILDER_SAMPLE_DATA.map((d) => {
+    const rev =
+      builderRegion === 'North'
+        ? d.north_rev
+        : builderRegion === 'South'
+        ? d.south_rev
+        : d.north_rev + d.south_rev;
+    const prof =
+      builderRegion === 'North'
+        ? d.north_prof
+        : builderRegion === 'South'
+        ? d.south_prof
+        : d.north_prof + d.south_prof;
+    return {
+      month: d.month,
+      value: builderMetric === 'revenue' ? rev : prof,
+    };
+  });
+
+  const builderTotal = filteredBuilderData.reduce((s, x) => s + x.value, 0);
+  const builderAvg = Math.round(builderTotal / filteredBuilderData.length);
+  const builderPeak = filteredBuilderData.reduce((best, cur) => (cur.value > best.value ? cur : best), filteredBuilderData[0]);
 
   // Cohesive GSAP + ScrollTrigger entrance & scroll-reveal choreography
   useEffect(() => {
@@ -758,45 +775,54 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </h2>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] uppercase tracking-wider text-[#A6B49B] mr-1 inline-flex items-center gap-1">
-                <SlidersHorizontal className="w-3.5 h-3.5" /> Interactive Preview:
-              </span>
-              {(['bar', 'area'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setBuilderChartType(t)}
-                  className={`ra-pill px-3 py-1.5 text-xs capitalize ${builderChartType === t ? 'ra-pill-selected' : ''}`}
-                >
-                  {t} Chart
-                </button>
-              ))}
-              {(['revenue', 'profit'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setBuilderMetric(m)}
-                  className={`ra-pill px-3 py-1.5 text-xs capitalize ${builderMetric === m ? 'ra-pill-selected' : ''}`}
-                >
-                  {m}
-                </button>
-              ))}
-              {(['All', 'North', 'South'] as const).map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => setBuilderRegion(r)}
-                  className={`ra-pill px-3 py-1.5 text-xs ${builderRegion === r ? 'ra-pill-selected' : ''}`}
-                >
-                  {r}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#A6B49B]">Chart</span>
+                {(['bar', 'area'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-pressed={builderChartType === t}
+                    onClick={() => setBuilderChartType(t)}
+                    className={`ra-pill px-3 py-1.5 text-xs capitalize ${builderChartType === t ? 'ra-pill-selected' : ''}`}
+                  >
+                    {t} Chart
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#A6B49B]">Metric</span>
+                {(['revenue', 'profit'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={builderMetric === m}
+                    onClick={() => setBuilderMetric(m)}
+                    className={`ra-pill px-3 py-1.5 text-xs capitalize ${builderMetric === m ? 'ra-pill-selected' : ''}`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#A6B49B]">Region</span>
+                {(['All', 'North', 'South'] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    aria-pressed={builderRegion === r}
+                    onClick={() => setBuilderRegion(r)}
+                    className={`ra-pill px-3 py-1.5 text-xs ${builderRegion === r ? 'ra-pill-selected' : ''}`}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div className="cine-reveal rounded-2xl bg-[#F5F2EA] text-[#242B25] p-6 sm:p-8 shadow-editorial-lg">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#D9DBD2] mb-5">
+          <div className="cine-reveal rounded-2xl bg-[#F5F2EA] text-[#242B25] p-6 sm:p-8 shadow-editorial-lg space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#D9DBD2]">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <BarChart3 className="w-4 h-4 text-[#174B3A]" />
                 Monthly {builderMetric === 'revenue' ? 'Revenue ($K)' : 'Profit ($K)'} · Region: {builderRegion}
@@ -809,23 +835,83 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 Open Full Builder <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
+
+            {/* Live Reactive Summary Strip */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="p-3 rounded-xl bg-[#EDEBE3] border border-[#D9DBD2]">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#65736B]">
+                  6-Month Total ({builderMetric})
+                </div>
+                <div className="font-display text-xl font-bold text-[#242B25] tabular-nums mt-0.5">
+                  ${builderTotal.toLocaleString()}K
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#EDEBE3] border border-[#D9DBD2]">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#65736B]">
+                  Monthly Average
+                </div>
+                <div className="font-display text-xl font-bold text-[#242B25] tabular-nums mt-0.5">
+                  ${builderAvg.toLocaleString()}K
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#C7D8C5]/50 border border-[#A6B49B]">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#174B3A]">
+                  Peak Month
+                </div>
+                <div className="font-display text-xl font-bold text-[#174B3A] tabular-nums mt-0.5">
+                  {builderPeak.month} (${builderPeak.value}K)
+                </div>
+              </div>
+            </div>
+
             <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer key={`${builderChartType}-${builderMetric}-${builderRegion}`} width="100%" height="100%">
                 {builderChartType === 'bar' ? (
                   <BarChart data={filteredBuilderData}>
                     <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
                     <XAxis dataKey="month" tick={{ fontSize: 11, fill: ct.tick }} />
                     <YAxis tick={{ fontSize: 11, fill: ct.tick }} />
-                    <Tooltip />
-                    <Bar dataKey={builderMetric} fill="#314C3C" radius={[5, 5, 0, 0]} />
+                    <Tooltip
+                      formatter={(val: any) => [`$${val}K`, builderMetric === 'revenue' ? 'Revenue' : 'Profit']}
+                      contentStyle={{
+                        backgroundColor: ct.tooltipBg,
+                        borderColor: ct.tooltipBorder,
+                        color: ct.tooltipText,
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Bar
+                      dataKey="value"
+                      name={builderMetric === 'revenue' ? 'Revenue ($K)' : 'Profit ($K)'}
+                      fill={builderMetric === 'revenue' ? '#314C3C' : '#C58B35'}
+                      radius={[5, 5, 0, 0]}
+                    />
                   </BarChart>
                 ) : (
                   <AreaChart data={filteredBuilderData}>
                     <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
                     <XAxis dataKey="month" tick={{ fontSize: 11, fill: ct.tick }} />
                     <YAxis tick={{ fontSize: 11, fill: ct.tick }} />
-                    <Tooltip />
-                    <Area type="monotone" dataKey={builderMetric} stroke="#314C3C" strokeWidth={2.2} fill="#C7D8C5" />
+                    <Tooltip
+                      formatter={(val: any) => [`$${val}K`, builderMetric === 'revenue' ? 'Revenue' : 'Profit']}
+                      contentStyle={{
+                        backgroundColor: ct.tooltipBg,
+                        borderColor: ct.tooltipBorder,
+                        color: ct.tooltipText,
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="value"
+                      name={builderMetric === 'revenue' ? 'Revenue ($K)' : 'Profit ($K)'}
+                      stroke={builderMetric === 'revenue' ? '#314C3C' : '#C58B35'}
+                      strokeWidth={2.4}
+                      fill={builderMetric === 'revenue' ? '#C7D8C5' : '#E6B878'}
+                      fillOpacity={0.5}
+                    />
                   </AreaChart>
                 )}
               </ResponsiveContainer>
