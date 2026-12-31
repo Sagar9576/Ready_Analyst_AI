@@ -349,7 +349,7 @@ function AppContent() {
 
   return (
     <Routes>
-      {/* Public Landing Page */}
+      {/* Official Public Landing Page */}
       <Route
         path={PUBLIC_ROUTES.LANDING}
         element={
@@ -359,10 +359,6 @@ function AppContent() {
             onTryAiAnalyst={() => goToLogin(AI_ANALYST_ROUTE)}
             onRunDataset={() => goToLogin(APP_ROUTES.upload)}
             onOpenBuilder={() => goToLogin(APP_ROUTES.powerbi)}
-            onExploreDemo={() => {
-              const el = document.getElementById('dashboards');
-              if (el) el.scrollIntoView({ behavior: 'smooth' });
-            }}
           />
         }
       />
