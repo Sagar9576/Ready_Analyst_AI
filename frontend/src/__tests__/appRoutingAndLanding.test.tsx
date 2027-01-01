@@ -135,7 +135,7 @@ describe('Official LandingPage Interactions', () => {
     expect(screen.getAllByText(/96\.4 \/ 100/).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('dynamically recalculates Ready Dash KPIs when Region and Quarter filters change', () => {
+  it('dynamically recalculates Ready Dash KPIs and animates metrics/chart switches when filters change', () => {
     render(<LandingPage {...makeHandlers()} />);
 
     expect(screen.getByText('$3,157K')).toBeInTheDocument();
@@ -145,6 +145,17 @@ describe('Official LandingPage Interactions', () => {
     expect(screen.getByText('$734K')).toBeInTheDocument();
     expect(screen.getByText('$222K')).toBeInTheDocument();
     expect(screen.getByText('1,602')).toBeInTheDocument();
+
+    // Switch metrics (Revenue -> Profit -> Orders) and chart types (Area -> Bar -> Line)
+    fireEvent.click(screen.getByRole('button', { name: /^profit$/i }));
+    expect(screen.getByText(/Monthly Trend · Net Profit/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^orders$/i }));
+    expect(screen.getByText(/Monthly Trend · Order Volume/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^bar$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^line$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^area$/i }));
+    expect(screen.getByText(/Regional Mix · Order Volume/i)).toBeInTheDocument();
   });
 
   it('switches across all 6 industry domains including Entertainment and Cricket', () => {

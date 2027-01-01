@@ -379,48 +379,89 @@ const AI_PRESETS = [
 ];
 
 /* --------------------------------------------------------------------------
-   ANIMATED NUMBER HELPER (GSAP Tweened KPI Counter)
+   ANIMATED NUMBER HELPER (Zero-Rerender GSAP KPI Counter)
+   Counts smoothly from 0 -> target on initial viewport reveal, and smoothly
+   tweens previous -> next value on every filter/slicer change without React
+   re-renders (direct textContent update at 60 FPS).
    -------------------------------------------------------------------------- */
 const AnimatedMetric: React.FC<{
   value: number;
   prefix?: string;
   suffix?: string;
   decimals?: number;
-}> = ({ value, prefix = '', suffix = '', decimals = 0 }) => {
-  const [display, setDisplay] = useState(value);
-  const numRef = useRef({ val: value });
+}> = React.memo(({ value, prefix = '', suffix = '', decimals = 0 }) => {
+  const spanRef = useRef<HTMLSpanElement>(null);
+  const numRef = useRef({ val: 0 });
+  const hasEnteredRef = useRef(false);
+  const [inView, setInView] = useState(
+    () => typeof window === 'undefined' || typeof IntersectionObserver === 'undefined'
+  );
+
+  const formatValue = (n: number) =>
+    `${prefix}${decimals > 0 ? n.toFixed(decimals) : Math.round(n).toLocaleString()}${suffix}`;
 
   useEffect(() => {
+    if (inView) return;
+    const el = spanRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setInView(true);
+          obs.disconnect();
+        }
+      },
+      { threshold: 0.15 }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [inView]);
+
+  useEffect(() => {
+    const el = spanRef.current;
+    if (!el) return;
     const reduced =
       typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
-      numRef.current.val = value;
-      setDisplay(value);
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (reduced || !inView) {
+      if (reduced) {
+        numRef.current.val = value;
+        el.textContent = formatValue(value);
+      }
       return;
     }
+
+    const isFirstReveal = !hasEnteredRef.current;
+    hasEnteredRef.current = true;
+    if (isFirstReveal) {
+      numRef.current.val = 0;
+    }
+
     const tween = gsap.to(numRef.current, {
       val: value,
-      duration: 0.65,
+      duration: isFirstReveal ? 0.85 : 0.6,
       ease: 'power2.out',
-      onUpdate: () => setDisplay(numRef.current.val),
+      overwrite: 'auto',
+      onUpdate: () => {
+        if (spanRef.current) {
+          spanRef.current.textContent = formatValue(numRef.current.val);
+        }
+      },
     });
     return () => {
       tween.kill();
     };
-  }, [value]);
-
-  const formatted =
-    decimals > 0 ? display.toFixed(decimals) : Math.round(display).toLocaleString();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, inView, prefix, suffix, decimals]);
 
   return (
-    <span className="tabular-nums">
-      {prefix}
-      {formatted}
-      {suffix}
+    <span ref={spanRef} className="tabular-nums">
+      {formatValue(value)}
     </span>
   );
-};
+});
 
 /* ==========================================================================
    OFFICIAL READY ANALYST AI HOMEPAGE
@@ -588,6 +629,34 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               once: true,
             },
           });
+        });
+
+        gsap.from('.cp-dash-kpi', {
+          y: 22,
+          opacity: 0,
+          duration: 0.6,
+          stagger: 0.08,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: {
+            trigger: '#dashboards',
+            start: 'top 80%',
+            once: true,
+          },
+        });
+
+        gsap.from('.cp-dash-chart', {
+          y: 26,
+          opacity: 0,
+          duration: 0.68,
+          stagger: 0.12,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: {
+            trigger: '#dashboards',
+            start: 'top 76%',
+            once: true,
+          },
         });
 
         gsap.from('.cp-brand-reveal-item', {
@@ -1341,7 +1410,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
             <div className="p-5 sm:p-8 space-y-6 bg-[#FDFDFC]">
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] transition-transform hover:-translate-y-0.5">
+                <div className="cp-dash-kpi p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-editorial">
                   <div className="ra-meta">Filtered Revenue</div>
                   <div className="font-display text-2xl sm:text-3xl font-bold text-[#25352D] mt-1">
                     <AnimatedMetric value={filteredDashboard.totalRevenue} prefix="$" suffix="K" />
@@ -1351,7 +1420,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] transition-transform hover:-translate-y-0.5">
+                <div className="cp-dash-kpi p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-editorial">
                   <div className="ra-meta">Net Profit</div>
                   <div className="font-display text-2xl sm:text-3xl font-bold text-[#174B3A] mt-1">
                     <AnimatedMetric value={filteredDashboard.totalProfit} prefix="$" suffix="K" />
@@ -1361,7 +1430,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] transition-transform hover:-translate-y-0.5">
+                <div className="cp-dash-kpi p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-editorial">
                   <div className="ra-meta">Profit Margin</div>
                   <div className="font-display text-2xl sm:text-3xl font-bold text-[#25352D] mt-1">
                     <AnimatedMetric value={filteredDashboard.marginPct} suffix="%" decimals={1} />
@@ -1369,7 +1438,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <div className="text-xs font-medium text-[#2E8060] mt-0.5">Target benchmark ≥ 25%</div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] transition-transform hover:-translate-y-0.5">
+                <div className="cp-dash-kpi p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-editorial">
                   <div className="ra-meta">Total Orders</div>
                   <div className="font-display text-2xl sm:text-3xl font-bold text-[#25352D] mt-1">
                     <AnimatedMetric value={filteredDashboard.totalOrders} />
@@ -1379,7 +1448,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
 
               <div className="grid lg:grid-cols-12 gap-6">
-                <div className="lg:col-span-8 p-4 rounded-xl border border-[#D9E1DA] bg-white space-y-3">
+                <div className="cp-dash-chart lg:col-span-8 p-4 rounded-xl border border-[#D9E1DA] bg-white space-y-3 transition-shadow duration-200 hover:shadow-editorial">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 font-display text-sm font-bold text-[#25352D]">
                       <BarChart3 className="w-4 h-4 text-[#174B3A]" />
@@ -1400,13 +1469,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </div>
                 </div>
 
-                <div className="lg:col-span-4 p-4 rounded-xl border border-[#D9E1DA] bg-white space-y-3">
+                <div className="cp-dash-chart lg:col-span-4 p-4 rounded-xl border border-[#D9E1DA] bg-white space-y-3 transition-shadow duration-200 hover:shadow-editorial">
                   <div className="font-display text-sm font-bold text-[#25352D]">
                     Regional Mix · {metricMeta[studioMetric].label}
                   </div>
                   <div className="h-60 w-full">
                     <LazyChartSlot>
-                      <StudioRegionalChart metric={studioMetric} data={filteredDashboard.byRegion} />
+                      <StudioRegionalChart
+                        metric={studioMetric}
+                        data={filteredDashboard.byRegion}
+                        chartKey={`${studioMetric}-${regionFilter}-${quarterFilter}`}
+                      />
                     </LazyChartSlot>
                   </div>
                 </div>
