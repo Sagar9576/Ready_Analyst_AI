@@ -187,7 +187,7 @@ describe('App Routing & Authentication Guards', () => {
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(/FROM RAW DATA/i);
     fireEvent.click(screen.getByRole('button', { name: /Try AI Analyst on Your Data/i }));
 
-    expect(await screen.findByRole('button', { name: /Back to website/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Back$/i })).toBeInTheDocument();
   });
 
   it('redirects unauthenticated /app/overview requests to /login and allows returning to website', async () => {
@@ -197,7 +197,7 @@ describe('App Routing & Authentication Guards', () => {
       </MemoryRouter>
     );
 
-    const backBtn = await screen.findByRole('button', { name: /Back to website/i });
+    const backBtn = await screen.findByRole('button', { name: /^Back$/i });
     expect(backBtn).toBeInTheDocument();
 
     fireEvent.click(backBtn);

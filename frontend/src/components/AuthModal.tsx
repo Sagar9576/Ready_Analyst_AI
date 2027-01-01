@@ -98,7 +98,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-ed-inkSecondary hover:text-ed-forest transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to website
+            Back
           </button>
         ) : (
           <div />
