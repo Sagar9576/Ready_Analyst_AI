@@ -103,9 +103,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         ) : (
           <div />
         )}
-        <span className="text-[11px] font-medium tracking-wider uppercase text-ed-inkMuted">
-          Isolated Enterprise Workspace
-        </span>
       </div>
 
       <div className="flex-1 flex items-center justify-center p-4 pb-16">
