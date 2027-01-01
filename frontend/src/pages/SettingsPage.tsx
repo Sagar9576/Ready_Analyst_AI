@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Cpu, KeyRound, Shield } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, storeAuthTokens } from '../lib/api';
 
 export const SettingsPage: React.FC = () => {
   const [health, setHealth] = useState<{ status: string; app: string; llm_connected: boolean; gemini_model: string } | null>(null);
@@ -37,7 +37,7 @@ export const SettingsPage: React.FC = () => {
     try {
       const res: any = await api.changePassword(currentPassword, newPassword);
       if (res.access_token) {
-        localStorage.setItem('Ready Analyst_token', res.access_token);
+        storeAuthTokens(res.access_token);
       }
       setPwMessage(res.message || 'Password updated successfully.');
       setCurrentPassword('');

@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from typing import Optional
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
@@ -8,8 +9,11 @@ from app.database import get_db
 from app.models import RevokedToken, User
 from app.schemas import AuthResponse, UserLogin, UserOut, UserRegister
 from app.security import (
+    ACCESS_COOKIE_NAME,
     ALGORITHM,
+    REFRESH_COOKIE_NAME,
     bearer_scheme,
+    clear_auth_cookies,
     consume_refresh_token_once,
     create_access_token,
     create_refresh_token,
@@ -17,6 +21,7 @@ from app.security import (
     get_current_user,
     hash_password,
     revoke_token,
+    set_auth_cookies,
     settings,
     validate_strong_password,
     verify_password,
@@ -27,7 +32,11 @@ router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
 
 class RefreshRequest(BaseModel):
-    refresh_token: str = Field(min_length=10, max_length=2000)
+    refresh_token: Optional[str] = Field(default=None, min_length=10, max_length=2000)
+
+
+class LogoutRequest(BaseModel):
+    refresh_token: Optional[str] = Field(default=None, min_length=10, max_length=2000)
 
 
 class ChangePasswordRequest(BaseModel):
@@ -36,7 +45,7 @@ class ChangePasswordRequest(BaseModel):
 
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
-def register(payload: UserRegister, request: Request, db: Session = Depends(get_db)):
+def register(payload: UserRegister, request: Request, response: Response, db: Session = Depends(get_db)):
     enforce_auth_rate_limit(request, db=db)
     normalized_email = payload.email.strip().lower()
     existing = db.query(User).filter(User.email == normalized_email).first()
@@ -65,11 +74,12 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
     db.refresh(user)
     token = create_access_token(user.id, user.email, token_version=user.token_version or 1, role=user.role or "analyst")
     refresh = create_refresh_token(user.id, user.email, token_version=user.token_version or 1)
+    set_auth_cookies(response, token, refresh)
     return AuthResponse(access_token=token, refresh_token=refresh, user=UserOut.model_validate(user))
 
 
 @router.post("/login", response_model=AuthResponse)
-def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
+def login(payload: UserLogin, request: Request, response: Response, db: Session = Depends(get_db)):
     enforce_auth_rate_limit(request, db=db)
     normalized_email = payload.email.strip().lower()
     user = db.query(User).filter(User.email == normalized_email).first()
@@ -85,14 +95,25 @@ def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
         )
     token = create_access_token(user.id, user.email, token_version=user.token_version or 1, role=user.role or "analyst")
     refresh = create_refresh_token(user.id, user.email, token_version=user.token_version or 1)
+    set_auth_cookies(response, token, refresh)
     return AuthResponse(access_token=token, refresh_token=refresh, user=UserOut.model_validate(user))
 
 
 @router.post("/refresh", response_model=AuthResponse)
-def refresh_session(payload: RefreshRequest, db: Session = Depends(get_db)):
-    """Atomically rotate one-time refresh token via PK insert (strictly 1 concurrent request can win)."""
+def refresh_session(
+    request: Request,
+    response: Response,
+    payload: Optional[RefreshRequest] = Body(default=None),
+    db: Session = Depends(get_db),
+):
+    """Atomically rotate one-time refresh token via PK insert (supports JSON body or HttpOnly cookie)."""
+    raw_refresh = (payload.refresh_token if payload and payload.refresh_token else None) or request.cookies.get(
+        REFRESH_COOKIE_NAME
+    )
+    if not raw_refresh:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token required.")
     try:
-        decoded = jwt.decode(payload.refresh_token, settings.secret_key, algorithms=[ALGORITHM])
+        decoded = jwt.decode(raw_refresh, settings.secret_key, algorithms=[ALGORITHM])
     except JWTError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired refresh token.")
     if decoded.get("type") != "refresh":
@@ -115,6 +136,7 @@ def refresh_session(payload: RefreshRequest, db: Session = Depends(get_db)):
 
     new_access = create_access_token(user.id, user.email, token_version=user.token_version or 1, role=user.role or "analyst")
     new_refresh = create_refresh_token(user.id, user.email, token_version=user.token_version or 1)
+    set_auth_cookies(response, new_access, new_refresh)
     return AuthResponse(access_token=new_access, refresh_token=new_refresh, user=UserOut.model_validate(user))
 
 
@@ -125,18 +147,33 @@ def me(current_user: User = Depends(get_current_user)):
 
 @router.post("/logout")
 def logout(
-    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    request: Request,
+    response: Response,
+    payload: Optional[LogoutRequest] = Body(default=None),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     db: Session = Depends(get_db),
     _current_user: User = Depends(get_current_user),
 ):
-    if credentials and credentials.credentials:
-        revoke_token(credentials.credentials, db=db)
-    return {"status": "ok", "message": "Signed out and token permanently revoked."}
+    access_tok = (credentials.credentials if credentials and credentials.credentials else None) or request.cookies.get(
+        ACCESS_COOKIE_NAME
+    )
+    if access_tok:
+        revoke_token(access_tok, db=db)
+
+    refresh_tok = (payload.refresh_token if payload and payload.refresh_token else None) or request.cookies.get(
+        REFRESH_COOKIE_NAME
+    )
+    if refresh_tok:
+        revoke_token(refresh_tok, db=db)
+
+    clear_auth_cookies(response)
+    return {"status": "ok", "message": "Signed out and session tokens permanently revoked."}
 
 
 @router.post("/change-password")
 def change_password(
     payload: ChangePasswordRequest,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -160,4 +197,6 @@ def change_password(
         token_version=current_user.token_version,
         role=current_user.role or "analyst",
     )
+    new_refresh = create_refresh_token(current_user.id, current_user.email, token_version=current_user.token_version)
+    set_auth_cookies(response, new_token, new_refresh)
     return {"status": "ok", "message": "Password updated and previous sessions invalidated.", "access_token": new_token}

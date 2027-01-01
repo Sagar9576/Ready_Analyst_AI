@@ -6,7 +6,7 @@ import '@testing-library/jest-dom/vitest';
 import { Sidebar } from '../components/Sidebar';
 import { AdminPage } from '../pages/AdminPage';
 import { ThemeProvider } from '../lib/theme';
-import { api } from '../lib/api';
+import { api, clearAuthTokens, storeAuthTokens } from '../lib/api';
 import App from '../App';
 import type { User } from '../types';
 
@@ -29,7 +29,9 @@ const ADMIN_USER: User = {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  clearAuthTokens();
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 describe('Private Admin Access Control & Zero Public Visibility', () => {
@@ -76,7 +78,7 @@ describe('Private Admin Access Control & Zero Public Visibility', () => {
   });
 
   it('redirects a normal user navigating directly to /app/admin back to /app/overview', async () => {
-    localStorage.setItem('Ready Analyst_token', 'fake-normal-user-token');
+    storeAuthTokens('fake-normal-user-token');
     vi.spyOn(api, 'me').mockResolvedValue(NORMAL_USER);
     vi.spyOn(api, 'listAnalyses').mockResolvedValue([]);
     const adminOverviewSpy = vi.spyOn(api, 'getAdminOverview');

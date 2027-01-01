@@ -9,21 +9,142 @@ export const API_BASE = rawApiBase
 
 export const ACCESS_TOKEN_KEY = 'Ready Analyst_token';
 export const REFRESH_TOKEN_KEY = 'Ready Analyst_refresh_token';
+export const SESSION_ACTIVE_KEY = 'ra_session_active';
+const AUTH_SYNC_CHANNEL = 'ra_auth_sync';
+const LOGOUT_EVENT_KEY = 'ra_logout_event';
+
+function safeSessionStorage(): Storage | null {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeLocalStorage(): Storage | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getAccessToken(): string | null {
+  return safeSessionStorage()?.getItem(ACCESS_TOKEN_KEY) || null;
+}
+
+export function getRefreshToken(): string | null {
+  return safeSessionStorage()?.getItem(REFRESH_TOKEN_KEY) || null;
+}
+
+export function hasActiveSession(): boolean {
+  const ss = safeSessionStorage();
+  if (!ss) return false;
+  return ss.getItem(SESSION_ACTIVE_KEY) === '1' && Boolean(ss.getItem(ACCESS_TOKEN_KEY) || ss.getItem(REFRESH_TOKEN_KEY));
+}
 
 export function storeAuthTokens(accessToken: string, refreshToken?: string | null): void {
-  localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-  if (refreshToken) {
-    localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+  const ss = safeSessionStorage();
+  if (ss) {
+    ss.setItem(ACCESS_TOKEN_KEY, accessToken);
+    if (refreshToken) {
+      ss.setItem(REFRESH_TOKEN_KEY, refreshToken);
+    }
+    ss.setItem(SESSION_ACTIVE_KEY, '1');
+  }
+  // Never leave auth tokens in persistent localStorage
+  const ls = safeLocalStorage();
+  if (ls) {
+    ls.removeItem(ACCESS_TOKEN_KEY);
+    ls.removeItem(REFRESH_TOKEN_KEY);
   }
 }
 
 export function clearAuthTokens(): void {
-  localStorage.removeItem(ACCESS_TOKEN_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_KEY);
+  const ss = safeSessionStorage();
+  if (ss) {
+    ss.removeItem(ACCESS_TOKEN_KEY);
+    ss.removeItem(REFRESH_TOKEN_KEY);
+    ss.removeItem(SESSION_ACTIVE_KEY);
+  }
+  const ls = safeLocalStorage();
+  if (ls) {
+    ls.removeItem(ACCESS_TOKEN_KEY);
+    ls.removeItem(REFRESH_TOKEN_KEY);
+  }
+}
+
+export function getTokenExpiryMs(token: string | null): number | null {
+  if (!token) return null;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded));
+    return typeof payload?.exp === 'number' ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+export function broadcastLogout(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if ('BroadcastChannel' in window) {
+      const ch = new BroadcastChannel(AUTH_SYNC_CHANNEL);
+      ch.postMessage({ type: 'LOGOUT', ts: Date.now() });
+      ch.close();
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    const ls = safeLocalStorage();
+    if (ls) {
+      ls.setItem(LOGOUT_EVENT_KEY, String(Date.now()));
+      ls.removeItem(LOGOUT_EVENT_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function subscribeToLogout(onRemoteLogout: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  let channel: BroadcastChannel | null = null;
+  try {
+    if ('BroadcastChannel' in window) {
+      channel = new BroadcastChannel(AUTH_SYNC_CHANNEL);
+      channel.onmessage = (event) => {
+        if (event?.data?.type === 'LOGOUT') {
+          onRemoteLogout();
+        }
+      };
+    }
+  } catch {
+    channel = null;
+  }
+
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === LOGOUT_EVENT_KEY && event.newValue) {
+      onRemoteLogout();
+    }
+  };
+  window.addEventListener('storage', onStorage);
+
+  return () => {
+    window.removeEventListener('storage', onStorage);
+    try {
+      channel?.close();
+    } catch {
+      // ignore
+    }
+  };
 }
 
 function getAuthHeaders(): HeadersInit {
-  const token = localStorage.getItem(ACCESS_TOKEN_KEY);
+  const token = getAccessToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -32,7 +153,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...getAuthHeaders(),
     ...(options.headers || {}),
   };
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+    credentials: 'include',
+  });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail || `Request failed (${res.status})`);
@@ -69,9 +194,11 @@ export const api = {
       body: JSON.stringify({ refresh_token }),
     }),
 
-  logout: () =>
+  logout: (refresh_token?: string | null) =>
     request<{ status: string; message: string }>('/auth/logout', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(refresh_token ? { refresh_token } : {}),
     }),
 
   changePassword: (current_password: string, new_password: string) =>
@@ -133,6 +260,7 @@ export const api = {
   downloadReport: async (analysisId: string, format: 'pdf' | 'excel', filename?: string) => {
     const res = await fetch(`${API_BASE}/reports/${analysisId}/${format}`, {
       headers: getAuthHeaders(),
+      credentials: 'include',
     });
     if (!res.ok) throw new Error('Failed to download report.');
     const blob = await res.blob();
@@ -187,7 +315,7 @@ export const api = {
     }),
 
   deleteDashboard: (id: string) =>
-    fetch(`${API_BASE}/dashboards/${id}`, { method: 'DELETE', headers: getAuthHeaders() }),
+    fetch(`${API_BASE}/dashboards/${id}`, { method: 'DELETE', headers: getAuthHeaders(), credentials: 'include' }),
 
   duplicateDashboard: (id: string) =>
     request<any>(`/dashboards/${id}/duplicate`, { method: 'POST' }),
@@ -209,6 +337,7 @@ export const api = {
     const res = await fetch(`${API_BASE}/dashboards/export-csv`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      credentials: 'include',
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to export filtered CSV.');
@@ -241,7 +370,7 @@ export const api = {
     }),
 
   deleteMeasure: (measureId: string) =>
-    fetch(`${API_BASE}/measures/${measureId}`, { method: 'DELETE', headers: getAuthHeaders() }),
+    fetch(`${API_BASE}/measures/${measureId}`, { method: 'DELETE', headers: getAuthHeaders(), credentials: 'include' }),
 
   // Data Modelling Studio
   getModelSchema: () => request<any>('/models/schema'),
@@ -260,7 +389,7 @@ export const api = {
     }),
 
   deleteRelationship: (relId: string) =>
-    fetch(`${API_BASE}/models/relationships/${relId}`, { method: 'DELETE', headers: getAuthHeaders() }),
+    fetch(`${API_BASE}/models/relationships/${relId}`, { method: 'DELETE', headers: getAuthHeaders(), credentials: 'include' }),
 
   // Requirement-Driven Dynamic Dashboard Generator
   generateRequirementDashboard: (payload: { analysis_id: string; requirement: string; preferred_mode?: string }) =>
@@ -287,7 +416,7 @@ export const api = {
     request<any>(`/automation/schedules/${jobId}/run`, { method: 'POST' }),
 
   deleteSchedule: (jobId: string) =>
-    fetch(`${API_BASE}/automation/schedules/${jobId}`, { method: 'DELETE', headers: getAuthHeaders() }),
+    fetch(`${API_BASE}/automation/schedules/${jobId}`, { method: 'DELETE', headers: getAuthHeaders(), credentials: 'include' }),
 
   // Feedback & Feature Request Centre
   submitFeedback: (formData: FormData) =>
@@ -324,6 +453,7 @@ export const api = {
   fetchFeedbackScreenshotBlob: async (feedbackId: string): Promise<string> => {
     const res = await fetch(`${API_BASE}/feedback/${feedbackId}/screenshot`, {
       headers: getAuthHeaders(),
+      credentials: 'include',
     });
     if (!res.ok) throw new Error('Unable to load screenshot');
     const blob = await res.blob();

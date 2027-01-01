@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from sqlalchemy import text
@@ -19,7 +19,46 @@ from app.models import AuthRateLimitEvent, RevokedToken, User
 settings = get_settings()
 ALGORITHM = "HS256"
 ALLOWED_EXTENSIONS = {".csv", ".xlsx", ".xls", ".json"}
+ACCESS_COOKIE_NAME = "ra_access_token"
+REFRESH_COOKIE_NAME = "ra_refresh_token"
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def _cookie_security_flags() -> dict:
+    is_prod = settings.effective_env == "production"
+    return {
+        "httponly": True,
+        "secure": is_prod,
+        "samesite": "none" if is_prod else "lax",
+        "path": "/api",
+    }
+
+
+def set_auth_cookies(response: Response, access_token: str, refresh_token: Optional[str] = None) -> None:
+    """Set HttpOnly session-only cookies (no max_age/expires so browser close terminates session)."""
+    flags = _cookie_security_flags()
+    response.set_cookie(key=ACCESS_COOKIE_NAME, value=access_token, **flags)
+    if refresh_token:
+        response.set_cookie(key=REFRESH_COOKIE_NAME, value=refresh_token, **flags)
+
+
+def clear_auth_cookies(response: Response) -> None:
+    """Explicitly expire and clear HttpOnly auth cookies on logout."""
+    flags = _cookie_security_flags()
+    response.delete_cookie(
+        key=ACCESS_COOKIE_NAME,
+        path=flags["path"],
+        secure=flags["secure"],
+        samesite=flags["samesite"],
+        httponly=True,
+    )
+    response.delete_cookie(
+        key=REFRESH_COOKIE_NAME,
+        path=flags["path"],
+        secure=flags["secure"],
+        samesite=flags["samesite"],
+        httponly=True,
+    )
 
 AUTH_RATE_LIMIT = 40
 AUTH_RATE_WINDOW_SEC = 60
@@ -311,17 +350,25 @@ def neutralize_formula_cell(value):
 
 
 def get_current_user(
+    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
-    if credentials is None:
+    token: Optional[str] = None
+    if credentials is not None and credentials.credentials:
+        token = credentials.credentials
+    else:
+        token = request.cookies.get(ACCESS_COOKIE_NAME)
+
+    if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required. Please sign in.",
         )
-    token = credentials.credentials
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
+        if payload.get("type") == "refresh":
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid access token type.")
         user_id: Optional[str] = payload.get("sub")
         jti: Optional[str] = payload.get("jti")
         token_tv: int = int(payload.get("tv", 1))
