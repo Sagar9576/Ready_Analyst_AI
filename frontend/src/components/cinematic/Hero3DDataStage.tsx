@@ -183,11 +183,11 @@ function computeTargets(count: number, mode: StageMode): { tx: number; ty: numbe
  * Uses pure HTML5 2D Canvas 3D projection + CSS 3D perspective planes for
  * crisp 60fps performance on ordinary laptops without heavy WebGL overhead.
  */
-export const Hero3DDataStage: React.FC = () => {
+export const Hero3DDataStage: React.FC = React.memo(() => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [mode, setMode] = useState<StageMode>('sculpture');
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
   const modeRef = useRef<StageMode>(mode);
   const pointerRef = useRef({ x: 0, y: 0, tx: 0, ty: 0 });
 
@@ -203,13 +203,17 @@ export const Hero3DDataStage: React.FC = () => {
     const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
     pointerRef.current.tx = nx;
     pointerRef.current.ty = ny;
-    setTilt({ rx: -ny * 5.5, ry: nx * 6.5 });
+    if (stageRef.current) {
+      stageRef.current.style.transform = `rotateX(${(-ny * 5.5).toFixed(2)}deg) rotateY(${(nx * 6.5).toFixed(2)}deg)`;
+    }
   };
 
   const handlePointerLeave = () => {
     pointerRef.current.tx = 0;
     pointerRef.current.ty = 0;
-    setTilt({ rx: 0, ry: 0 });
+    if (stageRef.current) {
+      stageRef.current.style.transform = 'rotateX(0deg) rotateY(0deg)';
+    }
   };
 
   useEffect(() => {
@@ -223,7 +227,7 @@ export const Hero3DDataStage: React.FC = () => {
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    const POINT_COUNT = 84;
+    const POINT_COUNT = 66;
     const palette = ['#174B3A', '#2E8060', '#4D8B72', '#D8A76A', '#7FA99B'];
     const initialTargets = computeTargets(POINT_COUNT, modeRef.current);
     const points: Point3D[] = initialTargets.map((t, i) => ({
@@ -244,7 +248,7 @@ export const Hero3DDataStage: React.FC = () => {
     let time = 0;
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const rect = canvas.getBoundingClientRect();
       canvas.width = Math.max(1, Math.floor(rect.width * dpr));
       canvas.height = Math.max(1, Math.floor(rect.height * dpr));
@@ -261,8 +265,10 @@ export const Hero3DDataStage: React.FC = () => {
     );
     observer.observe(container);
 
-    const renderFrame = () => {
-      if (isVisible) {
+    let lastFrameTime = 0;
+    const renderFrame = (now = 0) => {
+      if (isVisible && now - lastFrameTime >= 32) {
+        lastFrameTime = now;
         if (lastMode !== modeRef.current) {
           lastMode = modeRef.current;
           const next = computeTargets(POINT_COUNT, lastMode);
@@ -433,9 +439,10 @@ export const Hero3DDataStage: React.FC = () => {
 
       {/* Cursor-responsive 3D tilted viewport */}
       <div
-        className="relative h-[340px] sm:h-[385px] w-full transition-transform duration-200 ease-out"
+        ref={stageRef}
+        className="relative h-[340px] sm:h-[385px] w-full transition-transform duration-200 ease-out will-change-transform"
         style={{
-          transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+          transform: 'rotateX(0deg) rotateY(0deg)',
           transformStyle: 'preserve-3d',
         }}
       >
@@ -487,4 +494,4 @@ export const Hero3DDataStage: React.FC = () => {
       </div>
     </div>
   );
-};
+});

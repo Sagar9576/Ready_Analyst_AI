@@ -39,14 +39,27 @@ export const BiStudioPage: React.FC<{
   const numCols: string[] = analysis?.understanding?.numerical_columns || [];
 
   useEffect(() => {
+    setMisData(null);
+    setForecastData(null);
+    setAdvData(null);
     if (!analysis || analysis.status !== 'completed') return;
     if (catCols[0] && !indexCol) setIndexCol(catCols[0]);
     if (numCols[0] && !valueCol) setValueCol(numCols[0]);
-    api.getMisTracker(analysis.id).then(setMisData).catch(() => {});
-    api.getForecast(analysis.id, 6).then(setForecastData).catch(() => {});
-    api.getAdvancedAnalytics(analysis.id).then(setAdvData).catch(() => {});
-    api.listSchedules().then(setSchedules).catch(() => {});
   }, [analysis?.id, analysis?.status]);
+
+  // Lazy-fetch each heavy backend BI endpoint only when its tab is active (prevents Render 0.1 CPU saturation)
+  useEffect(() => {
+    if (!analysis || analysis.status !== 'completed') return;
+    if (subTab === 'mis' && !misData) {
+      api.getMisTracker(analysis.id).then(setMisData).catch(() => {});
+    } else if (subTab === 'forecast' && !forecastData) {
+      api.getForecast(analysis.id, 6).then(setForecastData).catch(() => {});
+    } else if (subTab === 'advanced' && !advData) {
+      api.getAdvancedAnalytics(analysis.id).then(setAdvData).catch(() => {});
+    } else if (subTab === 'automation') {
+      api.listSchedules().then(setSchedules).catch(() => {});
+    }
+  }, [analysis?.id, analysis?.status, subTab, misData, forecastData, advData]);
 
   if (!analysis || analysis.status !== 'completed') {
     return (

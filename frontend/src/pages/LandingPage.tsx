@@ -398,13 +398,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenBuilder,
 }) => {
   const rootRef = useRef<HTMLDivElement>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
+  const agentsSectionRef = useRef<HTMLElement>(null);
   const domainCardRef = useRef<HTMLDivElement>(null);
   const agentPulseRef = useRef<HTMLDivElement>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
-  // Scroll chapter state
+  // Scroll chapter state (scroll progress bar updated via GPU ref — zero React re-renders on scroll!)
   const [activeChapter, setActiveChapter] = useState(0);
-  const [scrollPct, setScrollPct] = useState(0);
+  const [agentsVisible, setAgentsVisible] = useState(false);
 
   // Section 01: Data Transformation Scrubber
   const [transformProgress, setTransformProgress] = useState(100);
@@ -585,7 +587,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         trigger: rootRef.current,
         start: 'top top',
         end: 'bottom bottom',
-        onUpdate: (self) => setScrollPct(Math.round(self.progress * 100)),
+        onUpdate: (self) => {
+          if (progressBarRef.current) {
+            progressBarRef.current.style.transform = `scaleX(${self.progress})`;
+          }
+        },
       });
     }, rootRef);
 
@@ -593,15 +599,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   }, []);
 
   /* ------------------------------------------------------------------------
-     SEQUENTIAL 7-AGENT AUTO-JOURNEY TIMER + MOVING INDICATOR
+     SEQUENTIAL 4-AGENT AUTO-JOURNEY TIMER (Only ticks when section is visible)
      ------------------------------------------------------------------------ */
   useEffect(() => {
-    if (!agentsAutoPlay) return;
+    const el = agentsSectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver(
+      (entries) => setAgentsVisible(Boolean(entries[0]?.isIntersecting)),
+      { threshold: 0.15 }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!agentsAutoPlay || !agentsVisible) return;
     const timer = window.setInterval(() => {
       setActiveAgentIdx((prev) => (prev + 1) % PIPELINE_STAGES.length);
     }, 2900);
     return () => window.clearInterval(timer);
-  }, [agentsAutoPlay]);
+  }, [agentsAutoPlay, agentsVisible]);
 
   useEffect(() => {
     if (!agentPulseRef.current) return;
@@ -716,11 +733,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
   return (
     <div ref={rootRef} className="min-h-screen bg-[#F5F2EA] text-[#25352D] overflow-x-hidden relative">
-      {/* Top Scroll Progress Hairline */}
+      {/* Top Scroll Progress Hairline (GPU-composited scaleX, zero React re-renders) */}
       <div className="fixed top-0 left-0 right-0 h-[3px] z-50 bg-transparent pointer-events-none">
         <div
-          className="h-full bg-gradient-to-r from-[#2E8060] via-[#174B3A] to-[#D8A76A] transition-[width] duration-100"
-          style={{ width: `${scrollPct}%` }}
+          ref={progressBarRef}
+          className="h-full w-full origin-left bg-gradient-to-r from-[#2E8060] via-[#174B3A] to-[#D8A76A] will-change-transform"
+          style={{ transform: 'scaleX(0)' }}
         />
       </div>
 
@@ -1065,6 +1083,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
          ==================================================================== */}
       <section
         id="agents"
+        ref={agentsSectionRef}
         className="min-h-[86vh] flex flex-col justify-center bg-[#F5F2EA] py-20 lg:py-28 border-b border-[#D9E1DA]"
       >
         <div className="max-w-[1380px] w-full mx-auto px-4 sm:px-6 lg:px-10 space-y-10">
