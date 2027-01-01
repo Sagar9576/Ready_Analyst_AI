@@ -14,6 +14,7 @@ import {
   PieChart,
   PlayCircle,
   Settings,
+  Shield,
   Table2,
   UploadCloud,
   X,
@@ -35,7 +36,8 @@ export type NavTab =
   | 'automation'
   | 'demo'
   | 'feedback'
-  | 'settings';
+  | 'settings'
+  | 'admin';
 
 interface SidebarProps {
   activeTab: NavTab;
@@ -56,6 +58,7 @@ interface NavGroup {
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     writeOnly?: boolean;
+    adminOnly?: boolean;
     profiles?: ('beginner' | 'professional' | 'executive')[];
   }[];
 }
@@ -87,6 +90,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'demo', label: 'Showcase Mode', icon: PlayCircle },
       { id: 'feedback', label: 'Feedback', icon: MessageSquarePlus },
       { id: 'settings', label: 'Settings', icon: Settings },
+      { id: 'admin', label: 'Admin Console', icon: Shield, adminOnly: true },
     ],
   },
 ];
@@ -103,7 +107,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
 }) => {
   const { profile } = useTheme();
-  const isViewer = (user?.role || 'analyst') === 'viewer';
+  const normalizedRole = (user?.role || 'analyst').toLowerCase();
+  const isViewer = normalizedRole === 'viewer';
+  const isAdmin = normalizedRole === 'admin';
 
   const handleSelect = (id: NavTab) => {
     onSelect(id);
@@ -141,6 +147,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <nav className="flex-1 overflow-y-auto p-3 space-y-5">
         {NAV_GROUPS.map((group) => {
           const visibleItems = group.items.filter((item) => {
+            if (item.adminOnly && !isAdmin) return false;
             if (item.writeOnly && isViewer) return false;
             if (profile === 'beginner' && item.profiles && !item.profiles.includes('beginner')) return false;
             return true;

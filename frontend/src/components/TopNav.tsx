@@ -41,6 +41,7 @@ const TAB_LABELS: Record<NavTab, string> = {
   demo: 'Showcase Mode',
   feedback: 'Feedback Centre',
   settings: 'Settings',
+  admin: 'Admin Console',
 };
 
 const PROFILE_OPTIONS: { id: ExperienceProfile; label: string }[] = [

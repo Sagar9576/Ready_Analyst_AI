@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     frontend_url: str = ""  # Deployed frontend URL (e.g. https://ready-analyst-ai.vercel.app)
     cors_origins: str = "http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173"
 
+    # Optional server-side initial administrator provisioning (unset by default; never uses default credentials)
+    bootstrap_admin_email: str = ""
+    bootstrap_admin_password: str = ""
+    bootstrap_admin_name: str = "Platform Administrator"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

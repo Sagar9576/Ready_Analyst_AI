@@ -31,6 +31,7 @@ const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ defa
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const DemoStudioPage = lazy(() => import('./pages/DemoStudioPage').then((m) => ({ default: m.DemoStudioPage })));
 const FeedbackPage = lazy(() => import('./pages/FeedbackPage').then((m) => ({ default: m.FeedbackPage })));
+const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 const AnalyticsStudioPage = lazy(() =>
   import('./pages/AnalyticsStudioPage').then((m) => ({ default: m.AnalyticsStudioPage }))
 );
@@ -73,6 +74,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const navigate = useNavigate();
 
   const activeTab: NavTab = tabFromPathname(location.pathname);
+  const isAdmin = (user.role || '').toLowerCase() === 'admin';
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -208,6 +210,8 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               )}
               {activeTab === 'feedback' && <FeedbackPage user={user} />}
               {activeTab === 'settings' && <SettingsPage />}
+              {activeTab === 'admin' &&
+                (isAdmin ? <AdminPage user={user} /> : <Navigate to={APP_ROUTES.overview} replace />)}
             </Suspense>
           </main>
 

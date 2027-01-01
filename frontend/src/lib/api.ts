@@ -315,4 +315,42 @@ export const api = {
     request<{ status: string; deleted: number }>(`/chat/${analysisId}`, {
       method: 'DELETE',
     }),
+
+  // Private Administrator APIs (strictly ADMIN-only on backend)
+  getAdminOverview: () => request<any>('/admin/overview'),
+
+  listAdminUsers: (params?: { search?: string; role?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.role) qs.set('role', params.role);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<any[]>(`/admin/users${suffix}`);
+  },
+
+  updateAdminUser: (userId: string, payload: { role?: string; is_active?: boolean }) =>
+    request<any>(`/admin/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  listAdminFeedback: (params?: { status?: string; priority?: string; category?: string; search?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.priority) qs.set('priority', params.priority);
+    if (params?.category) qs.set('category', params.category);
+    if (params?.search) qs.set('search', params.search);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<any[]>(`/admin/feedback${suffix}`);
+  },
+
+  updateAdminFeedback: (
+    feedbackId: string,
+    payload: { status?: string; priority?: string; internal_notes?: string }
+  ) =>
+    request<any>(`/admin/feedback/${feedbackId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  getAdminMonitoring: () => request<any>('/admin/monitoring'),
 };

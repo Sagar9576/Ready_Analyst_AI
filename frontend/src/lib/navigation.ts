@@ -20,6 +20,7 @@ export const APP_ROUTES: Record<NavTab, string> = {
   demo: '/app/showcase',
   feedback: '/app/feedback',
   settings: '/app/settings',
+  admin: '/app/admin',
 };
 
 export const AI_ANALYST_ROUTE = '/app/ai-analyst';
@@ -43,6 +44,7 @@ const PATH_TO_TAB: Record<string, NavTab> = {
   '/app/demo': 'demo',
   '/app/feedback': 'feedback',
   '/app/settings': 'settings',
+  '/app/admin': 'admin',
 };
 
 export function tabFromPathname(pathname: string): NavTab {

@@ -287,6 +287,7 @@ class FeedbackItem(Base):
     description = Column(Text, nullable=False)
     page_reference = Column(String(128), nullable=True)
     status = Column(String(32), default="submitted", nullable=False, index=True)  # submitted, under_review, planned, in_progress, completed, declined
+    priority = Column(String(16), default="medium", nullable=False, index=True)  # low, medium, high, critical
     screenshot_path = Column(String(1024), nullable=True)
     screenshot_filename = Column(String(255), nullable=True)
     internal_notes = Column(Text, default="", nullable=False)  # Admin-only; never exposed to regular users

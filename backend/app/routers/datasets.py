@@ -31,7 +31,7 @@ async def upload_dataset(
     name: Optional[str] = Form(default=None),
     auto_analyze: bool = Form(default=True),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("admin", "analyst")),
+    current_user: User = Depends(require_roles("admin", "analyst", "user")),
 ):
     # Bounded streaming upload (prevents unbounded RAM exhaustion) + content signature validation
     safe_name = sanitize_filename(file.filename or "dataset.csv")
@@ -125,7 +125,7 @@ def import_from_rest_url(
     payload: RestImportRequest,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("admin", "analyst")),
+    current_user: User = Depends(require_roles("admin", "analyst", "user")),
 ):
     """Authenticated, SSRF-hardened REST JSON API dataset connector."""
     try:
@@ -174,7 +174,7 @@ async def import_from_sqlite_upload(
     name: Optional[str] = Form(default=None),
     auto_analyze: bool = Form(default=True),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("admin", "analyst")),
+    current_user: User = Depends(require_roles("admin", "analyst", "user")),
 ):
     """Authenticated SQLite file upload connector (validates SQLite magic header; no local path traversal)."""
     max_bytes = settings.max_upload_size_mb * 1024 * 1024
@@ -291,7 +291,7 @@ def preview_dataset(
 def delete_dataset(
     dataset_id: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("admin", "analyst")),
+    current_user: User = Depends(require_roles("admin", "analyst", "user")),
 ):
     dataset = db.query(Dataset).filter(Dataset.id == dataset_id, Dataset.user_id == current_user.id).first()
     if not dataset:

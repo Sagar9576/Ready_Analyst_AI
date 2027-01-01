@@ -64,3 +64,8 @@ def init_db():
         with engine.begin() as conn:
             if "expires_at" not in rt_cols:
                 conn.execute(text("ALTER TABLE revoked_tokens ADD COLUMN expires_at DATETIME"))
+    if "feedback_items" in inspector.get_table_names():
+        fb_cols = {c["name"] for c in inspector.get_columns("feedback_items")}
+        with engine.begin() as conn:
+            if "priority" not in fb_cols:
+                conn.execute(text("ALTER TABLE feedback_items ADD COLUMN priority VARCHAR(16) DEFAULT 'medium' NOT NULL"))

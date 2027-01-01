@@ -48,6 +48,7 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
         email=payload.email.lower(),
         full_name=payload.full_name.strip(),
         hashed_password=hash_password(payload.password),
+        role="analyst",  # Always server-assigned; public registration can never grant admin
     )
     db.add(user)
     db.commit()
@@ -137,5 +138,10 @@ def change_password(
     current_user.hashed_password = hash_password(payload.new_password)
     current_user.token_version = int(current_user.token_version or 1) + 1
     db.commit()
-    new_token = create_access_token(current_user.id, current_user.email, token_version=current_user.token_version)
+    new_token = create_access_token(
+        current_user.id,
+        current_user.email,
+        token_version=current_user.token_version,
+        role=current_user.role or "analyst",
+    )
     return {"status": "ok", "message": "Password updated and previous sessions invalidated.", "access_token": new_token}

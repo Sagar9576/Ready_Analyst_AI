@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import get_db
 from app.models import FeedbackItem, User
-from app.security import enforce_auth_rate_limit, get_current_user
+from app.security import enforce_auth_rate_limit, get_current_user, is_admin_user, require_admin
 
 router = APIRouter(prefix="/api/feedback", tags=["feedback"])
 settings = get_settings()
@@ -35,6 +35,13 @@ VALID_STATUSES = {
     "declined",
 }
 
+VALID_PRIORITIES = {
+    "low",
+    "medium",
+    "high",
+    "critical",
+}
+
 ALLOWED_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024  # 5 MB strict cap
 FEEDBACK_RATE_LIMIT = 20  # max 20 submissions per minute per IP
@@ -47,6 +54,7 @@ class FeedbackUserResponse(BaseModel):
     description: str
     page_reference: Optional[str] = None
     status: str
+    priority: str = "medium"
     has_screenshot: bool
     screenshot_filename: Optional[str] = None
     created_at: datetime
@@ -62,16 +70,8 @@ class FeedbackAdminResponse(FeedbackUserResponse):
 
 class FeedbackAdminUpdateRequest(BaseModel):
     status: Optional[str] = Field(default=None)
+    priority: Optional[str] = Field(default=None)
     internal_notes: Optional[str] = Field(default=None, max_length=4000)
-
-
-def _require_admin(user: User) -> User:
-    if (user.role or "analyst").lower() != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Administrator access required.",
-        )
-    return user
 
 
 def _validate_screenshot_magic(ext: str, header: bytes) -> None:
@@ -96,6 +96,7 @@ def _serialize_user(item: FeedbackItem) -> FeedbackUserResponse:
         description=item.description,
         page_reference=item.page_reference,
         status=item.status,
+        priority=getattr(item, "priority", None) or "medium",
         has_screenshot=bool(item.screenshot_path),
         screenshot_filename=item.screenshot_filename,
         created_at=item.created_at,
@@ -114,6 +115,7 @@ def _serialize_admin(item: FeedbackItem) -> FeedbackAdminResponse:
         description=item.description,
         page_reference=item.page_reference,
         status=item.status,
+        priority=getattr(item, "priority", None) or "medium",
         has_screenshot=bool(item.screenshot_path),
         screenshot_filename=item.screenshot_filename,
         internal_notes=item.internal_notes or "",
@@ -226,15 +228,17 @@ def list_my_feedback(
 @router.get("/admin/all", response_model=List[FeedbackAdminResponse])
 def list_all_feedback_admin(
     status_filter: Optional[str] = Query(default=None, alias="status"),
+    priority: Optional[str] = Query(default=None),
     category: Optional[str] = Query(default=None),
-    current_user: User = Depends(get_current_user),
+    _current_admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     """Admin-only view of all feedback submissions with internal notes."""
-    _require_admin(current_user)
     q = db.query(FeedbackItem)
     if status_filter and status_filter in VALID_STATUSES:
         q = q.filter(FeedbackItem.status == status_filter)
+    if priority and priority in VALID_PRIORITIES:
+        q = q.filter(FeedbackItem.priority == priority)
     if category and category in VALID_CATEGORIES:
         q = q.filter(FeedbackItem.category == category)
     items = q.order_by(FeedbackItem.created_at.desc()).all()
@@ -245,11 +249,10 @@ def list_all_feedback_admin(
 def update_feedback_admin(
     feedback_id: str,
     payload: FeedbackAdminUpdateRequest,
-    current_user: User = Depends(get_current_user),
+    _current_admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    """Admin-only status transition and internal notes update."""
-    _require_admin(current_user)
+    """Admin-only status, priority, and internal notes update."""
     item = db.query(FeedbackItem).filter(FeedbackItem.id == feedback_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Feedback item not found.")
@@ -262,6 +265,15 @@ def update_feedback_admin(
                 detail=f"Invalid status. Allowed: {', '.join(sorted(VALID_STATUSES))}.",
             )
         item.status = new_status
+
+    if payload.priority is not None:
+        new_priority = payload.priority.strip().lower()
+        if new_priority not in VALID_PRIORITIES:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid priority. Allowed: {', '.join(sorted(VALID_PRIORITIES))}.",
+            )
+        item.priority = new_priority
 
     if payload.internal_notes is not None:
         item.internal_notes = payload.internal_notes.strip()
@@ -280,7 +292,7 @@ def get_feedback_detail(
 ):
     """Retrieve details for a feedback item. Strictly enforces owner or admin access."""
     item = db.query(FeedbackItem).filter(FeedbackItem.id == feedback_id).first()
-    is_admin = (current_user.role or "analyst").lower() == "admin"
+    is_admin = is_admin_user(current_user)
     if not item or (item.user_id != current_user.id and not is_admin):
         raise HTTPException(status_code=404, detail="Feedback item not found.")
     if is_admin:
@@ -296,7 +308,7 @@ def get_feedback_screenshot(
 ):
     """Serve attached screenshot strictly to the submitting user or an administrator."""
     item = db.query(FeedbackItem).filter(FeedbackItem.id == feedback_id).first()
-    is_admin = (current_user.role or "analyst").lower() == "admin"
+    is_admin = is_admin_user(current_user)
     if not item or (item.user_id != current_user.id and not is_admin):
         raise HTTPException(status_code=404, detail="Feedback item not found.")
     if not item.screenshot_path:

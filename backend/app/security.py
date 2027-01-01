@@ -190,10 +190,18 @@ def create_refresh_token(user_id: str, email: str, token_version: int = 1) -> st
     return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
 
 
+def is_admin_user(user: Optional[User]) -> bool:
+    """Return True strictly when the DB-backed user record has an active ADMIN role."""
+    return bool(user and user.is_active and (user.role or "").strip().lower() == "admin")
+
+
 def require_roles(*allowed_roles: str):
-    """Backend RBAC dependency enforcing allowed user roles (admin, analyst, viewer)."""
+    """Backend RBAC dependency enforcing allowed user roles (admin, analyst, user, viewer)."""
+    allowed = {r.strip().lower() for r in allowed_roles}
+
     def _checker(current_user: User = Depends(get_current_user)) -> User:
-        if (current_user.role or "analyst") not in allowed_roles:
+        current_role = (current_user.role or "analyst").strip().lower()
+        if current_role not in allowed:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Role '{current_user.role}' is not authorized for this action.",
@@ -330,3 +338,13 @@ def get_current_user(
     if int(user.token_version or 1) != token_tv:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired due to password change.")
     return user
+
+
+def require_admin(current_user: User = Depends(get_current_user)) -> User:
+    """Strict backend RBAC dependency enforcing verified ADMIN role from the database."""
+    if not is_admin_user(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator access required.",
+        )
+    return current_user
