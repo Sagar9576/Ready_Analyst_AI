@@ -156,7 +156,12 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               )}
               {activeTab === 'upload' && <UploadPage onUploaded={onUploaded} />}
               {activeTab === 'powerbi' && <PowerBiStudioPage analysis={activeAnalysis} />}
-              {(activeTab === 'bi' || activeTab === 'automation') && <BiStudioPage analysis={activeAnalysis} />}
+              {(activeTab === 'bi' || activeTab === 'automation') && (
+                <BiStudioPage
+                  analysis={activeAnalysis}
+                  initialMode={activeTab === 'automation' ? 'automation' : 'bi'}
+                />
+              )}
               {activeTab === 'studio' && (
                 <AnalyticsStudioPage
                   analysis={activeAnalysis}

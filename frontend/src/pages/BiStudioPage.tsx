@@ -4,8 +4,17 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { api } from '../lib/api';
 import type { AnalysisDashboard } from '../types';
 
-export const BiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }> = ({ analysis }) => {
-  const [subTab, setSubTab] = useState<'mis' | 'pivot' | 'sql' | 'forecast' | 'advanced' | 'automation'>('mis');
+export const BiStudioPage: React.FC<{
+  analysis: AnalysisDashboard | null;
+  initialMode?: 'bi' | 'automation';
+}> = ({ analysis, initialMode = 'bi' }) => {
+  const [subTab, setSubTab] = useState<'mis' | 'pivot' | 'sql' | 'forecast' | 'advanced' | 'automation'>(
+    initialMode === 'automation' ? 'automation' : 'mis'
+  );
+
+  useEffect(() => {
+    setSubTab(initialMode === 'automation' ? 'automation' : 'mis');
+  }, [initialMode]);
   const [misData, setMisData] = useState<any>(null);
   const [forecastData, setForecastData] = useState<any>(null);
   const [advData, setAdvData] = useState<any>(null);
@@ -70,40 +79,50 @@ export const BiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }> = ({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">BI & MIS Studio</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Executive MIS & Incentive Tracker, Excel-grade Pivot Tables, SQL Query Lab (CTEs & Window Functions), and Forecasting.
-        </p>
-      </div>
+      {initialMode === 'automation' ? (
+        <div>
+          <h1 className="text-xl font-bold text-slate-900">Automation &amp; Scheduled Monitoring</h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Configure recurring daily, weekly, and monthly quality audits, automated dataset refreshes, and threshold alerts.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">BI &amp; MIS Studio</h1>
+            <p className="text-sm text-slate-500 mt-0.5">
+              Executive MIS &amp; Incentive Tracker, Excel-grade Pivot Tables, SQL Query Lab (CTEs &amp; Window Functions), and Forecasting.
+            </p>
+          </div>
 
-      {/* Sub-navigation */}
-      <div className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-ed-surface border border-ed-border" role="tablist" aria-label="BI Studio tabs">
-        {[
-          { id: 'mis', label: 'MIS & Incentive Tracker', icon: Award },
-          { id: 'pivot', label: 'Pivot Table Builder', icon: Table2 },
-          { id: 'sql', label: 'SQL Query Lab', icon: Code2 },
-          { id: 'forecast', label: 'Forecasting', icon: TrendingUp },
-          { id: 'advanced', label: 'Advanced Analytics', icon: BrainCircuit },
-          { id: 'automation', label: 'Automation', icon: Clock },
-        ].map((t) => {
-          const Icon = t.icon;
-          const active = subTab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setSubTab(t.id as any)}
-              className={`ra-tab-item px-3.5 py-2 text-xs ${active ? 'ra-tab-item-active' : ''}`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
+          {/* Sub-navigation */}
+          <div className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-ed-surface border border-ed-border" role="tablist" aria-label="BI Studio tabs">
+            {[
+              { id: 'mis', label: 'MIS & Incentive Tracker', icon: Award },
+              { id: 'pivot', label: 'Pivot Table Builder', icon: Table2 },
+              { id: 'sql', label: 'SQL Query Lab', icon: Code2 },
+              { id: 'forecast', label: 'Forecasting', icon: TrendingUp },
+              { id: 'advanced', label: 'Advanced Analytics', icon: BrainCircuit },
+            ].map((t) => {
+              const Icon = t.icon;
+              const active = subTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSubTab(t.id as any)}
+                  className={`ra-tab-item px-3.5 py-2 text-xs ${active ? 'ra-tab-item-active' : ''}`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       {/* 1. MIS & KPI Incentive Tracker */}
       {subTab === 'mis' && (
