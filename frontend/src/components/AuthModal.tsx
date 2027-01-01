@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Lock, Mail, User as UserIcon } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Lock, Mail, User as UserIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import type { User } from '../types';
 import { BrandMark } from './BrandMark';
@@ -22,10 +22,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   useEffect(() => {
     setMode(initialMode);
     setError(null);
+    setShowPassword(false);
   }, [initialMode]);
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [slowWakeup, setSlowWakeup] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -177,14 +179,23 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 <input
                   id="auth-password"
                   name="password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full pl-9 pr-3 py-2.5 text-sm border border-ed-border bg-ed-canvasSoft text-ed-ink rounded-lg focus:outline-none focus:ring-2 focus:ring-ed-emerald/25 focus:border-ed-emerald"
+                  className="w-full pl-9 pr-10 py-2.5 text-sm border border-ed-border bg-ed-canvasSoft text-ed-ink rounded-lg focus:outline-none focus:ring-2 focus:ring-ed-emerald/25 focus:border-ed-emerald"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-ed-inkMuted hover:text-ed-forest focus:outline-none focus:ring-2 focus:ring-ed-emerald/30 transition-colors"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
