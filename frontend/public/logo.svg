@@ -1,0 +1,29 @@
+<svg width="512" height="512" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="raBar1" x1="8" y1="58" x2="22" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7BC093" />
+      <stop offset="100%" stop-color="#B4DFC2" />
+    </linearGradient>
+    <linearGradient id="raBar2" x1="25" y1="58" x2="39" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#177A57" />
+      <stop offset="100%" stop-color="#35A179" />
+    </linearGradient>
+    <linearGradient id="raBar3" x1="42" y1="58" x2="56" y2="6" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0C3F2E" />
+      <stop offset="100%" stop-color="#175D44" />
+    </linearGradient>
+    <linearGradient id="raSheen" x1="10" y1="58" x2="56" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.02" />
+    </linearGradient>
+  </defs>
+  <!-- Bar 1: Ascending Mint -->
+  <path d="M8 39C8 34.0294 12.0294 30 17 30H22V49C22 53.9706 17.9706 58 13 58H8V39Z" fill="url(#raBar1)" />
+  <path d="M8 50C12 46 17 44 22 43V49C22 53.9706 17.9706 58 13 58H8V50Z" fill="url(#raSheen)" />
+  <!-- Bar 2: Ascending Emerald -->
+  <path d="M25 27C25 22.0294 29.0294 18 34 18H39V49C39 53.9706 34.9706 58 30 58H25V27Z" fill="url(#raBar2)" />
+  <path d="M25 43C30 40 35 38 39 36V49C39 53.9706 34.9706 58 30 58H25V43Z" fill="url(#raSheen)" />
+  <!-- Bar 3: Ascending Forest Green -->
+  <path d="M42 15C42 10.0294 46.0294 6 51 6H56V49C56 53.9706 51.9706 58 47 58H42V15Z" fill="url(#raBar3)" />
+  <path d="M42 36C47 33 52 29 56 24V49C56 53.9706 51.9706 58 47 58H42V36Z" fill="url(#raSheen)" />
+</svg>

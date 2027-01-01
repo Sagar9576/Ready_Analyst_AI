@@ -780,9 +780,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             onClick={() => scrollToChapter('hero')}
             className="flex items-center gap-3 min-w-0 text-left focus:outline-none"
           >
-            <div className="w-9 h-9 rounded-lg overflow-hidden bg-white border border-[#D9E1DA] p-0.5 shadow-sm shrink-0">
-              <img src="/logo.jpg" alt="Ready Analyst AI" className="w-full h-full object-contain" />
-            </div>
+            <img src="/logo.svg" alt="Ready Analyst AI" className="w-8 h-8 object-contain shrink-0" />
             <div className="min-w-0">
               <div className="font-display text-sm font-bold text-[#25352D] leading-tight truncate">
                 Ready Analyst <span className="text-[#174B3A]">AI</span>
@@ -833,9 +831,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="lg:col-span-5 space-y-6">
               {/* Opening Animated 3-Bar Logo + Brand Pill */}
               <div className="cp-hero-stagger flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-xl bg-white border border-[#D9E1DA] shadow-editorial flex items-center justify-center p-1.5 shrink-0">
-                  <AnimatedThreeBarLogo size={36} animateOnMount />
-                </div>
+                <AnimatedThreeBarLogo size={42} animateOnMount className="shrink-0" />
                 <div className="min-w-0">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#C7D8C5]/70 border border-[#A6B49B]/60 text-[#174B3A] text-[10.5px] font-bold uppercase tracking-[0.14em]">
                     Modern Editorial Intelligence
@@ -1660,8 +1656,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         />
 
         <div className="relative z-10 max-w-[1100px] mx-auto px-4 sm:px-6 text-center space-y-7">
-          <div className="cp-brand-reveal-item inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-white p-2.5 shadow-editorial-lg border border-[#C7D8C5]/40">
-            <img src="/logo.jpg" alt="Ready Analyst AI logo" className="w-full h-full object-contain" />
+          <div className="cp-brand-reveal-item inline-flex items-center justify-center">
+            <img src="/logo-dark.svg" alt="Ready Analyst AI logo" className="w-16 h-16 sm:w-20 sm:h-20 object-contain" />
           </div>
 
           <h2 className="cp-brand-reveal-item font-serifDisplay text-5xl sm:text-7xl lg:text-[84px] leading-[0.98] tracking-tight text-white">
@@ -1706,9 +1702,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
           <div className="space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-white p-1 shrink-0">
-                <img src="/logo.jpg" alt="Ready Analyst AI" className="w-full h-full object-contain" />
-              </div>
+              <img src="/logo-dark.svg" alt="Ready Analyst AI" className="w-8 h-8 object-contain shrink-0" />
               <div>
                 <div className="font-display text-sm font-bold text-white">Ready Analyst AI</div>
                 <div className="text-[11px] text-[#A6B49B]">Modern Editorial Intelligence</div>
