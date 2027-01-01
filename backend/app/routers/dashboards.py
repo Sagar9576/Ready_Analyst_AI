@@ -306,6 +306,152 @@ def delete_dashboard(
     db.commit()
 
 
+def _fallback_query_from_analysis(
+    db: Session,
+    ds: Dataset,
+    payload: DashboardQueryRequest,
+) -> Dict[str, Any]:
+    """Hydrate Dashboard Builder KPIs, slicers, and charts from persisted PostgreSQL AnalysisRun when ephemeral CSV files are absent."""
+    run = (
+        db.query(AnalysisRun)
+        .filter(AnalysisRun.dataset_id == ds.id, AnalysisRun.status == "completed")
+        .order_by(AnalysisRun.created_at.desc())
+        .first()
+    )
+    eda = (run.eda_output if run else None) or {}
+    cleaning = (run.cleaning_output if run else None) or {}
+    understanding = (run.understanding_output if run else None) or {}
+    viz = (run.visualization_output if run else None) or {}
+
+    total_records = int(cleaning.get("rows_after") or ds.row_count or 0)
+    desc_stats: Dict[str, Any] = eda.get("descriptive_stats") or {}
+    cat_dists: Dict[str, Any] = eda.get("categorical_summary") or eda.get("categorical_distributions") or {}
+    charts: List[Dict[str, Any]] = viz.get("charts") or []
+    time_trends: Dict[str, Any] = eda.get("time_trends") or {}
+
+    metric = payload.primary_metric if payload.primary_metric in desc_stats else (next(iter(desc_stats.keys()), None))
+    kpi_summary: Dict[str, Any] = {
+        "total_records": total_records,
+        "filtered_records": total_records,
+        "total": 0,
+        "average": 0,
+        "max": 0,
+    }
+    if metric and isinstance(desc_stats.get(metric), dict):
+        st = desc_stats[metric]
+        mean_val = float(st.get("mean") or 0)
+        count_val = float(st.get("count") or total_records or 0)
+        exact_sum = st.get("sum")
+        kpi_summary.update({
+            "total": safe_to_python(exact_sum) if exact_sum is not None else round(mean_val * count_val, 2),
+            "average": round(mean_val, 2),
+            "max": safe_to_python(st.get("max")) or 0,
+        })
+
+    # Reconstruct slicer options from persisted categorical distributions
+    filter_options: Dict[str, List[str]] = {}
+    for col, dist in list(cat_dists.items())[: payload.max_slicers]:
+        if isinstance(dist, list):
+            vals = [str(item.get("label") or item.get("name") or "") for item in dist if isinstance(item, dict)]
+            vals = [v for v in vals if v][: payload.max_options]
+            if vals:
+                filter_options[col] = vals
+        elif isinstance(dist, dict):
+            vals = [str(k) for k in list(dist.keys())[: payload.max_options]]
+            if vals:
+                filter_options[col] = vals
+
+    cat_cols = understanding.get("categorical_columns") or list(filter_options.keys())
+    hierarchies = [cat_cols[:3]] if len(cat_cols) >= 2 else []
+
+    # Reconstruct visual data from persisted analysis charts, time trends, and categorical distributions
+    visual_results: Dict[str, List[Dict[str, Any]]] = {}
+    for v in payload.visuals:
+        vid = v.get("id")
+        dim = v.get("dimension") or ""
+        meas = v.get("measure") or metric or ""
+        vtype = v.get("type") or "bar"
+        if not vid:
+            continue
+
+        matched_rows: List[Dict[str, Any]] = []
+
+        # 1. Exact/near match in persisted visualization charts
+        for ch in charts:
+            ch_data = ch.get("data")
+            if not isinstance(ch_data, list) or not ch_data:
+                continue
+            x_key = ch.get("x_key") or "name"
+            y_key = ch.get("y_key") or "value"
+            title_low = str(ch.get("title") or "").lower()
+            if (dim and (dim.lower() in title_low or str(x_key).lower() == dim.lower())) and (
+                not meas or meas.lower() in title_low or str(y_key).lower() == meas.lower()
+            ):
+                for row in ch_data[:12]:
+                    if isinstance(row, dict):
+                        lbl = row.get(x_key) if x_key in row else (row.get("name") or row.get("label") or "")
+                        val = row.get(y_key) if y_key in row else (row.get("value") or row.get("count") or 0)
+                        try:
+                            val_num = round(float(val), 2)
+                        except (TypeError, ValueError):
+                            val_num = 0
+                        matched_rows.append({"name": str(lbl), "value": val_num})
+                if matched_rows:
+                    break
+
+        # 2. Time trend fallback for line/area visuals
+        if not matched_rows and vtype in ("line", "area") and isinstance(time_trends.get("points"), list):
+            for pt in time_trends["points"][:20]:
+                if isinstance(pt, dict):
+                    matched_rows.append({
+                        "name": str(pt.get("period") or pt.get("date") or pt.get("label") or ""),
+                        "value": round(float(pt.get("value") or 0), 2),
+                    })
+
+        # 3. Categorical distribution fallback
+        if not matched_rows and dim in cat_dists:
+            dist = cat_dists[dim]
+            if isinstance(dist, list):
+                for item in dist[:12]:
+                    if isinstance(item, dict):
+                        matched_rows.append({
+                            "name": str(item.get("label") or item.get("name") or ""),
+                            "value": int(item.get("count") or item.get("value") or 0),
+                        })
+            elif isinstance(dist, dict):
+                for k, val in list(dist.items())[:12]:
+                    matched_rows.append({"name": str(k), "value": int(val or 0)})
+
+        # 4. Any available chart fallback so visuals never stay blank
+        if not matched_rows:
+            for ch in charts:
+                ch_data = ch.get("data")
+                if isinstance(ch_data, list) and ch_data and ch.get("type") in ("bar", "line", "area", "pie", "donut"):
+                    x_key = ch.get("x_key") or "name"
+                    y_key = ch.get("y_key") or "value"
+                    for row in ch_data[:12]:
+                        if isinstance(row, dict):
+                            lbl = row.get(x_key) if x_key in row else (row.get("name") or row.get("label") or "")
+                            val = row.get(y_key) if y_key in row else (row.get("value") or row.get("count") or 0)
+                            try:
+                                val_num = round(float(val), 2)
+                            except (TypeError, ValueError):
+                                val_num = 0
+                            matched_rows.append({"name": str(lbl), "value": val_num})
+                    if matched_rows:
+                        break
+
+        visual_results[vid] = matched_rows
+
+    return {
+        "kpis": kpi_summary,
+        "filter_options": filter_options,
+        "hierarchies": hierarchies,
+        "visual_data": visual_results,
+        "source_mode": "cached_analysis",
+    }
+
+
 # ---------- Requirement-Driven Dynamic Dashboard Generator ----------
 @router.post("/api/dashboards/generate")
 def generate_requirement_dashboard(
@@ -317,7 +463,13 @@ def generate_requirement_dashboard(
     if not run:
         raise HTTPException(status_code=404, detail="Analysis not found.")
     ds = _get_user_dataset(run.dataset_id, db, current_user)
-    df = load_active_dataframe(ds)
+    try:
+        df = load_active_dataframe(ds)
+    except FileNotFoundError:
+        raise HTTPException(
+            status_code=409,
+            detail="The raw dataset file was cleared on server restart. Re-upload the dataset to generate a new live custom dashboard.",
+        )
     return generate_dynamic_dashboard(
         df=df,
         understanding=run.understanding_output or {},
@@ -334,7 +486,10 @@ def query_dashboard_data(
     current_user: User = Depends(get_current_user),
 ):
     ds = _get_user_dataset(payload.dataset_id, db, current_user)
-    df = load_active_dataframe(ds)
+    try:
+        df = load_active_dataframe(ds)
+    except FileNotFoundError:
+        return _fallback_query_from_analysis(db, ds, payload)
     filtered = apply_filters(df, payload.filters)
 
     cat_cols = [c for c in df.columns if df[c].dtype == object and 2 <= df[c].nunique(dropna=True) <= 40]
@@ -400,7 +555,13 @@ def export_filtered_csv(
     current_user: User = Depends(get_current_user),
 ):
     ds = _get_user_dataset(payload.dataset_id, db, current_user)
-    csv_bytes = export_filtered_csv_bytes(ds, payload.filters)
+    try:
+        csv_bytes = export_filtered_csv_bytes(ds, payload.filters)
+    except FileNotFoundError:
+        raise HTTPException(
+            status_code=409,
+            detail="Dataset CSV file is no longer on temporary server disk. Please re-upload the dataset to export filtered CSV.",
+        )
     return Response(
         content=csv_bytes,
         media_type="text/csv",
@@ -416,7 +577,10 @@ def list_measures(
     current_user: User = Depends(get_current_user),
 ):
     ds = _get_user_dataset(dataset_id, db, current_user)
-    df = load_active_dataframe(ds)
+    try:
+        df = load_active_dataframe(ds)
+    except FileNotFoundError:
+        df = None
     items = (
         db.query(SavedMeasure)
         .filter(SavedMeasure.dataset_id == dataset_id, SavedMeasure.user_id == current_user.id)
@@ -425,9 +589,12 @@ def list_measures(
     )
     out = []
     for m in items:
-        try:
-            val = evaluate_metric_expression(m.expression, df)
-        except Exception:
+        if df is not None:
+            try:
+                val = evaluate_metric_expression(m.expression, df)
+            except Exception:
+                val = m.last_value
+        else:
             val = m.last_value
         out.append({
             "id": m.id,

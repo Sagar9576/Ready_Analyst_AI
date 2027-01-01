@@ -171,6 +171,8 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
   const [numMax, setNumMax] = useState('');
   const [breadcrumbs, setBreadcrumbs] = useState<{ column: string; value: string }[]>([]);
   const [queryResult, setQueryResult] = useState<any>(null);
+  const [queryLoading, setQueryLoading] = useState(false);
+  const [queryError, setQueryError] = useState<string | null>(null);
 
   // Formula Studio state
   const [measures, setMeasures] = useState<any[]>([]);
@@ -271,13 +273,36 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
         agg: 'sum',
         span: autoVisuals.length % 2 === 0 ? 2 : 1,
       });
+    } else if (d1 && !m1) {
+      // Pure-categorical dataset fallback: count records by primary dimension
+      autoVisuals.push({
+        id: 'v_bar_count',
+        title: `Record Count by ${d1}`,
+        type: 'bar',
+        dimension: d1,
+        measure: d1,
+        agg: 'count',
+        span: 1,
+      });
+      autoVisuals.push({
+        id: 'v_donut_count',
+        title: `Distribution by ${d2 || d1}`,
+        type: 'donut',
+        dimension: d2 || d1,
+        measure: d2 || d1,
+        agg: 'count',
+        span: 1,
+      });
     }
 
     setVisuals(autoVisuals);
-    // Also auto-pin specialized EDA charts (histogram, scatter, boxplot) that aren't duplicated by grouped visuals
-    const specializedIds = analysisCharts
-      .filter((c) => c.type === 'histogram' || c.type === 'scatter' || c.type === 'boxplot')
-      .map((c) => c.id);
+    // Pin specialized EDA charts (or ALL analysis charts when no grouped visuals apply, e.g. all-numeric datasets)
+    const specializedIds =
+      autoVisuals.length === 0
+        ? analysisCharts.map((c) => c.id)
+        : analysisCharts
+            .filter((c) => c.type === 'histogram' || c.type === 'scatter' || c.type === 'boxplot')
+            .map((c) => c.id);
     setPinnedChartIds(specializedIds);
     setActiveDashboardId(null);
     setDashboardName(`${analysis.detected_domain} Executive View`);
@@ -285,6 +310,8 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
     setBreadcrumbs([]);
     setNumMin('');
     setNumMax('');
+    setQueryResult(null);
+    setQueryError(null);
 
     api.listDashboards(analysis.dataset_id).then(setSavedDashboards).catch(() => {});
     api.listMeasures(analysis.dataset_id).then(setMeasures).catch(() => {});
@@ -293,7 +320,9 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
 
   // Execute server-side filtered query whenever visuals or filters change
   const runServerQuery = useCallback(async () => {
-    if (!analysis || analysis.status !== 'completed' || visuals.length === 0) return;
+    if (!analysis || analysis.status !== 'completed') return;
+    setQueryLoading(true);
+    setQueryError(null);
     const filters = {
       categorical: catFilters,
       breadcrumbs,
@@ -307,8 +336,10 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
         primary_metric: primaryMetric,
       });
       setQueryResult(res);
-    } catch {
-      // ignore transient error
+    } catch (err: any) {
+      setQueryError(err?.message || 'Unable to load dashboard query data.');
+    } finally {
+      setQueryLoading(false);
     }
   }, [analysis, visuals, catFilters, breadcrumbs, numMin, numMax, primaryMetric]);
 
@@ -579,6 +610,8 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                   if (gen.visuals?.length) setVisuals(gen.visuals);
                   setSaveMessage(`Generated ${gen.detected_domain} layout!`);
                   setTimeout(() => setSaveMessage(null), 2500);
+                } catch (err: any) {
+                  setQueryError(err?.message || 'Unable to generate custom dashboard.');
                 } finally {
                   setGenerating(false);
                 }
@@ -873,30 +906,75 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
               </div>
             )}
 
-            {/* KPI Ribbon — Coordinated Multi-Accent Editorial Cards */}
-            <div className="p-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
-              {[
-                { label: `Total ${primaryMetric}`, val: (queryResult?.kpis?.total ?? 0).toLocaleString(), bar: theme.primary },
-                { label: `Average ${primaryMetric}`, val: (queryResult?.kpis?.average ?? 0).toLocaleString(), bar: '#2E8060' },
-                { label: `Peak ${primaryMetric}`, val: (queryResult?.kpis?.max ?? 0).toLocaleString(), bar: '#D8A76A' },
-                { label: 'Filtered Records', val: (queryResult?.kpis?.filtered_records ?? 0).toLocaleString(), bar: '#4D8B72' },
-              ].map((k) => (
-                <div
-                  key={k.label}
-                  className={`p-4 rounded-xl border relative overflow-hidden transition-all ${
-                    isDark
-                      ? 'bg-[#252E29] border-[#34423B] text-[#F5F2EA]'
-                      : 'bg-white border-[#D9E1DA] text-[#25352D] hover:border-[#B9D6C5] shadow-editorial'
-                  }`}
+            {/* Query Error or Cached-Snapshot Banner */}
+            {queryError && (
+              <div className="mx-5 mt-4 p-3 rounded-lg bg-[#F2DFDC] border border-[#DFB4AE] text-xs text-[#8C2F2A] flex items-center justify-between gap-3">
+                <span>{queryError}</span>
+                <button
+                  type="button"
+                  onClick={runServerQuery}
+                  className="px-3 py-1 rounded-md bg-white border border-[#DFB4AE] font-semibold text-[#8C2F2A] hover:bg-[#F5F2EA]"
                 >
-                  <div style={{ backgroundColor: k.bar }} className="absolute top-0 left-0 right-0 h-1" />
-                  <div className={`font-sans text-[11px] uppercase font-semibold tracking-wider ${isDark ? 'text-[#C7D8C5]' : 'text-[#5B6A62]'}`}>
-                    {k.label}
-                  </div>
-                  <div className="font-display mt-1.5 text-2xl font-bold tracking-tight tabular-nums">{k.val}</div>
+                  Retry
+                </button>
+              </div>
+            )}
+            {queryResult?.source_mode === 'cached_analysis' && !queryError && (
+              <div className="mx-5 mt-4 px-3.5 py-2 rounded-lg bg-[#F5F2EA] border border-[#D9E1DA] text-[11px] text-[#48574E]">
+                Displaying persisted analysis visuals &amp; KPIs. Re-upload this dataset if you need live row-level cross-filtering after a server restart.
+              </div>
+            )}
+
+            {/* KPI Ribbon — Coordinated Multi-Accent Editorial Cards */}
+            {(() => {
+              const fallbackStat = primaryMetric ? (analysis.eda?.descriptive_stats as any)?.[primaryMetric] : null;
+              const fallbackCount = analysis.kpis.cleaned_records ?? 0;
+              const fallbackAvg = fallbackStat?.mean !== undefined ? Math.round(Number(fallbackStat.mean) * 100) / 100 : 0;
+              const fallbackTotal = fallbackStat?.mean !== undefined ? Math.round(Number(fallbackStat.mean) * fallbackCount) : 0;
+              const fallbackMax = fallbackStat?.max !== undefined ? Math.round(Number(fallbackStat.max) * 100) / 100 : 0;
+
+              return (
+                <div className="p-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  {[
+                    {
+                      label: primaryMetric ? `Total ${primaryMetric}` : 'Total Records',
+                      val: (queryResult?.kpis?.total ?? (primaryMetric ? fallbackTotal : fallbackCount)).toLocaleString(),
+                      bar: theme.primary,
+                    },
+                    {
+                      label: primaryMetric ? `Average ${primaryMetric}` : 'Total Columns',
+                      val: (queryResult?.kpis?.average ?? (primaryMetric ? fallbackAvg : analysis.kpis.total_columns)).toLocaleString(),
+                      bar: '#2E8060',
+                    },
+                    {
+                      label: primaryMetric ? `Peak ${primaryMetric}` : 'Quality Score',
+                      val: (queryResult?.kpis?.max ?? (primaryMetric ? fallbackMax : analysis.kpis.data_quality_score)).toLocaleString(),
+                      bar: '#D8A76A',
+                    },
+                    {
+                      label: 'Filtered Records',
+                      val: (queryResult?.kpis?.filtered_records ?? fallbackCount).toLocaleString(),
+                      bar: '#4D8B72',
+                    },
+                  ].map((k) => (
+                    <div
+                      key={k.label}
+                      className={`p-4 rounded-xl border relative overflow-hidden transition-all ${
+                        isDark
+                          ? 'bg-[#252E29] border-[#34423B] text-[#F5F2EA]'
+                          : 'bg-white border-[#D9E1DA] text-[#25352D] hover:border-[#B9D6C5] shadow-editorial'
+                      }`}
+                    >
+                      <div style={{ backgroundColor: k.bar }} className="absolute top-0 left-0 right-0 h-1" />
+                      <div className={`font-sans text-[11px] uppercase font-semibold tracking-wider ${isDark ? 'text-[#C7D8C5]' : 'text-[#5B6A62]'}`}>
+                        {k.label}
+                      </div>
+                      <div className="font-display mt-1.5 text-2xl font-bold tracking-tight tabular-nums">{k.val}</div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              );
+            })()}
 
             {/* Customizable Visual Grid */}
             <div className="px-5 pb-6 grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1021,7 +1099,15 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                       </div>
                     )}
 
-                    {v.type === 'table' ? (
+                    {queryLoading && vData.length === 0 ? (
+                      <div className="h-60 rounded-lg skeleton-shimmer flex items-center justify-center text-xs text-[#5B6A62]">
+                        Loading visual data...
+                      </div>
+                    ) : vData.length === 0 ? (
+                      <div className="h-60 rounded-lg border border-dashed border-[#D9E1DA] flex items-center justify-center text-xs text-[#5B6A62] px-4 text-center">
+                        No matching data for this visual under current filters.
+                      </div>
+                    ) : v.type === 'table' ? (
                       <div className="max-h-60 overflow-y-auto text-xs">
                         <table className="w-full text-left border-collapse">
                           <thead>
