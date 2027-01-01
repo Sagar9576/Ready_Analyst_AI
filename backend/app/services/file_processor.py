@@ -17,7 +17,7 @@ CHUNK_SIZE = 50_000
 MAX_PREVIEW_CACHE_ENTRIES = 8
 MAX_PREVIEW_CACHE_BYTES = 64 * 1024 * 1024  # 64 MB ceiling
 PREVIEW_CACHE_TTL_SECONDS = 600.0  # 10 minutes
-MAX_PERSISTED_BLOB_BYTES = 8 * 1024 * 1024  # 8 MB compressed ceiling per dataset version
+MAX_PERSISTED_BLOB_BYTES = 15 * 1024 * 1024  # 15 MB compressed ceiling (~50 MB raw CSV/Excel)
 
 
 @dataclass
@@ -276,7 +276,7 @@ def save_dataframe(df: pd.DataFrame, target_path: Path) -> str:
 
 
 def persist_dataset_file_blob(db: Any, dataset_id: str, version: str, file_path: Path, file_type: str) -> bool:
-    """Persist a bounded gzip-compressed copy of original/cleaned file in DB to survive ephemeral restarts."""
+    """Persist a bounded gzip-compressed copy of original/cleaned file in DB inside an isolated savepoint."""
     from app.models import DatasetFileBlob
 
     try:
@@ -288,7 +288,7 @@ def persist_dataset_file_blob(db: Any, dataset_id: str, version: str, file_path:
             return False
         compressed = gzip.compress(raw_bytes, compresslevel=6)
         if len(compressed) > MAX_PERSISTED_BLOB_BYTES:
-            logger.info(
+            logger.warning(
                 "Skipping DB blob persistence for dataset=%s version=%s (compressed %d bytes > limit %d)",
                 dataset_id,
                 version,
@@ -296,26 +296,27 @@ def persist_dataset_file_blob(db: Any, dataset_id: str, version: str, file_path:
                 MAX_PERSISTED_BLOB_BYTES,
             )
             return False
-        existing = (
-            db.query(DatasetFileBlob)
-            .filter(DatasetFileBlob.dataset_id == dataset_id, DatasetFileBlob.version == version)
-            .first()
-        )
-        if existing:
-            existing.file_type = file_type
-            existing.compressed_data = compressed
-            existing.original_size_bytes = len(raw_bytes)
-        else:
-            db.add(
-                DatasetFileBlob(
-                    dataset_id=dataset_id,
-                    version=version,
-                    file_type=file_type,
-                    compressed_data=compressed,
-                    original_size_bytes=len(raw_bytes),
-                )
+        with db.begin_nested():
+            existing = (
+                db.query(DatasetFileBlob)
+                .filter(DatasetFileBlob.dataset_id == dataset_id, DatasetFileBlob.version == version)
+                .first()
             )
-        db.flush()
+            if existing:
+                existing.file_type = file_type
+                existing.compressed_data = compressed
+                existing.original_size_bytes = len(raw_bytes)
+            else:
+                db.add(
+                    DatasetFileBlob(
+                        dataset_id=dataset_id,
+                        version=version,
+                        file_type=file_type,
+                        compressed_data=compressed,
+                        original_size_bytes=len(raw_bytes),
+                    )
+                )
+            db.flush()
         return True
     except Exception as exc:
         logger.warning("Could not persist DB blob for dataset=%s version=%s: %s", dataset_id, version, exc)
@@ -337,7 +338,7 @@ def has_dataset_file_blob(db: Any, dataset_id: str, version: str) -> bool:
 
 
 def restore_dataset_file_from_blob(db: Any, dataset_id: str, version: str, target_path: Path) -> bool:
-    """Restore a missing local dataset file from its persistent DB blob if available."""
+    """Restore a missing local dataset file from its persistent DB blob into a valid local storage path."""
     from app.models import DatasetFileBlob
 
     try:
@@ -349,12 +350,113 @@ def restore_dataset_file_from_blob(db: Any, dataset_id: str, version: str, targe
         if not blob or not blob.compressed_data:
             return False
         raw_bytes = gzip.decompress(blob.compressed_data)
+        if not raw_bytes:
+            return False
         target_path.parent.mkdir(parents=True, exist_ok=True)
         target_path.write_bytes(raw_bytes)
         return target_path.is_file() and target_path.stat().st_size > 0
     except Exception as exc:
         logger.warning("Failed to hydrate dataset=%s version=%s from DB blob: %s", dataset_id, version, exc)
         return False
+
+
+def ensure_dataset_file_on_disk(db: Any, dataset: Any, version: str, storage_root: Path) -> Optional[Path]:
+    """Canonical storage resolver for original & cleaned files.
+
+    1. Verifies separate canonical directories: storage/uploads/ (original) vs storage/cleaned/ (cleaned).
+    2. Checks recorded DB path first; if missing (e.g. moved container or restart), checks canonical runtime path.
+    3. If absent on disk, hydrates from persistent DB blob into the canonical runtime path and updates DB path.
+    4. Never overwrites the original file with cleaned data and never falls back from cleaned to original.
+    """
+    from app.security import sanitize_filename
+
+    if version == "original":
+        safe_name = sanitize_filename(getattr(dataset, "original_filename", None) or f"dataset.{getattr(dataset, 'file_type', 'csv') or 'csv'}")
+        canonical_dir = storage_root / "uploads"
+        canonical_path = canonical_dir / f"{dataset.id}_{safe_name}"
+        recorded_path = Path(dataset.original_path) if getattr(dataset, "original_path", None) else None
+
+        # 1. Exact recorded path exists on disk
+        if recorded_path and recorded_path.is_file() and recorded_path.stat().st_size > 0:
+            # Backfill DB blob lazily if this file exists on disk but predates persistent blob storage
+            if not has_dataset_file_blob(db, dataset.id, "original"):
+                if persist_dataset_file_blob(db, dataset.id, "original", recorded_path, getattr(dataset, "file_type", "csv") or "csv"):
+                    try:
+                        db.commit()
+                    except Exception:
+                        db.rollback()
+            return recorded_path
+
+        # 2. Canonical runtime path or matching prefix in current storage/uploads/
+        if canonical_path.is_file() and canonical_path.stat().st_size > 0:
+            if dataset.original_path != str(canonical_path):
+                dataset.original_path = str(canonical_path)
+                db.commit()
+            if not has_dataset_file_blob(db, dataset.id, "original"):
+                if persist_dataset_file_blob(db, dataset.id, "original", canonical_path, getattr(dataset, "file_type", "csv") or "csv"):
+                    try:
+                        db.commit()
+                    except Exception:
+                        db.rollback()
+            return canonical_path
+
+        if canonical_dir.is_dir():
+            for match in sorted(canonical_dir.glob(f"{dataset.id}_*")):
+                if match.is_file() and match.stat().st_size > 0:
+                    dataset.original_path = str(match)
+                    db.commit()
+                    if not has_dataset_file_blob(db, dataset.id, "original"):
+                        if persist_dataset_file_blob(db, dataset.id, "original", match, getattr(dataset, "file_type", "csv") or "csv"):
+                            try:
+                                db.commit()
+                            except Exception:
+                                db.rollback()
+                    return match
+
+        # 3. Hydrate from persistent PostgreSQL/SQLite blob into canonical runtime path
+        if restore_dataset_file_from_blob(db, dataset.id, "original", canonical_path):
+            dataset.original_path = str(canonical_path)
+            db.commit()
+            return canonical_path
+        return None
+
+    if version == "cleaned":
+        canonical_dir = storage_root / "cleaned"
+        canonical_path = canonical_dir / f"{dataset.id}_cleaned.csv"
+        recorded_path = Path(dataset.cleaned_path) if getattr(dataset, "cleaned_path", None) else None
+
+        # Never confuse original_path with cleaned_path
+        if recorded_path and getattr(dataset, "original_path", None) and str(recorded_path) == str(dataset.original_path):
+            recorded_path = None
+
+        if recorded_path and recorded_path.is_file() and recorded_path.stat().st_size > 0:
+            if not has_dataset_file_blob(db, dataset.id, "cleaned"):
+                if persist_dataset_file_blob(db, dataset.id, "cleaned", recorded_path, "csv"):
+                    try:
+                        db.commit()
+                    except Exception:
+                        db.rollback()
+            return recorded_path
+
+        if canonical_path.is_file() and canonical_path.stat().st_size > 0:
+            if dataset.cleaned_path != str(canonical_path):
+                dataset.cleaned_path = str(canonical_path)
+                db.commit()
+            if not has_dataset_file_blob(db, dataset.id, "cleaned"):
+                if persist_dataset_file_blob(db, dataset.id, "cleaned", canonical_path, "csv"):
+                    try:
+                        db.commit()
+                    except Exception:
+                        db.rollback()
+            return canonical_path
+
+        if restore_dataset_file_from_blob(db, dataset.id, "cleaned", canonical_path):
+            dataset.cleaned_path = str(canonical_path)
+            db.commit()
+            return canonical_path
+        return None
+
+    return None
 
 
 def query_dataframe_page(

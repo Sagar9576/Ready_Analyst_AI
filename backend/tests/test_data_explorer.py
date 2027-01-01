@@ -270,6 +270,104 @@ def test_cleaned_tab_never_falls_back_to_original_and_supports_recovery():
     assert clean_unrecoverable.json()["detail"]["code"] == "cleaned_file_missing"
     assert clean_unrecoverable.json()["detail"]["can_recover"] is False
 
-    # 5. User isolation: User B cannot preview or rebuild User A's dataset
+    # 5. User isolation: User B cannot preview, rebuild, or restore User A's dataset
     assert client.get(f"/api/datasets/{ds_id}/preview?version=original", headers=headers_b).status_code == 404
     assert client.post(f"/api/datasets/{ds_id}/rebuild-cleaned", headers=headers_b).status_code == 404
+    assert (
+        client.post(
+            f"/api/datasets/{ds_id}/restore-original",
+            headers=headers_b,
+            files={"file": ("hack.csv", io.BytesIO(csv_bytes), "text/csv")},
+        ).status_code
+        == 404
+    )
+
+    # 6. Owner can restore missing legacy original file in-place & rebuild cleaned data
+    restored = client.post(
+        f"/api/datasets/{ds_id}/restore-original",
+        headers=headers_a,
+        files={"file": ("restored.csv", io.BytesIO(csv_bytes), "text/csv")},
+    )
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["status"] == "restored"
+    assert restored.json()["row_count"] == 4
+
+    orig_restored = client.get(f"/api/datasets/{ds_id}/preview?version=original&page=1&page_size=15", headers=headers_a)
+    assert orig_restored.status_code == 200, orig_restored.text
+    assert orig_restored.json()["total"] == 4
+
+
+def test_csv_and_excel_original_preserved_across_cleaning_and_container_restart():
+    """Verify separate storage paths, original preservation after cleaning, stale-path container restart recovery & multi-dataset switching."""
+    headers = _register("exp_restart")
+
+    csv_bytes = (
+        b"order_id,region,revenue\n"
+        b"CSV-1,North,500\n"
+        b"CSV-2,South,\n"
+        b"CSV-1,North,500\n"
+    )
+    xlsx_bytes = _make_sample_xlsx_bytes()
+
+    up_csv = client.post(
+        "/api/datasets/upload",
+        headers=headers,
+        data={"name": "Restart CSV", "auto_analyze": "true"},
+        files={"file": ("restart_test.csv", io.BytesIO(csv_bytes), "text/csv")},
+    )
+    assert up_csv.status_code in (200, 201), up_csv.text
+    csv_id = up_csv.json()["dataset"]["id"]
+
+    up_xlsx = client.post(
+        "/api/datasets/upload",
+        headers=headers,
+        data={"name": "Restart Excel", "auto_analyze": "true"},
+        files={
+            "file": (
+                "restart_sales.xlsx",
+                io.BytesIO(xlsx_bytes),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+    assert up_xlsx.status_code in (200, 201), up_xlsx.text
+    xlsx_id = up_xlsx.json()["dataset"]["id"]
+
+    # Verify separate storage directories & original untouched after cleaning
+    db = SessionLocal()
+    try:
+        ds_csv = db.query(Dataset).filter(Dataset.id == csv_id).first()
+        ds_xlsx = db.query(Dataset).filter(Dataset.id == xlsx_id).first()
+        assert ds_csv.original_path != ds_csv.cleaned_path
+        assert "uploads" in ds_csv.original_path and "cleaned" in ds_csv.cleaned_path
+        assert ds_xlsx.original_path != ds_xlsx.cleaned_path
+        assert "uploads" in ds_xlsx.original_path and "cleaned" in ds_xlsx.cleaned_path
+        assert Path(ds_csv.original_path).read_bytes() == csv_bytes
+        assert Path(ds_xlsx.original_path).read_bytes() == xlsx_bytes
+
+        # Simulate backend container restart on a brand-new filesystem path (wipe local files + set stale absolute paths)
+        for ds in (ds_csv, ds_xlsx):
+            Path(ds.original_path).unlink(missing_ok=True)
+            Path(ds.cleaned_path).unlink(missing_ok=True)
+            ds.original_path = f"/stale/old-container/uploads/{ds.id}_moved.{ds.file_type}"
+            ds.cleaned_path = f"/stale/old-container/cleaned/{ds.id}_cleaned.csv"
+        db.commit()
+    finally:
+        db.close()
+
+    invalidate_preview_cache(csv_id)
+    invalidate_preview_cache(xlsx_id)
+
+    # Both Original Data and Cleaned Data MUST auto-hydrate into live storage and remain accessible for BOTH datasets!
+    r_csv_orig = client.get(f"/api/datasets/{csv_id}/preview?version=original&page=1&page_size=15", headers=headers)
+    r_csv_clean = client.get(f"/api/datasets/{csv_id}/preview?version=cleaned&page=1&page_size=15", headers=headers)
+    r_xlsx_orig = client.get(f"/api/datasets/{xlsx_id}/preview?version=original&page=1&page_size=15", headers=headers)
+    r_xlsx_clean = client.get(f"/api/datasets/{xlsx_id}/preview?version=cleaned&page=1&page_size=15", headers=headers)
+
+    assert r_csv_orig.status_code == 200 and r_csv_orig.json()["total"] == 3
+    assert r_csv_clean.status_code == 200 and r_csv_clean.json()["total"] == 2
+    assert r_xlsx_orig.status_code == 200 and r_xlsx_orig.json()["total"] > r_xlsx_clean.json()["total"]
+    assert r_xlsx_clean.status_code == 200 and r_xlsx_clean.json()["version"] == "cleaned"
+    assert r_csv_orig.json()["rows"][0]["order_id"] == "CSV-1"
+    assert r_xlsx_orig.json()["dataset_id"] == xlsx_id
+

@@ -390,6 +390,23 @@ export const api = {
     return request<PreviewResponse>(`/datasets/${datasetId}/preview?${q.toString()}`, {
       signal: opts?.signal,
       timeoutMs: opts?.timeoutMs ?? 25_000,
+      cache: 'no-store',
+    });
+  },
+
+  restoreOriginalFile: (datasetId: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<{
+      status: string;
+      dataset_id: string;
+      original_filename: string;
+      row_count: number;
+      column_count: number;
+    }>(`/datasets/${datasetId}/restore-original`, {
+      method: 'POST',
+      body: form,
+      timeoutMs: 60_000,
     });
   },
 

@@ -14,10 +14,10 @@ from app.database import SessionLocal
 from app.models import AgentExecutionLog, AnalysisRun, Dataset
 from app.services.dashboard_engine import invalidate_dataset_cache
 from app.services.file_processor import (
+    ensure_dataset_file_on_disk,
     invalidate_preview_cache,
     load_dataset,
     persist_dataset_file_blob,
-    restore_dataset_file_from_blob,
     save_dataframe,
 )
 
@@ -209,16 +209,14 @@ class AgentOrchestrator:
                 analysis.started_at = datetime.now(timezone.utc)
             db.commit()
 
-            orig_path = Path(dataset.original_path) if dataset.original_path else None
-            if orig_path and not orig_path.is_file():
-                restore_dataset_file_from_blob(db, dataset.id, "original", orig_path)
-            original_df = load_dataset(dataset.original_path, dataset.file_type)
-            cleaned_exists = bool(dataset.cleaned_path and Path(dataset.cleaned_path).is_file())
-            if not cleaned_exists and dataset.cleaned_path:
-                cleaned_exists = restore_dataset_file_from_blob(db, dataset.id, "cleaned", Path(dataset.cleaned_path))
+            orig_path = ensure_dataset_file_on_disk(db, dataset, "original", self.settings.storage_path)
+            if not orig_path:
+                raise FileNotFoundError(f"Original dataset file missing for dataset '{dataset.id}'.")
+            original_df = load_dataset(str(orig_path), dataset.file_type)
+            cleaned_path = ensure_dataset_file_on_disk(db, dataset, "cleaned", self.settings.storage_path)
             context: Dict[str, Any] = {
                 "original_df": original_df,
-                "cleaned_df": load_dataset(dataset.cleaned_path, "csv") if cleaned_exists else original_df.copy(),
+                "cleaned_df": load_dataset(str(cleaned_path), "csv") if cleaned_path else original_df.copy(),
                 "transformed_df": load_dataset(dataset.transformed_path, "csv") if dataset.transformed_path and Path(dataset.transformed_path).exists() else original_df.copy(),
             }
 

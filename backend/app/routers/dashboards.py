@@ -17,7 +17,7 @@ from app.services.dashboard_engine import (
     load_cached_dataset_bundle,
 )
 from app.services.dynamic_dashboard_generator import generate_dynamic_dashboard
-from app.services.file_processor import restore_dataset_file_from_blob, safe_to_python
+from app.services.file_processor import ensure_dataset_file_on_disk, safe_to_python
 from app.services.formula_engine import evaluate_metric_expression, suggest_formula_from_nl
 
 router = APIRouter(tags=["Ready Dash Studio, Measures & Data Modelling"])
@@ -666,12 +666,13 @@ def query_dashboard_data(
     try:
         df, meta = load_cached_dataset_bundle(ds)
     except FileNotFoundError:
-        # Attempt automatic hydration from persistent DB blobs before falling back to cached analysis
-        restored = False
-        if ds.cleaned_path:
-            restored = restore_dataset_file_from_blob(db, ds.id, "cleaned", Path(ds.cleaned_path))
-        if not restored and ds.original_path:
-            restored = restore_dataset_file_from_blob(db, ds.id, "original", Path(ds.original_path))
+        # Attempt automatic hydration from persistent DB blobs into canonical runtime storage
+        from app.config import get_settings
+        st_root = get_settings().storage_path
+        restored = bool(
+            ensure_dataset_file_on_disk(db, ds, "cleaned", st_root)
+            or ensure_dataset_file_on_disk(db, ds, "original", st_root)
+        )
         if restored:
             df, meta = load_cached_dataset_bundle(ds)
         else:

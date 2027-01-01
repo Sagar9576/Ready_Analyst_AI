@@ -26,13 +26,13 @@ from app.services.connectors import extract_sqlite_table_dataframe, fetch_rest_j
 from app.services.dashboard_engine import invalidate_dataset_cache
 from app.services.dataset_metrics import run_canonical_cleaning
 from app.services.file_processor import (
+    ensure_dataset_file_on_disk,
     has_dataset_file_blob,
     invalidate_preview_cache,
     load_dataset,
     load_dataset_cached,
     persist_dataset_file_blob,
     query_dataframe_page,
-    restore_dataset_file_from_blob,
     save_dataframe,
 )
 
@@ -278,22 +278,15 @@ def list_datasets(
 
 
 def _resolve_original_file(db: Session, dataset: Dataset) -> Optional[Path]:
-    """Return an existing readable original dataset file path, hydrating from DB blob if needed."""
-    candidate = Path(dataset.original_path) if dataset.original_path else (
-        settings.storage_path / "uploads" / f"{dataset.id}_{sanitize_filename(dataset.original_filename or 'dataset.csv')}"
-    )
-    if candidate.is_file():
-        return candidate
-    if restore_dataset_file_from_blob(db, dataset.id, "original", candidate):
-        if dataset.original_path != str(candidate):
-            dataset.original_path = str(candidate)
-            db.commit()
-        return candidate
-    return None
+    """Return an existing readable original dataset file path, hydrating from persistent DB storage if needed."""
+    return ensure_dataset_file_on_disk(db, dataset, "original", settings.storage_path)
 
 
 def _has_original_source(db: Session, dataset: Dataset) -> bool:
     if dataset.original_path and Path(dataset.original_path).is_file():
+        return True
+    canonical_dir = settings.storage_path / "uploads"
+    if canonical_dir.is_dir() and any(p.is_file() and p.stat().st_size > 0 for p in canonical_dir.glob(f"{dataset.id}_*")):
         return True
     return has_dataset_file_blob(db, dataset.id, "original")
 
@@ -349,11 +342,8 @@ def preview_dataset(
         )
         can_recover = _has_original_source(db, dataset)
 
-        cleaned_path = Path(dataset.cleaned_path) if dataset.cleaned_path else None
+        cleaned_path = ensure_dataset_file_on_disk(db, dataset, "cleaned", settings.storage_path)
         cleaned_ready_on_disk = bool(cleaned_path and cleaned_path.is_file())
-
-        if not cleaned_ready_on_disk and cleaned_path:
-            cleaned_ready_on_disk = restore_dataset_file_from_blob(db, dataset.id, "cleaned", cleaned_path)
 
         if not cleaned_ready_on_disk:
             # Distinguish cleaning not yet completed vs missing cleaned file
@@ -377,15 +367,6 @@ def preview_dataset(
                         "can_recover": False,
                     },
                 )
-            # Cleaning previously ran or completed, but the cleaned CSV file is missing
-            if not cleaned_path:
-                # Check whether a blob exists under the canonical cleaned path
-                canonical_cleaned = settings.storage_path / "cleaned" / f"{dataset.id}_cleaned.csv"
-                if restore_dataset_file_from_blob(db, dataset.id, "cleaned", canonical_cleaned):
-                    dataset.cleaned_path = str(canonical_cleaned)
-                    db.commit()
-                    cleaned_path = canonical_cleaned
-                    cleaned_ready_on_disk = True
 
         if not cleaned_ready_on_disk or not cleaned_path:
             msg = (
@@ -429,6 +410,72 @@ def preview_dataset(
         "page": effective_page,
         "page_size": page_size,
         "total_pages": total_pages,
+    }
+
+
+@router.post("/{dataset_id}/restore-original")
+async def restore_original_dataset_file(
+    dataset_id: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("admin", "analyst", "user")),
+):
+    """Re-attach and persistently store the original file for an existing dataset (recovers pre-persistence uploads)."""
+    dataset = db.query(Dataset).filter(Dataset.id == dataset_id, Dataset.user_id == current_user.id).first()
+    if not dataset:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+
+    safe_name = sanitize_filename(file.filename or dataset.original_filename or "dataset.csv")
+    ext_type = validate_upload_file(safe_name, 1)
+    max_bytes = settings.max_upload_size_mb * 1024 * 1024
+    upload_path = settings.storage_path / "uploads" / f"{dataset.id}_{safe_name}"
+
+    total_written = 0
+    first_chunk = b""
+    try:
+        with open(upload_path, "wb") as out_f:
+            while True:
+                chunk = await file.read(STREAM_CHUNK_BYTES)
+                if not chunk:
+                    break
+                if total_written == 0:
+                    first_chunk = chunk[:4096]
+                total_written += len(chunk)
+                if total_written > max_bytes:
+                    raise HTTPException(
+                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                        detail=f"File exceeds maximum allowed size of {settings.max_upload_size_mb} MB.",
+                    )
+                out_f.write(chunk)
+        file_type = validate_upload_file(safe_name, total_written)
+        validate_file_content(file_type, first_chunk)
+        df = load_dataset(str(upload_path), file_type)
+        if df.empty or len(df.columns) == 0:
+            raise HTTPException(status_code=400, detail="Uploaded file contains no rows or columns.")
+    except HTTPException:
+        upload_path.unlink(missing_ok=True)
+        raise
+    except Exception as exc:
+        upload_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail=f"Failed to parse uploaded dataset: {exc}")
+
+    dataset.original_filename = safe_name
+    dataset.file_type = file_type
+    dataset.file_size_bytes = total_written
+    dataset.original_path = str(upload_path)
+    dataset.row_count = int(len(df))
+    dataset.column_count = int(len(df.columns))
+    persist_dataset_file_blob(db, dataset.id, "original", upload_path, file_type)
+    db.commit()
+    invalidate_dataset_cache(dataset.id)
+    invalidate_preview_cache(dataset.id)
+
+    return {
+        "status": "restored",
+        "dataset_id": dataset.id,
+        "original_filename": safe_name,
+        "row_count": int(len(df)),
+        "column_count": int(len(df.columns)),
     }
 
 

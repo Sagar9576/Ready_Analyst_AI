@@ -10,6 +10,7 @@ import {
   Loader2,
   RefreshCw,
   Search,
+  Upload,
   Wrench,
   X,
 } from 'lucide-react';
@@ -35,15 +36,17 @@ export const DataExplorer: React.FC<{ datasetId: string }> = React.memo(({ datas
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<ExplorerError | null>(null);
   const [recovering, setRecovering] = useState(false);
+  const [restoringOriginal, setRestoringOriginal] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
+  const [syncedDatasetId, setSyncedDatasetId] = useState(datasetId);
 
   const requestSeqRef = useRef(0);
-  const prevDatasetIdRef = useRef(datasetId);
+  const restoreInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Reset explorer state immediately when switching datasets so stale rows/sorts/pages never leak across datasets
+  // Synchronously reset explorer query params when switching datasets so we NEVER fire a request
+  // for Dataset B carrying Dataset A's stale page, search, or sortBy column.
   useEffect(() => {
-    if (prevDatasetIdRef.current !== datasetId) {
-      prevDatasetIdRef.current = datasetId;
+    if (syncedDatasetId !== datasetId) {
       setSearch('');
       setDebouncedSearch('');
       setSortBy(undefined);
@@ -52,8 +55,10 @@ export const DataExplorer: React.FC<{ datasetId: string }> = React.memo(({ datas
       setData(null);
       setError(null);
       setRecovering(false);
+      setRestoringOriginal(false);
+      setSyncedDatasetId(datasetId);
     }
-  }, [datasetId]);
+  }, [datasetId, syncedDatasetId]);
 
   // Debounce search and reset pagination atomically when the search query settles
   useEffect(() => {
@@ -70,6 +75,7 @@ export const DataExplorer: React.FC<{ datasetId: string }> = React.memo(({ datas
 
   // Fetch active tab & dataset preview with AbortController + monotonic request sequencing
   useEffect(() => {
+    if (syncedDatasetId !== datasetId) return;
     if (!datasetId) {
       setData(null);
       setError({ message: 'No dataset selected.' });
@@ -130,7 +136,7 @@ export const DataExplorer: React.FC<{ datasetId: string }> = React.memo(({ datas
     return () => {
       controller.abort();
     };
-  }, [datasetId, version, page, debouncedSearch, sortBy, sortDir, retryNonce]);
+  }, [datasetId, syncedDatasetId, version, page, debouncedSearch, sortBy, sortDir, retryNonce]);
 
   const handleVersionSwitch = (nextVersion: 'original' | 'cleaned') => {
     if (nextVersion === version) return;
@@ -154,7 +160,33 @@ export const DataExplorer: React.FC<{ datasetId: string }> = React.memo(({ datas
 
   const handleRetry = () => {
     setError(null);
+    setData(null);
+    setLoading(true);
     setRetryNonce((n) => n + 1);
+  };
+
+  const handleRestoreOriginalFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !datasetId || restoringOriginal) return;
+    setRestoringOriginal(true);
+    setError(null);
+    try {
+      await api.restoreOriginalFile(datasetId, file);
+      if (version === 'cleaned') {
+        await api.rebuildCleanedDataset(datasetId);
+      }
+      setPage(1);
+      setRetryNonce((n) => n + 1);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError({ message: err.message, code: err.code, canRecover: err.canRecover });
+      } else {
+        setError({ message: err instanceof Error ? err.message : 'Failed to restore original dataset file.' });
+      }
+    } finally {
+      setRestoringOriginal(false);
+    }
   };
 
   const handleRebuildCleaned = async () => {
@@ -290,7 +322,7 @@ export const DataExplorer: React.FC<{ datasetId: string }> = React.memo(({ datas
                 <button
                   type="button"
                   onClick={handleRetry}
-                  disabled={recovering}
+                  disabled={recovering || restoringOriginal}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -301,7 +333,7 @@ export const DataExplorer: React.FC<{ datasetId: string }> = React.memo(({ datas
                   <button
                     type="button"
                     onClick={handleRebuildCleaned}
-                    disabled={recovering}
+                    disabled={recovering || restoringOriginal}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-[#174B3A] text-white hover:bg-[#1E5E49] disabled:opacity-50"
                   >
                     {recovering ? (
@@ -311,6 +343,33 @@ export const DataExplorer: React.FC<{ datasetId: string }> = React.memo(({ datas
                     )}
                     {recovering ? 'Rebuilding Cleaned Data...' : 'Rebuild Cleaned Data'}
                   </button>
+                )}
+
+                {(error.code === 'original_file_missing' ||
+                  (error.code === 'cleaned_file_missing' && !error.canRecover)) && (
+                  <>
+                    <input
+                      ref={restoreInputRef}
+                      type="file"
+                      accept=".csv,.xlsx,.xls,.json"
+                      onChange={handleRestoreOriginalFile}
+                      className="hidden"
+                      aria-label="Re-upload original dataset file"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => restoreInputRef.current?.click()}
+                      disabled={restoringOriginal || recovering}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-[#174B3A] text-white hover:bg-[#1E5E49] disabled:opacity-50"
+                    >
+                      {restoringOriginal ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      {restoringOriginal ? 'Restoring Original File...' : 'Re-upload Original File'}
+                    </button>
+                  </>
                 )}
 
                 {version === 'cleaned' && (

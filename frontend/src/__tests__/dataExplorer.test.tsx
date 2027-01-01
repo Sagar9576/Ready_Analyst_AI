@@ -224,4 +224,54 @@ describe('DataExplorer Component', () => {
       )
     );
   });
+
+  it('performs a genuine API retry when clicking Retry and never leaks stale page/sort params when switching datasets', async () => {
+    let calls = 0;
+    const previewSpy = vi.spyOn(api, 'previewDataset').mockImplementation(async (datasetId, params) => {
+      calls += 1;
+      if (datasetId === 'ds-1' && calls === 1) {
+        throw new ApiError(
+          'Original uploaded dataset file is missing from server storage.',
+          404,
+          'original_file_missing',
+          false
+        );
+      }
+      return {
+        dataset_id: datasetId,
+        version: params.version,
+        columns: [datasetId === 'ds-1' ? 'col_one' : 'col_two'],
+        rows: [{ [datasetId === 'ds-1' ? 'col_one' : 'col_two']: `${datasetId}_ROW` }],
+        total: 30,
+        total_records: 30,
+        page: params.page,
+        page_size: 15,
+        total_pages: 2,
+      };
+    });
+
+    const { rerender } = render(<DataExplorer datasetId="ds-1" />);
+
+    expect(await screen.findByText(/Original uploaded dataset file is missing/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Re-upload Original File/i })).toBeInTheDocument();
+
+    // Genuine Retry triggers a brand-new API call and recovers cleanly
+    fireEvent.click(screen.getByRole('button', { name: /^Retry$/i }));
+    expect(await screen.findByText('ds-1_ROW')).toBeInTheDocument();
+    expect(previewSpy).toHaveBeenCalledTimes(2);
+
+    // Move to page 2 and sort on ds-1, then switch to ds-2
+    fireEvent.click(screen.getByRole('button', { name: /Next page/i }));
+    await waitFor(() =>
+      expect(previewSpy).toHaveBeenCalledWith('ds-1', expect.objectContaining({ page: 2 }), expect.anything())
+    );
+
+    rerender(<DataExplorer datasetId="ds-2" />);
+    expect(await screen.findByText('ds-2_ROW')).toBeInTheDocument();
+
+    // Every call made for ds-2 MUST start cleanly at page 1 with sortBy=undefined (never ds-1's page=2!)
+    const ds2Calls = previewSpy.mock.calls.filter(([id]) => id === 'ds-2');
+    expect(ds2Calls.length).toBeGreaterThanOrEqual(1);
+    expect(ds2Calls.every(([, p]) => p.page === 1 && p.sortBy === undefined)).toBe(true);
+  });
 });

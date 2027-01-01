@@ -13,7 +13,7 @@ from app.database import get_db
 from app.models import AnalysisRun, DataRelationship, Dataset, MultiDatasetWorkspace, User
 from app.schemas import DatasetOut
 from app.security import get_current_user, require_roles
-from app.services.file_processor import save_dataframe
+from app.services.file_processor import ensure_dataset_file_on_disk, persist_dataset_file_blob, save_dataframe
 from app.services.multi_dataset_service import (
     build_combined_dataframe,
     inspect_datasets,
@@ -78,7 +78,10 @@ def _load_owned_datasets(db: Session, user_id: str, dataset_ids: List[str]) -> L
     by_id = {d.id: d for d in rows}
     if len(by_id) != len(ordered_unique):
         raise HTTPException(status_code=404, detail="One or more datasets were not found.")
-    return [by_id[did] for did in ordered_unique]
+    ordered = [by_id[did] for did in ordered_unique]
+    for ds in ordered:
+        ensure_dataset_file_on_disk(db, ds, "original", settings.storage_path)
+    return ordered
 
 
 def _serialize_workspace(db: Session, ws: MultiDatasetWorkspace) -> Dict[str, Any]:
@@ -377,6 +380,7 @@ def execute_combined_analysis(
     save_dataframe(combined_df, upload_path)
     combined_ds.original_path = str(upload_path)
     combined_ds.file_size_bytes = int(upload_path.stat().st_size)
+    persist_dataset_file_blob(db, combined_ds.id, "original", upload_path, "csv")
 
     # Persist validated DataRelationship rows for JOIN steps
     if payload.operation.lower() == "join":
