@@ -66,8 +66,12 @@ const PageSkeleton: React.FC = () => (
 interface WorkspaceShellProps {
   user: User;
   analyses: AnalysisSummary[];
+  multiWorkspaces: any[];
   activeAnalysisId: string | null;
   activeAnalysis: AnalysisDashboard | null;
+  pendingWorkspaceId: string | null;
+  onClearPendingWorkspace: () => void;
+  onOpenMultiWorkspace: (workspaceId: string) => void;
   onSelectAnalysis: (id: string) => void;
   onUploaded: (newAnalysisId: string) => void;
   onRefreshActive: () => void;
@@ -78,8 +82,12 @@ interface WorkspaceShellProps {
 const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   user,
   analyses,
+  multiWorkspaces,
   activeAnalysisId,
   activeAnalysis,
+  pendingWorkspaceId,
+  onClearPendingWorkspace,
+  onOpenMultiWorkspace,
   onSelectAnalysis,
   onUploaded,
   onRefreshActive,
@@ -164,15 +172,31 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                 <OverviewPage
                   analysis={activeAnalysis}
                   analyses={analyses}
+                  multiWorkspaces={multiWorkspaces}
                   user={user}
                   onSelectAnalysis={onSelectAnalysis}
+                  onOpenMultiWorkspace={(wsId) => {
+                    onOpenMultiWorkspace(wsId);
+                    navigateToTab('upload');
+                  }}
                   onGoUpload={() => navigateToTab('upload')}
                   onOpenChat={() => setChatOpen(true)}
                   onGoDashboards={() => navigateToTab('powerbi')}
                   onGoStudio={() => navigateToTab('studio')}
                 />
               )}
-              {activeTab === 'upload' && <UploadPage onUploaded={onUploaded} />}
+              {activeTab === 'upload' && (
+                <UploadPage
+                  onUploaded={onUploaded}
+                  onOpenAnalysis={(id) => {
+                    onSelectAnalysis(id);
+                    navigateToTab('overview');
+                  }}
+                  onRefreshWorkspaces={onRefreshActive}
+                  initialWorkspaceId={pendingWorkspaceId}
+                  onClearInitialWorkspace={onClearPendingWorkspace}
+                />
+              )}
               {activeTab === 'powerbi' && <PowerBiStudioPage analysis={activeAnalysis} />}
               {(activeTab === 'bi' || activeTab === 'automation') && (
                 <BiStudioPage
@@ -274,6 +298,8 @@ function AppContent() {
   const [authChecked, setAuthChecked] = useState(() => isPageReload() || !hasActiveSession());
 
   const [analyses, setAnalyses] = useState<AnalysisSummary[]>([]);
+  const [multiWorkspaces, setMultiWorkspaces] = useState<any[]>([]);
+  const [pendingWorkspaceId, setPendingWorkspaceId] = useState<string | null>(null);
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
   const [activeAnalysis, setActiveAnalysis] = useState<AnalysisDashboard | null>(null);
 
@@ -289,6 +315,8 @@ function AppContent() {
     clearAuthTokens();
     setUser(null);
     setAnalyses([]);
+    setMultiWorkspaces([]);
+    setPendingWorkspaceId(null);
     setActiveAnalysisId(null);
     setActiveAnalysis(null);
   }, []);
@@ -439,8 +467,12 @@ function AppContent() {
   const loadAnalyses = useCallback(async () => {
     if (!user) return;
     try {
-      const list = await api.listAnalyses();
+      const [list, wsList] = await Promise.all([
+        api.listAnalyses(),
+        api.listMultiDatasetWorkspaces().catch(() => []),
+      ]);
       setAnalyses(list);
+      setMultiWorkspaces(wsList);
       setActiveAnalysisId((prev) => prev || (list.length > 0 ? list[0].id : null));
     } catch {
       // ignore
@@ -605,8 +637,12 @@ function AppContent() {
             <WorkspaceShell
               user={user}
               analyses={analyses}
+              multiWorkspaces={multiWorkspaces}
               activeAnalysisId={activeAnalysisId}
               activeAnalysis={activeAnalysis}
+              pendingWorkspaceId={pendingWorkspaceId}
+              onClearPendingWorkspace={() => setPendingWorkspaceId(null)}
+              onOpenMultiWorkspace={setPendingWorkspaceId}
               onSelectAnalysis={setActiveAnalysisId}
               onUploaded={handleUploaded}
               onRefreshActive={() => {

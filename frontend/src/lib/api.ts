@@ -286,12 +286,12 @@ export const api = {
       body: JSON.stringify({ current_password, new_password }),
     }),
 
-  uploadDataset: async (file: File, name?: string) => {
+  uploadDataset: async (file: File, name?: string, autoAnalyze = true) => {
     const form = new FormData();
     form.append('file', file);
     if (name) form.append('name', name);
-    form.append('auto_analyze', 'true');
-    return request<{ dataset: any; analysis_id: string }>('/datasets/upload', {
+    form.append('auto_analyze', autoAnalyze ? 'true' : 'false');
+    return request<{ dataset: any; analysis_id: string | null }>('/datasets/upload', {
       method: 'POST',
       body: form,
     });
@@ -606,4 +606,69 @@ export const api = {
     }),
 
   getAdminMonitoring: () => request<any>('/admin/monitoring'),
+
+  // Multi-Dataset Analysis Mode Selection (Separate vs Combined/Union)
+  createMultiDatasetWorkspace: (dataset_ids: string[], name?: string) =>
+    request<any>('/multi-dataset/workspaces', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataset_ids, name }),
+    }),
+
+  listMultiDatasetWorkspaces: () => request<any[]>('/multi-dataset/workspaces'),
+
+  getMultiDatasetWorkspace: (workspaceId: string) =>
+    request<any>(`/multi-dataset/workspaces/${workspaceId}`),
+
+  inspectMultiDatasets: (dataset_ids: string[]) =>
+    request<any>('/multi-dataset/inspect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataset_ids }),
+    }),
+
+  previewCombinedDatasets: (payload: {
+    dataset_ids: string[];
+    operation: 'join' | 'union';
+    join_steps?: { left_dataset_id?: string; right_dataset_id: string; left_key: string; right_key: string; join_type: string }[];
+    union_common_only?: boolean;
+    add_source_column?: boolean;
+  }) =>
+    request<any>('/multi-dataset/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  executeSeparateAnalysis: (payload: { workspace_id?: string; dataset_ids: string[]; force_rerun?: boolean }) =>
+    request<any>('/multi-dataset/execute-separate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  executeCombinedAnalysis: (payload: {
+    workspace_id?: string;
+    dataset_ids: string[];
+    combined_name?: string;
+    operation: 'join' | 'union';
+    join_steps?: { left_dataset_id?: string; right_dataset_id: string; left_key: string; right_key: string; join_type: string }[];
+    union_common_only?: boolean;
+    add_source_column?: boolean;
+  }) =>
+    request<any>('/multi-dataset/execute-combined', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  retryWorkspaceAnalysis: (workspaceId: string, analysisId: string) =>
+    request<any>(`/multi-dataset/workspaces/${workspaceId}/retry/${analysisId}`, {
+      method: 'POST',
+    }),
+
+  cancelWorkspaceAnalysis: (workspaceId: string, analysisId: string) =>
+    request<any>(`/multi-dataset/workspaces/${workspaceId}/cancel/${analysisId}`, {
+      method: 'POST',
+    }),
 };

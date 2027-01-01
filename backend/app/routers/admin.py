@@ -18,6 +18,7 @@ from app.models import (
     DataRelationship,
     Dataset,
     FeedbackItem,
+    MultiDatasetWorkspace,
     Project,
     RevokedToken,
     SavedMeasure,
@@ -290,6 +291,7 @@ def _delete_user_and_data(db: Session, target: User) -> None:
     db.query(Dashboard).filter(Dashboard.user_id == uid).delete(synchronize_session=False)
     db.query(SavedMeasure).filter(SavedMeasure.user_id == uid).delete(synchronize_session=False)
     db.query(DataRelationship).filter(DataRelationship.user_id == uid).delete(synchronize_session=False)
+    db.query(MultiDatasetWorkspace).filter(MultiDatasetWorkspace.user_id == uid).delete(synchronize_session=False)
     db.query(RevokedToken).filter(RevokedToken.user_id == uid).delete(synchronize_session=False)
 
     # Clean up dataset files on disk

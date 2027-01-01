@@ -100,7 +100,10 @@ class InsightReportingAgent(BaseAgent):
                 "action": f"Track primary {domain} KPIs on a recurring schedule using Ready Analyst AI to detect shifts early.",
             })
         if not opportunities:
-            opportunities.append(f"Use the cleaned {row_count:,}-row dataset to build predictive models for {understanding.get('target_candidates', ['key outcomes'])[0]}.")
+            target_candidates = understanding.get("target_candidates") or ["key outcomes"]
+            opportunities.append(
+                f"Use the cleaned {row_count:,}-row dataset to build predictive models for {target_candidates[0]}."
+            )
 
         executive_summary = (
             f"Ready Analyst AI completed a 7-stage autonomous analysis of this {domain} dataset "

@@ -14,6 +14,7 @@ from app.models import (
     DashboardVersion,
     DataRelationship,
     Dataset,
+    MultiDatasetWorkspace,
     SavedMeasure,
     ScheduledJob,
     User,
@@ -333,6 +334,34 @@ def delete_dataset(
     db.query(DataRelationship).filter(
         (DataRelationship.source_dataset_id == dataset.id) | (DataRelationship.target_dataset_id == dataset.id)
     ).delete(synchronize_session=False)
+
+    # Clear references in MultiDatasetWorkspace so deleting a combined or source dataset never breaks FKs
+    workspaces = (
+        db.query(MultiDatasetWorkspace)
+        .filter(MultiDatasetWorkspace.user_id == current_user.id)
+        .all()
+    )
+    for ws in workspaces:
+        changed = False
+        if ws.combined_dataset_id == dataset.id:
+            ws.combined_dataset_id = None
+            changed = True
+        if ws.source_dataset_ids and dataset.id in ws.source_dataset_ids:
+            ws.source_dataset_ids = [did for did in ws.source_dataset_ids if did != dataset.id]
+            changed = True
+        if ws.analysis_links:
+            filtered_links = [
+                lnk for lnk in ws.analysis_links
+                if lnk.get("dataset_id") != dataset.id and lnk.get("analysis_id") not in analysis_ids
+            ]
+            if len(filtered_links) != len(ws.analysis_links):
+                ws.analysis_links = filtered_links
+                changed = True
+        if changed:
+            if not ws.source_dataset_ids and not ws.analysis_links:
+                db.delete(ws)
+            else:
+                db.add(ws)
 
     for p in (dataset.original_path, dataset.cleaned_path, dataset.transformed_path):
         if p:

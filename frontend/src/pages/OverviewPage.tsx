@@ -7,6 +7,8 @@ import {
   Copy,
   Database,
   Download,
+  GitMerge,
+  Layers,
   Lightbulb,
   MessageSquareText,
   PieChart,
@@ -26,8 +28,10 @@ import type { AnalysisDashboard, AnalysisSummary, User } from '../types';
 interface OverviewPageProps {
   analysis: AnalysisDashboard | null;
   analyses?: AnalysisSummary[];
+  multiWorkspaces?: any[];
   user?: User | null;
   onSelectAnalysis?: (id: string) => void;
+  onOpenMultiWorkspace?: (workspaceId: string) => void;
   onGoUpload: () => void;
   onOpenChat: () => void;
   onGoDashboards?: () => void;
@@ -37,8 +41,10 @@ interface OverviewPageProps {
 export const OverviewPage: React.FC<OverviewPageProps> = ({
   analysis,
   analyses = [],
+  multiWorkspaces = [],
   user,
   onSelectAnalysis,
+  onOpenMultiWorkspace,
   onGoUpload,
   onOpenChat,
   onGoDashboards,
@@ -191,6 +197,95 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           )}
         </div>
       </div>
+
+      {/* Multi-Dataset Workspace Selector (Individual vs Combined Dashboards) */}
+      {(multiWorkspaces.length > 0 || analyses.length > 1) && (() => {
+        const activeMultiWs = multiWorkspaces.find((ws) =>
+          (ws.analyses || []).some((a: any) => a.analysis_id === analysis.id)
+        ) || multiWorkspaces[0];
+
+        return (
+          <div className="card-surface p-3.5 sm:p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#25352D]">
+                <Layers className="w-4 h-4 text-[#174B3A]" />
+                <span>Dataset Workspace Selector</span>
+                {activeMultiWs && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E3EAE3] text-[#174B3A] uppercase">
+                    Mode: {activeMultiWs.mode}
+                  </span>
+                )}
+              </div>
+              {activeMultiWs && onOpenMultiWorkspace && (
+                <button
+                  type="button"
+                  onClick={() => onOpenMultiWorkspace(activeMultiWs.id)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#D9E1DA] bg-white hover:bg-[#E3EAE3] text-[11px] font-semibold text-[#174B3A]"
+                >
+                  <GitMerge className="w-3 h-3" />
+                  Change Mode / Combine
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {activeMultiWs && (activeMultiWs.analyses || []).length > 0
+                ? activeMultiWs.analyses.map((item: any) => {
+                    const isCurrent = item.analysis_id === analysis.id;
+                    return (
+                      <button
+                        key={item.analysis_id}
+                        type="button"
+                        onClick={() => onSelectAnalysis?.(item.analysis_id)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                          isCurrent
+                            ? 'bg-[#174B3A] text-white border-[#174B3A]'
+                            : 'bg-[#F5F2EA] text-[#25352D] border-[#D9E1DA] hover:bg-[#E3EAE3]'
+                        }`}
+                      >
+                        {item.is_combined ? (
+                          <GitMerge className="w-3.5 h-3.5" />
+                        ) : (
+                          <Database className="w-3.5 h-3.5" />
+                        )}
+                        <span className="truncate max-w-[200px]">{item.dataset_name}</span>
+                        <span className="text-[10px] opacity-80">
+                          {item.is_combined ? 'Combined' : 'Individual'}
+                        </span>
+                      </button>
+                    );
+                  })
+                : analyses.slice(0, 6).map((a) => {
+                    const isCurrent = a.id === analysis.id;
+                    return (
+                      <button
+                        key={a.id}
+                        type="button"
+                        onClick={() => onSelectAnalysis?.(a.id)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                          isCurrent
+                            ? 'bg-[#174B3A] text-white border-[#174B3A]'
+                            : 'bg-[#F5F2EA] text-[#25352D] border-[#D9E1DA] hover:bg-[#E3EAE3]'
+                        }`}
+                      >
+                        <Database className="w-3.5 h-3.5" />
+                        <span className="truncate max-w-[180px]">{a.dataset_name}</span>
+                      </button>
+                    );
+                  })}
+            </div>
+
+            {activeMultiWs && (activeMultiWs.source_datasets || []).length > 0 && (
+              <div className="text-[11px] text-[#5B6A62]">
+                Source datasets in workspace:{' '}
+                <strong className="text-[#25352D]">
+                  {activeMultiWs.source_datasets.map((s: any) => s.name).join(' · ')}
+                </strong>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Experience Profile Guidance Strip (Presentation only) */}
       {profile === 'beginner' && (

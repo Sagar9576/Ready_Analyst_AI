@@ -295,3 +295,21 @@ class FeedbackItem(Base):
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
     user = relationship("User")
+
+
+class MultiDatasetWorkspace(Base):
+    """Persists multi-dataset upload batches, chosen analysis mode (separate/combined/union), join config & outputs."""
+    __tablename__ = "multi_dataset_workspaces"
+
+    id = Column(String(36), primary_key=True, default=new_uuid)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    name = Column(String(255), nullable=False)
+    mode = Column(String(32), default="pending", nullable=False)  # pending, separate, combined, union
+    source_dataset_ids = Column(JSON, nullable=False, default=list)
+    combined_dataset_id = Column(String(36), ForeignKey("datasets.id", ondelete="SET NULL"), nullable=True, index=True)
+    join_config = Column(JSON, nullable=True)
+    analysis_links = Column(JSON, nullable=False, default=list)  # [{dataset_id, dataset_name, analysis_id, is_combined}]
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+    owner = relationship("User")
