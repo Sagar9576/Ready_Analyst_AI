@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -10,12 +11,13 @@ from app.security import get_current_user
 from app.services.dashboard_engine import (
     aggregate_visual_data,
     apply_filters,
+    build_executive_dashboard_payload,
     export_filtered_csv_bytes,
     load_active_dataframe,
     load_cached_dataset_bundle,
 )
 from app.services.dynamic_dashboard_generator import generate_dynamic_dashboard
-from app.services.file_processor import safe_to_python
+from app.services.file_processor import restore_dataset_file_from_blob, safe_to_python
 from app.services.formula_engine import evaluate_metric_expression, suggest_formula_from_nl
 
 router = APIRouter(tags=["Ready Dash Studio, Measures & Data Modelling"])
@@ -443,12 +445,186 @@ def _fallback_query_from_analysis(
 
         visual_results[vid] = matched_rows
 
+    # Build persisted executive summary fallback so every enterprise dashboard band still renders real data
+    insights_out = (run.insights_output if run else None) or {}
+    key_findings = insights_out.get("key_findings") or []
+    fallback_insights = [
+        {
+            "id": f"cached_ins_{idx}",
+            "category": str(kf.get("category") or "Insight"),
+            "title": str(kf.get("title") or "Key Finding"),
+            "detail": str(kf.get("detail") or ""),
+            "metric_badge": "Verified",
+            "tone": "info",
+        }
+        for idx, kf in enumerate(key_findings[:5])
+        if isinstance(kf, dict)
+    ]
+
+    first_cat = next(iter(filter_options.keys()), "")
+    second_cat = next((k for k in filter_options.keys() if k != first_cat), first_cat)
+    first_visual_rows = next((rows for rows in visual_results.values() if rows), [])
+    first_total = sum(max(float(r.get("value") or 0), 0.0) for r in first_visual_rows) or 1.0
+    fallback_dist = [
+        {
+            "name": str(r.get("name") or ""),
+            "value": r.get("value") or 0,
+            "share_pct": round((max(float(r.get("value") or 0), 0.0) / first_total) * 100.0, 1),
+        }
+        for r in first_visual_rows[:6]
+    ]
+    fallback_trend = [
+        {"name": str(pt.get("period") or pt.get("date") or pt.get("label") or ""), "value": round(float(pt.get("value") or 0), 2)}
+        for pt in (time_trends.get("points") or [])[:18]
+        if isinstance(pt, dict)
+    ] or first_visual_rows[:10]
+
+    fallback_kpis = [
+        {
+            "id": "kpi_primary_total",
+            "title": f"Total {metric.replace('_', ' ').title()}" if metric else "Total Records",
+            "icon": "dollar",
+            "value": kpi_summary["total"] if metric else total_records,
+            "formatted_value": f"{kpi_summary['total']:,}" if metric else f"{total_records:,}",
+            "change_pct": None,
+            "change_label": "Persisted snapshot",
+            "direction": "neutral",
+            "description": f"Across {total_records:,} cleaned records",
+        },
+        {
+            "id": "kpi_record_volume",
+            "title": "Total Records",
+            "icon": "shopping",
+            "value": total_records,
+            "formatted_value": f"{total_records:,}",
+            "change_pct": None,
+            "change_label": "Cleaned rows",
+            "direction": "neutral",
+            "description": f"{ds.column_count or 0} dataset columns",
+        },
+        {
+            "id": "kpi_primary_avg",
+            "title": f"Avg {metric.replace('_', ' ').title()}" if metric else "Columns",
+            "icon": "trending",
+            "value": kpi_summary["average"] if metric else (ds.column_count or 0),
+            "formatted_value": f"{kpi_summary['average']:,}" if metric else f"{ds.column_count or 0:,}",
+            "change_pct": None,
+            "change_label": "Mean value",
+            "direction": "neutral",
+            "description": f"Peak: {kpi_summary['max']:,}" if metric else "Profiled features",
+        },
+        {
+            "id": "kpi_peak_val",
+            "title": f"Peak {metric.replace('_', ' ').title()}" if metric else "Categories",
+            "icon": "award",
+            "value": kpi_summary["max"] if metric else len(filter_options),
+            "formatted_value": f"{kpi_summary['max']:,}" if metric else f"{len(filter_options):,}",
+            "change_pct": None,
+            "change_label": "Max observed",
+            "direction": "up",
+            "description": "Highest single record",
+        },
+        {
+            "id": "kpi_quality",
+            "title": "Quality Score",
+            "icon": "check",
+            "value": round(float(run.data_quality_score or 0), 1) if run else 0,
+            "formatted_value": f"{round(float(run.data_quality_score or 0), 1)}/100" if run else "—",
+            "change_pct": None,
+            "change_label": "Verified hygiene",
+            "direction": "up",
+            "description": "Automated cleaning score",
+        },
+    ]
+
+    fallback_executive = {
+        "header": {
+            "date_column": None,
+            "reporting_period": "All Available Records",
+            "last_updated": ds.created_at.isoformat() if ds.created_at else None,
+            "month_options": [],
+        },
+        "kpi_cards": fallback_kpis,
+        "row2": {
+            "trend_chart": {
+                "available": len(fallback_trend) > 0,
+                "title": f"{metric.replace('_', ' ').title()} Trend" if metric else "Record Trend",
+                "subtitle": "Persisted analysis trend snapshot",
+                "chart_type": "area",
+                "x_label": "Period",
+                "y_label": metric or "Records",
+                "series_name": metric or "Records",
+                "secondary_name": None,
+                "data": fallback_trend,
+                "empty_reason": None if fallback_trend else "No trend series available.",
+            },
+            "performance_chart": {
+                "available": len(first_visual_rows) > 0,
+                "title": f"Performance by {first_cat.replace('_', ' ').title()}" if first_cat else "Category Performance",
+                "subtitle": "Persisted segment summary",
+                "dimension": first_cat,
+                "measure": metric or "Records",
+                "data": first_visual_rows[:8],
+                "empty_reason": None if first_visual_rows else "No segment chart available.",
+            },
+            "distribution_chart": {
+                "available": len(fallback_dist) > 0,
+                "title": f"Contribution by {second_cat.replace('_', ' ').title()}" if second_cat else "Share Distribution",
+                "subtitle": "Percentage share across top segments",
+                "dimension": second_cat,
+                "measure": metric or "Records",
+                "total": round(first_total, 2),
+                "data": fallback_dist,
+                "empty_reason": None if fallback_dist else "No distribution data available.",
+            },
+        },
+        "row3": {
+            "comparison_panel": {
+                "available": False,
+                "mode": "unavailable",
+                "title": "Comparative Performance",
+                "subtitle": "Live comparison requires active dataset file",
+                "dimension": first_cat,
+                "series1_label": metric or "",
+                "series2_label": "",
+                "data": [],
+                "empty_reason": "Re-upload dataset to enable live comparative metrics.",
+            },
+            "performance_table": {
+                "available": len(fallback_dist) > 0,
+                "title": f"{first_cat.replace('_', ' ').title()} Performance Breakdown" if first_cat else "Performance Table",
+                "dimension": first_cat.replace("_", " ").title() if first_cat else "Segment",
+                "measure": metric.replace("_", " ").title() if metric else "Records",
+                "secondary_measure": None,
+                "has_margin": False,
+                "rows": [
+                    {"segment": d["name"], "count": 0, "total": d["value"], "avg": 0, "share_pct": d["share_pct"]}
+                    for d in fallback_dist
+                ],
+                "empty_reason": None if fallback_dist else "No tabular breakdown available.",
+            },
+            "top_performers": {
+                "available": len(fallback_dist) > 0,
+                "title": f"Top 5 {first_cat.replace('_', ' ').title()}" if first_cat else "Top 5 Performers",
+                "subtitle": "Leading contributors from analysis snapshot",
+                "dimension": first_cat,
+                "measure": metric or "Records",
+                "top": [{"name": d["name"], "value": d["value"], "share_pct": d["share_pct"], "count": 0} for d in fallback_dist[:5]],
+                "bottom": [],
+                "empty_reason": None if fallback_dist else "No contributor ranking available.",
+            },
+        },
+        "key_trends": [],
+        "business_insights": fallback_insights,
+    }
+
     return {
         "dataset_id": ds.id,
         "kpis": kpi_summary,
         "filter_options": filter_options,
         "hierarchies": hierarchies,
         "visual_data": visual_results,
+        "executive": fallback_executive,
         "source_mode": "cached_analysis",
     }
 
@@ -490,8 +666,23 @@ def query_dashboard_data(
     try:
         df, meta = load_cached_dataset_bundle(ds)
     except FileNotFoundError:
-        return _fallback_query_from_analysis(db, ds, payload)
-    filtered = apply_filters(df, payload.filters)
+        # Attempt automatic hydration from persistent DB blobs before falling back to cached analysis
+        restored = False
+        if ds.cleaned_path:
+            restored = restore_dataset_file_from_blob(db, ds.id, "cleaned", Path(ds.cleaned_path))
+        if not restored and ds.original_path:
+            restored = restore_dataset_file_from_blob(db, ds.id, "original", Path(ds.original_path))
+        if restored:
+            df, meta = load_cached_dataset_bundle(ds)
+        else:
+            return _fallback_query_from_analysis(db, ds, payload)
+
+    # Inject detected primary_date_col into filters when month filter is active
+    effective_filters = dict(payload.filters or {})
+    if effective_filters.get("month") and not effective_filters.get("date_column") and meta.get("primary_date_col"):
+        effective_filters["date_column"] = meta["primary_date_col"]
+
+    filtered = apply_filters(df, effective_filters)
 
     num_cols = meta["num_cols"]
     metric = payload.primary_metric if payload.primary_metric in num_cols else (num_cols[0] if num_cols else None)
@@ -527,12 +718,21 @@ def query_dashboard_data(
         if vid and dim:
             visual_results[vid] = aggregate_visual_data(filtered, dim, meas or "", agg, sec)
 
+    executive = build_executive_dashboard_payload(
+        full_df=df,
+        filtered_df=filtered,
+        meta=meta,
+        primary_metric=metric,
+        dataset_updated_at=ds.created_at.isoformat() if ds.created_at else None,
+    )
+
     return {
         "dataset_id": ds.id,
         "kpis": kpi_summary,
         "filter_options": filter_options,
         "hierarchies": hierarchies,
         "visual_data": visual_results,
+        "executive": executive,
     }
 
 

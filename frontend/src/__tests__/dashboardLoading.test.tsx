@@ -210,4 +210,82 @@ describe('PowerBiStudioPage — Loading, Race Conditions, Lazy Schema & Debounce
     expect(querySpy).toHaveBeenCalledTimes(2);
     expect(screen.queryByText(/Request timed out/i)).not.toBeInTheDocument();
   });
+
+  it('renders the enterprise 5-KPI, 3-chart, 3-panel, Key Trends & Business Insights layout dynamically and supports Month/Category Reset Filters', async () => {
+    const analysisA = makeAnalysis('an-exec', 'ds-exec', 'Sales Executive', 'region', 'revenue');
+    vi.spyOn(api, 'listDashboards').mockResolvedValue([]);
+    const querySpy = vi.spyOn(api, 'queryDashboard').mockResolvedValue({
+      dataset_id: 'ds-exec',
+      kpis: { total_records: 240, filtered_records: 240, total: 145000, average: 604.17, max: 3200 },
+      filter_options: { region: ['North', 'South', 'West'], category: ['Hardware', 'Software'] },
+      hierarchies: [],
+      visual_data: {},
+      executive: {
+        header: {
+          date_column: 'order_date',
+          reporting_period: 'Jan 2025 – Jun 2025',
+          last_updated: '2025-06-30T00:00:00Z',
+          month_options: ['2025-01', '2025-02', '2025-03'],
+        },
+        kpi_cards: [
+          { id: 'k1', title: 'Total Revenue', icon: 'dollar', value: 145000, formatted_value: '145,000', change_pct: 12.4, change_label: '+12.4% vs prev', direction: 'up', description: 'Across 240 active records' },
+          { id: 'k2', title: 'Total Orders', icon: 'shopping', value: 240, formatted_value: '240', change_pct: 5.2, change_label: '+5.2% vs prev', direction: 'up', description: 'Out of 240 cleaned records' },
+          { id: 'k3', title: 'Avg Revenue', icon: 'trending', value: 604.17, formatted_value: '604.17', change_pct: 2.1, change_label: 'Med 580', direction: 'up', description: 'Peak: 3,200' },
+          { id: 'k4', title: 'Unique Customers', icon: 'users', value: 92, formatted_value: '92', change_pct: null, change_label: '2.6 rec/entity', direction: 'up', description: 'Distinct Customer Id values' },
+          { id: 'k5', title: 'Total Profit', icon: 'award', value: 42050, formatted_value: '42,050', change_pct: 29.0, change_label: '29.0% margin', direction: 'up', description: 'Avg 175.21 per record' },
+        ],
+        row2: {
+          trend_chart: { available: true, title: 'Monthly Revenue Trend', subtitle: 'Chronological SUM(Revenue)', chart_type: 'area', x_label: 'Month', y_label: 'Revenue', series_name: 'Revenue', secondary_name: 'Profit', data: [{ name: 'Jan 25', value: 40000, value2: 11000 }, { name: 'Feb 25', value: 50000, value2: 14500 }] },
+          performance_chart: { available: true, title: 'Revenue by Region', subtitle: 'Top 3 segments', dimension: 'region', measure: 'Revenue', data: [{ name: 'North', value: 72000, count: 110 }, { name: 'South', value: 43000, count: 75 }] },
+          distribution_chart: { available: true, title: 'Contribution by Category', subtitle: 'Percentage share', dimension: 'category', measure: 'Revenue', total: 145000, data: [{ name: 'Software', value: 90000, share_pct: 62.1 }, { name: 'Hardware', value: 55000, share_pct: 37.9 }] },
+        },
+        row3: {
+          comparison_panel: { available: true, mode: 'metric_comparison', title: 'Revenue vs Profit', subtitle: 'Side-by-side comparison', dimension: 'region', series1_label: 'Revenue', series2_label: 'Profit', data: [{ name: 'North', actual: 72000, comparison: 21000 }] },
+          performance_table: { available: true, title: 'Region Performance Breakdown', dimension: 'Region', measure: 'Revenue', has_margin: true, rows: [{ segment: 'North', count: 110, total: 72000, avg: 654.5, share_pct: 49.7, secondary_total: 21000, margin_pct: 29.2 }] },
+          top_performers: { available: true, title: 'Top 5 Product', subtitle: 'Highest & lowest contributors', dimension: 'product', measure: 'Revenue', top: [{ name: 'Pro Suite', value: 48000, share_pct: 33.1 }], bottom: [{ name: 'Starter Kit', value: 4200, share_pct: 2.9 }] },
+        },
+        key_trends: [
+          { id: 't1', metric: 'Revenue', agg_label: 'Total', current_value: 145000, formatted_value: '145,000', change_pct: 12.4, direction: 'up', period_label: 'Monthly trend', sparkline: [{ label: '2025-01', value: 40000 }, { label: '2025-02', value: 50000 }] },
+          { id: 't2', metric: 'Profit', agg_label: 'Total', current_value: 42050, formatted_value: '42,050', change_pct: 14.1, direction: 'up', period_label: 'Monthly trend', sparkline: [{ label: '2025-01', value: 11000 }, { label: '2025-02', value: 14500 }] },
+        ],
+        business_insights: [
+          { id: 'i1', category: 'Top Performer', title: 'North leads Region', detail: 'Generates 72,000 (49.7%).', metric_badge: '49.7% share', tone: 'positive' },
+          { id: 'i2', category: 'Trend Momentum', title: 'Revenue grew 25% in Feb 25', detail: 'Moved from 40,000 to 50,000.', metric_badge: '+25%', tone: 'positive' },
+          { id: 'i3', category: 'Category Mix', title: 'Top 2 Category drive 100%', detail: 'Software leads at 62.1%.', metric_badge: '100% top-2', tone: 'warning' },
+          { id: 'i4', category: 'Profit Opportunity', title: 'North yields highest margin', detail: 'Achieves 29.2% margin.', metric_badge: '29.2% margin', tone: 'positive' },
+        ],
+      },
+    });
+
+    render(<PowerBiStudioPage analysis={analysisA} />);
+
+    // Verify all 5 KPI cards, reporting period, Row 2, Row 3, Row 4 Key Trends, and Business Insights render
+    expect(await screen.findByText('Jan 2025 – Jun 2025')).toBeInTheDocument();
+    expect(screen.getByText('Total Revenue')).toBeInTheDocument();
+    expect(screen.getByText('Total Orders')).toBeInTheDocument();
+    expect(screen.getByText('Avg Revenue')).toBeInTheDocument();
+    expect(screen.getByText('Unique Customers')).toBeInTheDocument();
+    expect(screen.getByText('Total Profit')).toBeInTheDocument();
+    expect(screen.getByText('Monthly Revenue Trend')).toBeInTheDocument();
+    expect(screen.getByText('Revenue by Region')).toBeInTheDocument();
+    expect(screen.getByText('Contribution by Category')).toBeInTheDocument();
+    expect(screen.getByText('Revenue vs Profit')).toBeInTheDocument();
+    expect(screen.getByText('Region Performance Breakdown')).toBeInTheDocument();
+    expect(screen.getByText('Pro Suite')).toBeInTheDocument();
+    expect(screen.getByText('Starter Kit')).toBeInTheDocument();
+    expect(screen.getByText('North leads Region')).toBeInTheDocument();
+    expect(screen.getByText('North yields highest margin')).toBeInTheDocument();
+
+    // Select Month filter and verify Reset Filters becomes enabled
+    const monthSelect = screen.getByLabelText('Filter by Month');
+    const resetBtn = screen.getByRole('button', { name: /Reset Filters/i });
+    expect(resetBtn).toBeDisabled();
+
+    fireEvent.change(monthSelect, { target: { value: '2025-02' } });
+    expect(resetBtn).not.toBeDisabled();
+
+    fireEvent.click(resetBtn);
+    expect(resetBtn).toBeDisabled();
+    expect(querySpy).toHaveBeenCalled();
+  });
 });

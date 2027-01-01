@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.database import SessionLocal
 from app.main import app
-from app.models import Dataset
+from app.models import Dataset, DatasetFileBlob
 from app.services.dashboard_engine import clear_dataset_cache, get_dataset_cache_stats
 
 client = TestClient(app)
@@ -62,7 +62,18 @@ def test_dashboard_query_works_with_disk_and_survives_ephemeral_disk_wipe():
     assert live_body["kpis"]["filtered_records"] == 4
     assert len(live_body["visual_data"]["v_bar_primary"]) == 4
 
-    # 2. Simulate Render free-tier ephemeral disk wipe + empty memory cache (container restart)
+    # Verify full dynamic enterprise executive payload (5 KPIs, Row 2, Row 3, Key Trends, Business Insights)
+    exec_live = live_body["executive"]
+    assert len(exec_live["kpi_cards"]) == 5
+    assert exec_live["row2"]["performance_chart"]["available"] is True
+    assert exec_live["row2"]["distribution_chart"]["available"] is True
+    assert exec_live["row3"]["comparison_panel"]["available"] is True
+    assert exec_live["row3"]["performance_table"]["available"] is True
+    assert exec_live["row3"]["top_performers"]["available"] is True
+    assert len(exec_live["key_trends"]) >= 2
+    assert len(exec_live["business_insights"]) >= 3
+
+    # 2a. Simulate Render disk wipe WITH DB blobs intact -> live hydration succeeds automatically!
     clear_dataset_cache()
     db = SessionLocal()
     try:
@@ -70,6 +81,24 @@ def test_dashboard_query_works_with_disk_and_survives_ephemeral_disk_wipe():
         for p in (ds.original_path, ds.cleaned_path, ds.transformed_path):
             if p:
                 Path(p).unlink(missing_ok=True)
+    finally:
+        db.close()
+
+    q_hydrated = client.post("/api/dashboards/query", headers=headers, json=payload)
+    assert q_hydrated.status_code == 200, q_hydrated.text
+    assert q_hydrated.json()["kpis"]["total"] == 4100
+    assert len(q_hydrated.json()["executive"]["kpi_cards"]) == 5
+
+    # 2b. Simulate legacy dataset with BOTH disk files AND DB blobs absent -> falls back to persisted AnalysisRun!
+    clear_dataset_cache()
+    db = SessionLocal()
+    try:
+        ds = db.query(Dataset).filter(Dataset.id == ds_id).first()
+        for p in (ds.original_path, ds.cleaned_path, ds.transformed_path):
+            if p:
+                Path(p).unlink(missing_ok=True)
+        db.query(DatasetFileBlob).filter(DatasetFileBlob.dataset_id == ds_id).delete()
+        db.commit()
     finally:
         db.close()
 
@@ -83,6 +112,7 @@ def test_dashboard_query_works_with_disk_and_survives_ephemeral_disk_wipe():
     assert cached_body["kpis"]["total"] == 4100
     assert len(cached_body["visual_data"]["v_bar_primary"]) > 0
     assert len(cached_body["filter_options"]) > 0
+    assert len(cached_body["executive"]["kpi_cards"]) == 5
 
     m_res = client.get(f"/api/measures/{ds_id}", headers=headers)
     assert m_res.status_code == 200, m_res.text

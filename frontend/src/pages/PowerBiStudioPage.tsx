@@ -1,12 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   Building2,
   Calculator,
-  ChevronRight,
   Copy,
   Download,
-  Filter,
   GitBranch,
   Image as ImageIcon,
   LayoutGrid,
@@ -20,10 +17,10 @@ import {
   Sparkles,
   Sun,
   Trash2,
-  X,
 } from 'lucide-react';
 import { DashboardEditor } from '../components/DashboardEditor';
 import { DynamicChart } from '../components/DynamicChart';
+import { ExecutiveDashboardView } from '../components/ExecutiveDashboardView';
 import {
   Area,
   AreaChart,
@@ -412,9 +409,8 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
   const [generating, setGenerating] = useState(false);
 
   // Server-side Filters, Slicers & Drill-Down
+  const [selectedMonth, setSelectedMonth] = useState('');
   const [catFilters, setCatFilters] = useState<Record<string, string[]>>({});
-  const [slicerSearch, setSlicerSearch] = useState('');
-  const [debouncedSlicerSearch, setDebouncedSlicerSearch] = useState('');
   const [numMin, setNumMin] = useState('');
   const [numMax, setNumMax] = useState('');
   const [breadcrumbs, setBreadcrumbs] = useState<{ column: string; value: string }[]>([]);
@@ -460,11 +456,6 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
     [numCols, primaryMetric]
   );
   const analysisCharts = useMemo(() => analysis?.visualization?.charts || [], [analysis?.visualization]);
-
-  useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedSlicerSearch(slicerSearch), 150);
-    return () => window.clearTimeout(t);
-  }, [slicerSearch]);
 
   // Initialize rich, dataset-driven visuals atomically whenever the active analysis changes
   useEffect(() => {
@@ -585,6 +576,7 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
     setPinnedChartIds(specializedIds);
     setActiveDashboardId(null);
     setDashboardName(`${analysis.detected_domain} Executive View`);
+    setSelectedMonth('');
     setCatFilters({});
     setBreadcrumbs([]);
     setNumMin('');
@@ -663,8 +655,8 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
   );
   const queryVisualsKey = useMemo(() => JSON.stringify(queryVisualsSpec), [queryVisualsSpec]);
   const filtersKey = useMemo(
-    () => JSON.stringify({ catFilters, breadcrumbs, numMin, numMax }),
-    [catFilters, breadcrumbs, numMin, numMax]
+    () => JSON.stringify({ selectedMonth, catFilters, breadcrumbs, numMin, numMax }),
+    [selectedMonth, catFilters, breadcrumbs, numMin, numMax]
   );
 
   // Execute sequenced, abortable server-side query (never mixes datasets, never overlaps, always terminates loading)
@@ -684,6 +676,8 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
     const parsedFilters = JSON.parse(filtersKey);
     const parsedVisuals = JSON.parse(queryVisualsKey);
     const filters = {
+      month: parsedFilters.selectedMonth || undefined,
+      date_column: dateCols[0] || undefined,
       categorical: parsedFilters.catFilters,
       breadcrumbs: parsedFilters.breadcrumbs,
       numeric_range:
@@ -901,7 +895,7 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
     setVisuals((prev) => prev.map((v) => ({ ...v, dimension: last.column, title: `${v.measure} by ${last.column}` })));
   };
 
-  const toggleCatFilter = (col: string, val: string) => {
+  const toggleCatFilter = useCallback((col: string, val: string) => {
     setCatFilters((prev) => {
       const current = prev[col] || [];
       const next = current.includes(val) ? current.filter((x) => x !== val) : [...current, val];
@@ -910,7 +904,27 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
       else copy[col] = next;
       return copy;
     });
-  };
+  }, []);
+
+  const handleSetSingleCatFilter = useCallback((col: string, val: string) => {
+    setCatFilters((prev) => {
+      const copy = { ...prev };
+      if (!val) {
+        delete copy[col];
+      } else {
+        copy[col] = [val];
+      }
+      return copy;
+    });
+  }, []);
+
+  const handleResetFilters = useCallback(() => {
+    setSelectedMonth('');
+    setCatFilters({});
+    setBreadcrumbs([]);
+    setNumMin('');
+    setNumMax('');
+  }, []);
 
   const isDark = theme.mode === 'dark';
 
@@ -988,19 +1002,19 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
             />
             <button
               onClick={() => setIsManualEditMode(true)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#D9E1DA] bg-[#F5F2EA] text-[#174B3A] text-xs font-semibold hover:bg-[#E3EAE3] transition-colors"
             >
               <Pencil className="w-3.5 h-3.5" />
               Edit Dashboard
             </button>
             <button
               onClick={handleSaveDashboard}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#174B3A] text-white text-xs font-semibold hover:bg-[#1E5E49] transition-colors"
             >
               <Save className="w-3.5 h-3.5" />
               Save
             </button>
-            {saveMessage && <span className="text-xs font-medium text-emerald-600">{saveMessage}</span>}
+            {saveMessage && <span className="text-xs font-medium text-[#174B3A]">{saveMessage}</span>}
           </div>
         )}
       </div>
@@ -1009,14 +1023,14 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
       {studioTab === 'canvas' && (
         <>
           {/* Requirement-Driven Dynamic Dashboard Generator Bar */}
-          <div className="card-surface p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 print:hidden bg-gradient-to-r from-blue-50/60 to-indigo-50/40">
+          <div className="card-surface p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 print:hidden bg-[#F5F2EA]/80">
             <div className="flex items-center gap-2 flex-1">
-              <Sparkles className="w-4 h-4 text-blue-600 shrink-0" />
+              <Sparkles className="w-4 h-4 text-[#174B3A] shrink-0" />
               <input
                 value={requirement}
                 onChange={(e) => setRequirement(e.target.value)}
                 placeholder="Enter business requirement (e.g. 'Show monthly revenue and profit' or 'Analyze top regions & products')..."
-                className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-blue-500"
+                className="flex-1 px-3 py-1.5 text-xs border border-[#D9E1DA] rounded-lg bg-white text-[#25352D] focus:outline-none focus:border-[#174B3A]"
               />
             </div>
             <button
@@ -1109,7 +1123,13 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                   api.exportFilteredCsv(
                     {
                       dataset_id: analysis.dataset_id,
-                      filters: { categorical: catFilters, breadcrumbs },
+                      filters: {
+                        month: selectedMonth || undefined,
+                        date_column: dateCols[0] || undefined,
+                        categorical: catFilters,
+                        breadcrumbs,
+                        numeric_range: numMin || numMax ? { column: primaryMetric, min: numMin, max: numMax } : undefined,
+                      },
                       visuals: [],
                     },
                     `${analysis.dataset_name}_filtered.csv`
@@ -1131,315 +1151,143 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
             </div>
           </div>
 
-          {/* Executive Branded Canvas */}
-          <div
-            className={`rounded-2xl overflow-hidden border shadow-editorial transition-colors ${
-              isDark ? 'bg-[#1D2420] border-[#2E3A34] text-[#F5F2EA]' : 'bg-[#F5F2EA] border-[#D9E1DA] text-[#25352D]'
-            }`}
-          >
-            {/* Refined Forest Green Enterprise Header */}
-            <div
-              style={{ background: `linear-gradient(135deg, ${theme.secondary} 0%, ${theme.primary} 100%)` }}
-              className="px-6 py-4 text-white flex flex-wrap items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                {logoUrl ? (
-                  <img src={logoUrl} alt={companyName} className="w-10 h-10 rounded-lg object-contain bg-white p-1 shadow shrink-0" />
-                ) : (
-                  <div className="w-10 h-10 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
-                    <Sparkles className="w-5 h-5 text-[#C7D8C5]" />
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <div className="font-display text-base font-bold tracking-tight text-white truncate">{companyName}</div>
-                  <div className="text-xs text-[#E3EAE3] truncate">
-                    {dashboardName} • {analysis.dataset_name} ({analysis.detected_domain})
-                  </div>
-                </div>
+          {/* Enterprise Executive BI Dashboard (Reference Grid Architecture) */}
+          <ExecutiveDashboardView
+            analysis={analysis}
+            companyName={companyName}
+            dashboardName={dashboardName}
+            logoUrl={logoUrl}
+            isDark={isDark}
+            primaryColor={theme.primary}
+            secondaryColor={theme.secondary}
+            primaryMetric={primaryMetric}
+            queryResult={queryResult}
+            queryLoading={queryLoading}
+            queryError={queryError}
+            selectedMonth={selectedMonth}
+            catFilters={catFilters}
+            numMin={numMin}
+            numMax={numMax}
+            breadcrumbs={breadcrumbs}
+            onMonthChange={setSelectedMonth}
+            onSetSingleCatFilter={handleSetSingleCatFilter}
+            onToggleCatFilter={toggleCatFilter}
+            onNumMinChange={setNumMin}
+            onNumMaxChange={setNumMax}
+            onResetFilters={handleResetFilters}
+            onDrillUp={handleDrillUp}
+            onRetry={executeServerQuery}
+            onDownloadReport={(format) =>
+              api.downloadReport(
+                analysis.id,
+                format,
+                `${analysis.dataset_name}_Report.${format === 'pdf' ? 'pdf' : 'xlsx'}`
+              )
+            }
+          />
+
+          {/* Generated Analysis Charts Library Picker */}
+          {showChartLibrary && analysisCharts.length > 0 && (
+            <div className="card-surface p-4 border-[#D9E1DA] bg-[#F5F2EA]/80 space-y-2 print:hidden">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-[#25352D]">
+                  Select Generated Analysis Charts to Display on Dashboard
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPinnedChartIds(
+                      pinnedChartIds.length === analysisCharts.length ? [] : analysisCharts.map((c) => c.id)
+                    )
+                  }
+                  className="text-[11px] font-semibold text-[#174B3A] hover:underline"
+                >
+                  {pinnedChartIds.length === analysisCharts.length ? 'Clear All' : 'Select All'}
+                </button>
               </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <div className="text-xs bg-white/15 border border-white/20 px-3 py-1.5 rounded-lg text-white tabular-nums">
-                  Showing <b>{queryResult?.kpis?.filtered_records ?? analysis.kpis.cleaned_records}</b> of{' '}
-                  <b>{queryResult?.kpis?.total_records ?? analysis.kpis.cleaned_records}</b> records
-                </div>
-                <button
-                  type="button"
-                  onClick={() => api.downloadReport(analysis.id, 'pdf', `${analysis.dataset_name}_Report.pdf`)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-medium text-white transition-colors print:hidden"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  PDF
-                </button>
-                <button
-                  type="button"
-                  onClick={() => api.downloadReport(analysis.id, 'excel', `${analysis.dataset_name}_Report.xlsx`)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-medium text-white transition-colors print:hidden"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Excel
-                </button>
+              <div className="flex flex-wrap gap-2">
+                {analysisCharts.map((ch) => {
+                  const pinned = pinnedChartIds.includes(ch.id);
+                  return (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      aria-pressed={pinned}
+                      onClick={() =>
+                        setPinnedChartIds((prev) =>
+                          prev.includes(ch.id) ? prev.filter((id) => id !== ch.id) : [...prev, ch.id]
+                        )
+                      }
+                      className={`ra-pill px-3 py-1 text-xs ${pinned ? 'ra-pill-selected' : ''}`}
+                    >
+                      {pinned ? '✓ ' : '+ '}
+                      {ch.title} ({ch.type})
+                    </button>
+                  );
+                })}
               </div>
             </div>
+          )}
 
-            {/* Multi-Filter Slicers & Drill-Down Breadcrumbs */}
+          {/* Custom & AI-Generated Visuals Studio Section */}
+          {(visuals.length > 0 || pinnedChartIds.length > 0) && (
             <div
-              className={`px-6 py-3.5 border-b space-y-2.5 ${
-                isDark ? 'bg-[#252E29] border-[#2E3A34]' : 'bg-[#EDEBE3]/85 border-[#D9E1DA]'
+              className={`rounded-2xl border p-5 space-y-4 transition-colors ${
+                isDark ? 'bg-[#1D2420] border-[#2E3A34] text-[#F5F2EA]' : 'bg-[#F5F2EA]/70 border-[#D9E1DA] text-[#25352D]'
               }`}
             >
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ed-ink">
-                  <Filter className="w-3.5 h-3.5" style={{ color: isDark ? '#C7D8C5' : theme.primary }} />
-                  Slicers:
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-sm font-semibold">Custom &amp; Drill-Down Visuals</h3>
+                  <p className={`text-[11px] ${isDark ? 'text-[#C7D8C5]' : 'text-[#5B6A62]'}`}>
+                    Editable charts generated for {analysis.dataset_name} — click bars or slices to drill down across dimensions
+                  </p>
+                </div>
+                <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#E3EAE3] text-[#174B3A]">
+                  {visuals.length + pinnedChartIds.length} Active Visuals
                 </span>
-                <input
-                  value={slicerSearch}
-                  onChange={(e) => setSlicerSearch(e.target.value)}
-                  placeholder="Search slicers..."
-                  className={`search-expand px-2.5 py-1 rounded-md border text-[11px] focus:outline-none focus:border-[#2E8060] ${
-                    isDark ? 'bg-[#1D2420] border-[#384740] text-[#F5F2EA]' : 'bg-white border-[#D9E1DA] text-[#25352D]'
-                  }`}
-                />
-                {Object.entries(queryResult?.filter_options || {})
-                  .slice(0, 3)
-                  .map(([col, opts]: [string, any]) => {
-                    const visibleOpts = (opts as string[]).filter(
-                      (val) => !debouncedSlicerSearch.trim() || val.toLowerCase().includes(debouncedSlicerSearch.trim().toLowerCase())
-                    );
-                    return (
-                    <div key={col} className="flex items-center gap-1.5 flex-wrap">
-                      <span className={`text-[11px] font-semibold ${isDark ? 'text-[#C7D8C5]' : 'text-[#48574E]'}`}>{col}:</span>
-                      {visibleOpts.map((val) => {
-                        const active = (catFilters[col] || []).includes(val);
-                        return (
-                          <button
-                            key={val}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => toggleCatFilter(col, val)}
-                            style={active ? { backgroundColor: theme.primary, color: '#FFFFFF', borderColor: theme.primary } : undefined}
-                            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
-                              active
-                                ? 'shadow-sm'
-                                : isDark
-                                ? 'border-[#384740] bg-[#1D2420] text-[#E3EAE3] hover:bg-[#2B3731]'
-                                : 'border-[#D9E1DA] bg-[#DCE8DF]/70 text-[#25352D] hover:bg-[#E3EAE3]'
-                            }`}
-                          >
-                            {val}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  );
-                  })}
-                <div className="flex items-center gap-1.5 text-[11px]">
-                  <span className={`font-semibold ${isDark ? 'text-[#C7D8C5]' : 'text-[#48574E]'}`}>{primaryMetric}:</span>
-                  <input
-                    type="number"
-                    placeholder="Min"
-                    value={numMin}
-                    onChange={(e) => setNumMin(e.target.value)}
-                    className={`w-16 px-2 py-1 rounded-md border text-[11px] ${isDark ? 'bg-[#1D2420] border-[#384740] text-[#F5F2EA]' : 'bg-white border-[#D9E1DA] text-[#25352D]'}`}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {visuals.map((v) => (
+                  <DashboardVisualCard
+                    key={v.id}
+                    visual={v}
+                    data={queryResult?.visual_data?.[v.id] || []}
+                    isDark={isDark}
+                    theme={theme}
+                    isEditing={editingVisualId === v.id}
+                    queryLoading={queryLoading}
+                    catCols={catCols}
+                    numCols={numCols}
+                    onToggleEdit={handleToggleEdit}
+                    onToggleSpan={handleToggleSpan}
+                    onDuplicate={handleDuplicateVisual}
+                    onRemove={handleRemoveVisual}
+                    onUpdate={handleUpdateVisual}
+                    onDrillClick={handleDrillClick}
                   />
-                  <input
-                    type="number"
-                    placeholder="Max"
-                    value={numMax}
-                    onChange={(e) => setNumMax(e.target.value)}
-                    className={`w-16 px-2 py-1 rounded-md border text-[11px] ${isDark ? 'bg-[#1D2420] border-[#384740] text-[#F5F2EA]' : 'bg-white border-[#D9E1DA] text-[#25352D]'}`}
-                  />
-                </div>
-                {(Object.keys(catFilters).length > 0 || breadcrumbs.length > 0 || numMin || numMax) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCatFilters({});
-                      setBreadcrumbs([]);
-                      setNumMin('');
-                      setNumMax('');
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] bg-[#C65C55]/15 text-[#8C2F2A] border border-[#C65C55]/30 font-semibold hover:bg-[#C65C55]/25 transition-colors"
-                  >
-                    <X className="w-3 h-3" />
-                    Clear All
-                  </button>
-                )}
-              </div>
-
-              {breadcrumbs.length > 0 && (
-                <div className="flex items-center gap-1.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={handleDrillUp}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#DCE8DF] text-[#174B3A] border border-[#B9D6C5] font-semibold hover:bg-[#C7D8C5]"
-                  >
-                    <ArrowLeft className="w-3 h-3" />
-                    Drill Up
-                  </button>
-                  {breadcrumbs.map((b, idx) => (
-                    <span key={idx} className="inline-flex items-center gap-1 text-[#48574E]">
-                      <ChevronRight className="w-3 h-3" />
-                      <b>{b.column}:</b> {b.value}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Generated Analysis Charts Library Picker */}
-            {showChartLibrary && analysisCharts.length > 0 && (
-              <div className="px-6 py-3 border-b border-[#D9E1DA] bg-[#F4F5F0] space-y-2 print:hidden">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#25352D]">
-                    Select Generated Analysis Charts to Display on Dashboard
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPinnedChartIds(
-                        pinnedChartIds.length === analysisCharts.length ? [] : analysisCharts.map((c) => c.id)
-                      )
-                    }
-                    className="text-[11px] font-semibold text-[#174B3A] hover:underline"
-                  >
-                    {pinnedChartIds.length === analysisCharts.length ? 'Clear All' : 'Select All'}
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {analysisCharts.map((ch) => {
-                    const pinned = pinnedChartIds.includes(ch.id);
-                    return (
-                      <button
-                        key={ch.id}
-                        type="button"
-                        aria-pressed={pinned}
-                        onClick={() =>
-                          setPinnedChartIds((prev) =>
-                            prev.includes(ch.id) ? prev.filter((id) => id !== ch.id) : [...prev, ch.id]
-                          )
-                        }
-                        className={`ra-pill px-3 py-1 text-xs ${pinned ? 'ra-pill-selected' : ''}`}
-                      >
-                        {pinned ? '✓ ' : '+ '}
-                        {ch.title} ({ch.type})
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Query Error or Cached-Snapshot Banner */}
-            {queryError && (
-              <div className="mx-5 mt-4 p-3 rounded-lg bg-[#F2DFDC] border border-[#DFB4AE] text-xs text-[#8C2F2A] flex items-center justify-between gap-3">
-                <span>{queryError}</span>
-                <button
-                  type="button"
-                  onClick={executeServerQuery}
-                  className="px-3 py-1 rounded-md bg-white border border-[#DFB4AE] font-semibold text-[#8C2F2A] hover:bg-[#F5F2EA]"
-                >
-                  Retry
-                </button>
-              </div>
-            )}
-            {queryResult?.source_mode === 'cached_analysis' && !queryError && (
-              <div className="mx-5 mt-4 px-3.5 py-2 rounded-lg bg-[#F5F2EA] border border-[#D9E1DA] text-[11px] text-[#48574E]">
-                Displaying persisted analysis visuals &amp; KPIs. Re-upload this dataset if you need live row-level cross-filtering after a server restart.
-              </div>
-            )}
-
-            {/* KPI Ribbon — Coordinated Multi-Accent Editorial Cards */}
-            {(() => {
-              const fallbackStat = primaryMetric ? (analysis.eda?.descriptive_stats as any)?.[primaryMetric] : null;
-              const fallbackCount = analysis.kpis.cleaned_records ?? 0;
-              const fallbackAvg = fallbackStat?.mean !== undefined ? Math.round(Number(fallbackStat.mean) * 100) / 100 : 0;
-              const fallbackTotal = fallbackStat?.mean !== undefined ? Math.round(Number(fallbackStat.mean) * fallbackCount) : 0;
-              const fallbackMax = fallbackStat?.max !== undefined ? Math.round(Number(fallbackStat.max) * 100) / 100 : 0;
-
-              return (
-                <div className="p-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
-                  {[
-                    {
-                      label: primaryMetric ? `Total ${primaryMetric}` : 'Total Records',
-                      val: (queryResult?.kpis?.total ?? (primaryMetric ? fallbackTotal : fallbackCount)).toLocaleString(),
-                      bar: theme.primary,
-                    },
-                    {
-                      label: primaryMetric ? `Average ${primaryMetric}` : 'Total Columns',
-                      val: (queryResult?.kpis?.average ?? (primaryMetric ? fallbackAvg : analysis.kpis.total_columns)).toLocaleString(),
-                      bar: '#2E8060',
-                    },
-                    {
-                      label: primaryMetric ? `Peak ${primaryMetric}` : 'Quality Score',
-                      val: (queryResult?.kpis?.max ?? (primaryMetric ? fallbackMax : analysis.kpis.data_quality_score)).toLocaleString(),
-                      bar: '#D8A76A',
-                    },
-                    {
-                      label: 'Filtered Records',
-                      val: (queryResult?.kpis?.filtered_records ?? fallbackCount).toLocaleString(),
-                      bar: '#4D8B72',
-                    },
-                  ].map((k) => (
-                    <div
-                      key={k.label}
-                      className={`p-4 rounded-xl border relative overflow-hidden transition-all ${
-                        isDark
-                          ? 'bg-[#252E29] border-[#34423B] text-[#F5F2EA]'
-                          : 'bg-white border-[#D9E1DA] text-[#25352D] hover:border-[#B9D6C5] shadow-editorial'
-                      }`}
-                    >
-                      <div style={{ backgroundColor: k.bar }} className="absolute top-0 left-0 right-0 h-1" />
-                      <div className={`font-sans text-[11px] uppercase font-semibold tracking-wider ${isDark ? 'text-[#C7D8C5]' : 'text-[#5B6A62]'}`}>
-                        {k.label}
-                      </div>
-                      <div className="font-display mt-1.5 text-2xl font-bold tracking-tight tabular-nums">{k.val}</div>
-                    </div>
-                  ))}
-                </div>
-              );
-            })()}
-
-            {/* Customizable Visual Grid */}
-            <div className="px-5 pb-6 grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {visuals.map((v) => (
-                <DashboardVisualCard
-                  key={v.id}
-                  visual={v}
-                  data={queryResult?.visual_data?.[v.id] || []}
-                  isDark={isDark}
-                  theme={theme}
-                  isEditing={editingVisualId === v.id}
-                  queryLoading={queryLoading}
-                  catCols={catCols}
-                  numCols={numCols}
-                  onToggleEdit={handleToggleEdit}
-                  onToggleSpan={handleToggleSpan}
-                  onDuplicate={handleDuplicateVisual}
-                  onRemove={handleRemoveVisual}
-                  onUpdate={handleUpdateVisual}
-                  onDrillClick={handleDrillClick}
-                />
-              ))}
-              {/* Pinned EDA & Statistical Analysis Charts from Current Analysis */}
-              {analysisCharts
-                .filter((ch) => pinnedChartIds.includes(ch.id))
-                .map((ch) => (
-                  <div key={`pinned-${ch.id}`} className="relative group">
-                    <button
-                      type="button"
-                      onClick={() => setPinnedChartIds((prev) => prev.filter((id) => id !== ch.id))}
-                      title="Remove from dashboard"
-                      aria-label={`Remove ${ch.title}`}
-                      className="print:hidden absolute top-3 right-3 z-10 p-1.5 rounded-md bg-[#F4F5F0] border border-[#D9E1DA] text-[#8C2F2A] hover:bg-[#C65C55]/15 transition-colors"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                    <DynamicChart spec={ch} />
-                  </div>
                 ))}
+                {/* Pinned EDA & Statistical Analysis Charts from Current Analysis */}
+                {analysisCharts
+                  .filter((ch) => pinnedChartIds.includes(ch.id))
+                  .map((ch) => (
+                    <div key={`pinned-${ch.id}`} className="relative group">
+                      <button
+                        type="button"
+                        onClick={() => setPinnedChartIds((prev) => prev.filter((id) => id !== ch.id))}
+                        title="Remove from dashboard"
+                        aria-label={`Remove ${ch.title}`}
+                        className="print:hidden absolute top-3 right-3 z-10 p-1.5 rounded-md bg-[#F4F5F0] border border-[#D9E1DA] text-[#8C2F2A] hover:bg-[#C65C55]/15 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                      <DynamicChart spec={ch} />
+                    </div>
+                  ))}
+              </div>
             </div>
-          </div>
+          )}
         </>
       )}
 

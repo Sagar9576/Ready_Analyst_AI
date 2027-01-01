@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+import numpy as np
 import pandas as pd
 
 from app.models import Dataset
@@ -146,23 +147,50 @@ def _sort_slicer_values(col_name: str, vals: List[str]) -> List[str]:
     return sorted(vals)
 
 
-def _compute_dataset_metadata(df: pd.DataFrame) -> Dict[str, Any]:
-    """Compute column roles, slicer options, and hierarchies once per cached DataFrame."""
-    cat_cols: List[str] = []
-    num_cols: List[str] = []
+def _detect_date_columns(df: pd.DataFrame) -> List[str]:
+    date_cols: List[str] = []
+    date_hints = ("date", "month", "time", "timestamp", "created", "updated", "period", "day")
     for c in df.columns:
         s = df[c]
+        name_low = str(c).lower()
+        if pd.api.types.is_datetime64_any_dtype(s):
+            date_cols.append(str(c))
+            continue
+        if (s.dtype == object or pd.api.types.is_string_dtype(s)) and any(h in name_low for h in date_hints):
+            sample = s.dropna().head(80)
+            if len(sample) >= 3:
+                parsed = pd.to_datetime(sample, errors="coerce")
+                if parsed.notna().mean() >= 0.65:
+                    date_cols.append(str(c))
+    return date_cols
+
+
+def _compute_dataset_metadata(df: pd.DataFrame) -> Dict[str, Any]:
+    """Compute column roles, date periods, slicer options, and hierarchies once per cached DataFrame."""
+    cat_cols: List[str] = []
+    num_cols: List[str] = []
+    entity_cols: List[str] = []
+    date_cols = _detect_date_columns(df)
+    date_col_set = set(date_cols)
+
+    for c in df.columns:
+        c_str = str(c)
+        s = df[c]
+        if c_str in date_col_set:
+            continue
         if pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s):
-            num_cols.append(str(c))
+            # Exclude obvious pure-ID integer columns from default numeric KPIs when other metrics exist
+            num_cols.append(c_str)
         elif s.dtype == object or pd.api.types.is_string_dtype(s) or isinstance(s.dtype, pd.CategoricalDtype):
-            # Fast bounded unique check for slicer eligibility (2..40 unique values)
             nunique = int(s.nunique(dropna=True))
             if 2 <= nunique <= 40:
-                cat_cols.append(str(c))
+                cat_cols.append(c_str)
+            elif 2 <= nunique <= max(500, int(len(df) * 0.95)):
+                entity_cols.append(c_str)
 
     priority_cats = [
         c for c in cat_cols
-        if any(k in c.lower() for k in ("weekday", "quarter", "region", "category", "channel", "product", "department", "status"))
+        if any(k in c.lower() for k in ("category", "region", "department", "channel", "segment", "product", "quarter", "weekday", "status", "country", "state", "city"))
     ]
     ordered_slicer_cols = priority_cats + [c for c in cat_cols if c not in priority_cats]
 
@@ -173,9 +201,28 @@ def _compute_dataset_metadata(df: pd.DataFrame) -> Dict[str, Any]:
     }
     hierarchies = detect_hierarchies(df, cat_cols)
 
+    primary_date_col = date_cols[0] if date_cols else None
+    month_options: List[str] = []
+    reporting_period = "All Available Records"
+    if primary_date_col and len(df) > 0:
+        parsed_dates = pd.to_datetime(df[primary_date_col], errors="coerce").dropna()
+        if len(parsed_dates) > 0:
+            min_dt = parsed_dates.min()
+            max_dt = parsed_dates.max()
+            if min_dt.strftime("%b %Y") == max_dt.strftime("%b %Y"):
+                reporting_period = min_dt.strftime("%b %Y")
+            else:
+                reporting_period = f"{min_dt.strftime('%b %Y')} – {max_dt.strftime('%b %Y')}"
+            month_options = sorted(parsed_dates.dt.strftime("%Y-%m").unique().tolist())[:36]
+
     return {
         "cat_cols": cat_cols,
         "num_cols": num_cols,
+        "date_cols": date_cols,
+        "entity_cols": entity_cols,
+        "primary_date_col": primary_date_col,
+        "month_options": month_options,
+        "reporting_period": reporting_period,
         "ordered_slicer_cols": ordered_slicer_cols,
         "all_slicer_options": all_slicer_options,
         "hierarchies": hierarchies,
@@ -248,6 +295,9 @@ def apply_filters(df: pd.DataFrame, filters: Optional[Dict[str, Any]]) -> pd.Dat
     )
     d_col = date_filter.get("column")
     has_date = bool(d_col and d_col in df.columns and (date_filter.get("start") or date_filter.get("end")))
+    month_filter = filters.get("month")
+    month_col = filters.get("date_column") or d_col
+    has_month = bool(month_filter and month_col and month_col in df.columns)
     n_col = num_filter.get("column")
     has_num = bool(
         n_col
@@ -259,7 +309,7 @@ def apply_filters(df: pd.DataFrame, filters: Optional[Dict[str, Any]]) -> pd.Dat
     )
 
     # Zero-copy fast path when no filters are active
-    if not (has_cat or has_crumbs or has_date or has_num):
+    if not (has_cat or has_crumbs or has_date or has_month or has_num):
         return df
 
     mask = pd.Series(True, index=df.index)
@@ -288,6 +338,16 @@ def apply_filters(df: pd.DataFrame, filters: Optional[Dict[str, Any]]) -> pd.Dat
             end_dt = pd.to_datetime(date_filter["end"], errors="coerce")
             if pd.notna(end_dt):
                 mask &= parsed <= end_dt
+
+    # 3b. Month period filter (YYYY-MM)
+    if has_month and month_col:
+        parsed_m = pd.to_datetime(df[month_col], errors="coerce").dt.strftime("%Y-%m")
+        if isinstance(month_filter, list):
+            allowed_months = {str(m) for m in month_filter if m}
+            if allowed_months:
+                mask &= parsed_m.isin(allowed_months)
+        else:
+            mask &= parsed_m == str(month_filter)
 
     # 4. Numeric range filter
     if has_num and n_col:
@@ -380,3 +440,774 @@ def export_filtered_csv_bytes(dataset: Dataset, filters: Optional[Dict[str, Any]
     buf = io.StringIO()
     filtered.to_csv(buf, index=False)
     return buf.getvalue().encode("utf-8")
+
+
+def _humanize_col(col: str) -> str:
+    return col.replace("_", " ").strip().title()
+
+
+def _format_num(val: Any) -> str:
+    if val is None:
+        return "0"
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return str(val)
+    if abs(f - round(f)) < 1e-6:
+        return f"{int(round(f)):,}"
+    if abs(f) >= 1000:
+        return f"{round(f, 2):,.2f}"
+    return f"{round(f, 2):,}"
+
+
+def _pick_col_by_keywords(cols: List[str], keywords: Tuple[str, ...], exclude: Optional[set] = None) -> Optional[str]:
+    excl = exclude or set()
+    for kw in keywords:
+        for c in cols:
+            if c not in excl and kw in c.lower():
+                return c
+    return None
+
+
+def _numeric_series(df: pd.DataFrame, col: str) -> pd.Series:
+    s = df[col]
+    return s if pd.api.types.is_numeric_dtype(s) else pd.to_numeric(s, errors="coerce")
+
+
+def _compute_period_delta(series_vals: List[float]) -> Tuple[Optional[float], str]:
+    """Compare latest period (or second half) against previous period (or first half)."""
+    clean = [float(v) for v in series_vals if v is not None]
+    if len(clean) < 2:
+        return None, "stable"
+    prev_val, curr_val = clean[-2], clean[-1]
+    if abs(prev_val) < 1e-9:
+        return None, "neutral"
+    pct = round(((curr_val - prev_val) / abs(prev_val)) * 100.0, 1)
+    direction = "up" if pct > 0.2 else ("down" if pct < -0.2 else "neutral")
+    return pct, direction
+
+
+def build_executive_dashboard_payload(
+    full_df: pd.DataFrame,
+    filtered_df: pd.DataFrame,
+    meta: Dict[str, Any],
+    primary_metric: Optional[str],
+    dataset_updated_at: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Compute a complete, 100% dataset-driven enterprise executive dashboard payload from live DataFrames."""
+    num_cols: List[str] = list(meta.get("num_cols") or [])
+    cat_cols: List[str] = list(meta.get("cat_cols") or [])
+    entity_cols: List[str] = list(meta.get("entity_cols") or [])
+    date_col: Optional[str] = meta.get("primary_date_col")
+
+    # Prioritize genuine business metrics over ID-like integer columns
+    non_id_num_cols = [c for c in num_cols if not c.lower().endswith("_id") and c.lower() != "id" and "year" != c.lower()]
+    metric_pool = non_id_num_cols if non_id_num_cols else num_cols
+
+    m1 = primary_metric if (primary_metric and primary_metric in filtered_df.columns and primary_metric in num_cols) else (
+        _pick_col_by_keywords(metric_pool, ("revenue", "sales", "amount", "income", "value", "total", "price", "profit", "salary", "score"))
+        or (metric_pool[0] if metric_pool else None)
+    )
+    m_profit = _pick_col_by_keywords(metric_pool, ("profit", "net_profit", "margin", "ebitda", "net_income", "earnings"), exclude={m1} if m1 else set())
+    m_target = _pick_col_by_keywords(metric_pool, ("target", "budget", "forecast", "plan", "quota", "goal", "expected"), exclude={m1} if m1 else set())
+    m2 = m_profit or _pick_col_by_keywords(metric_pool, ("cost", "expense", "quantity", "units", "orders", "discount", "rating"), exclude={m1} if m1 else set())
+    if not m2:
+        m2 = next((c for c in metric_pool if c != m1), None)
+
+    # Smart categorical dimensions for Row 2 & Row 3
+    dim_perf = _pick_col_by_keywords(cat_cols, ("region", "category", "department", "channel", "segment", "product", "country", "state", "city", "store")) or (cat_cols[0] if cat_cols else None)
+    dim_dist = _pick_col_by_keywords(cat_cols, ("category", "region", "segment", "channel", "payment", "status", "type", "department", "brand"), exclude={dim_perf} if dim_perf else set())
+    if not dim_dist:
+        dim_dist = next((c for c in cat_cols if c != dim_perf), dim_perf)
+
+    # Best entity dimension for Top 5 Performers (product, customer, store, employee, city, or primary category)
+    all_dim_candidates = entity_cols + cat_cols
+    dim_top = _pick_col_by_keywords(all_dim_candidates, ("product", "item", "sku", "customer", "client", "store", "branch", "employee", "rep", "city", "brand", "category", "region"))
+    if not dim_top:
+        dim_top = dim_perf or (all_dim_candidates[0] if all_dim_candidates else None)
+
+    # Distinct entity column for Card 4 (e.g., customer_id, product, user_id)
+    all_cols_str = [str(c) for c in filtered_df.columns]
+    customer_col = _pick_col_by_keywords(all_cols_str, ("customer", "client", "user_id", "patient", "employee", "student", "account", "member"))
+    order_id_col = _pick_col_by_keywords(all_cols_str, ("order_id", "transaction_id", "invoice_id", "booking_id", "ticket_id"))
+
+    n_full = int(len(full_df))
+    n_filt = int(len(filtered_df))
+    is_filtered = n_filt != n_full
+    filt_share_pct = round((n_filt / max(n_full, 1)) * 100.0, 1)
+
+    # Pre-parse dates on filtered_df once if date_col exists
+    parsed_dt = None
+    month_series = None
+    if date_col and date_col in filtered_df.columns and n_filt > 0:
+        parsed_dt = pd.to_datetime(filtered_df[date_col], errors="coerce")
+        if parsed_dt.notna().any():
+            month_series = parsed_dt.dt.strftime("%Y-%m")
+        else:
+            parsed_dt = None
+
+    # ---- ROW 2 LEFT: Monthly / Time-Based Trend ----
+    trend_data: List[Dict[str, Any]] = []
+    trend_title = f"{_humanize_col(m1)} Trend" if m1 else "Record Volume Trend"
+    trend_subtitle = "Monthly performance progression"
+    trend_x_label = "Month"
+    if month_series is not None and n_filt > 0:
+        valid_mask = month_series.notna()
+        if m1:
+            s_m1 = _numeric_series(filtered_df.loc[valid_mask], m1)
+            grp = s_m1.groupby(month_series.loc[valid_mask]).sum().sort_index()
+            sec_grp = None
+            if m2:
+                s_m2 = _numeric_series(filtered_df.loc[valid_mask], m2)
+                sec_grp = s_m2.groupby(month_series.loc[valid_mask]).sum().sort_index()
+            for ym, val in list(grp.items())[-18:]:
+                try:
+                    lbl = pd.to_datetime(f"{ym}-01").strftime("%b %y")
+                except Exception:
+                    lbl = str(ym)
+                pt: Dict[str, Any] = {"name": lbl, "period": str(ym), "value": safe_to_python(val) or 0}
+                if sec_grp is not None and ym in sec_grp.index:
+                    pt["value2"] = safe_to_python(sec_grp.loc[ym]) or 0
+                trend_data.append(pt)
+            trend_title = f"Monthly {_humanize_col(m1)} Trend"
+            trend_subtitle = f"Chronological SUM({_humanize_col(m1)}) by {_humanize_col(date_col)}"
+        else:
+            grp = month_series.loc[valid_mask].value_counts().sort_index()
+            for ym, cnt in list(grp.items())[-18:]:
+                try:
+                    lbl = pd.to_datetime(f"{ym}-01").strftime("%b %y")
+                except Exception:
+                    lbl = str(ym)
+                trend_data.append({"name": lbl, "period": str(ym), "value": int(cnt)})
+            trend_title = "Monthly Record Volume"
+            trend_subtitle = f"Records by {_humanize_col(date_col)}"
+    else:
+        # Fallback to ordered temporal category (quarter/month/year/weekday) or primary category
+        ord_dim = _pick_col_by_keywords(cat_cols, ("month", "quarter", "year", "week", "day")) or dim_perf
+        if ord_dim and ord_dim in filtered_df.columns and n_filt > 0:
+            trend_x_label = _humanize_col(ord_dim)
+            if m1:
+                s_m1 = _numeric_series(filtered_df, m1)
+                grp = s_m1.groupby(filtered_df[ord_dim].astype(str)).sum()
+                ordered_keys = _sort_slicer_values(ord_dim, list(grp.index))[:12]
+                trend_data = [{"name": k, "value": safe_to_python(grp.loc[k]) or 0} for k in ordered_keys]
+                trend_title = f"{_humanize_col(m1)} by {_humanize_col(ord_dim)}"
+                trend_subtitle = f"Aggregated across {_humanize_col(ord_dim)} (no timestamp column detected)"
+            else:
+                vc = filtered_df[ord_dim].astype(str).value_counts().head(12)
+                trend_data = [{"name": str(k), "value": int(v)} for k, v in vc.items()]
+                trend_title = f"Records by {_humanize_col(ord_dim)}"
+                trend_subtitle = "Record volume distribution"
+
+    m1_period_pct, m1_period_dir = _compute_period_delta([pt["value"] for pt in trend_data])
+
+    # ---- ROW 1: FIVE DYNAMIC KPI CARDS ----
+    kpi_cards: List[Dict[str, Any]] = []
+    used_kpi_ids: set = set()
+
+    # Card 1: Primary Metric Total (or Total Records)
+    m1_sum = 0.0
+    m1_avg = 0.0
+    m1_med = 0.0
+    m1_max = 0.0
+    if m1 and n_filt > 0:
+        s1 = _numeric_series(filtered_df, m1).dropna()
+        if len(s1) > 0:
+            m1_sum = float(s1.sum())
+            m1_avg = float(s1.mean())
+            m1_med = float(s1.median())
+            m1_max = float(s1.max())
+        s1_full = _numeric_series(full_df, m1).dropna()
+        full_sum = float(s1_full.sum()) if len(s1_full) > 0 else 0.0
+        if is_filtered and full_sum > 0:
+            c1_pct = round((m1_sum / full_sum) * 100.0, 1)
+            c1_label = f"{c1_pct}% of total"
+            c1_dir = "neutral"
+        else:
+            c1_pct = m1_period_pct
+            c1_label = f"{'+' if (c1_pct or 0) > 0 else ''}{c1_pct}% vs prev" if c1_pct is not None else "Active total"
+            c1_dir = m1_period_dir
+        kpi_cards.append({
+            "id": "kpi_primary_total",
+            "title": f"Total {_humanize_col(m1)}",
+            "icon": "dollar",
+            "value": safe_to_python(m1_sum) or 0,
+            "formatted_value": _format_num(safe_to_python(m1_sum) or 0),
+            "change_pct": c1_pct,
+            "change_label": c1_label,
+            "direction": c1_dir,
+            "description": f"Across {n_filt:,} active records",
+        })
+        used_kpi_ids.add(m1)
+    else:
+        kpi_cards.append({
+            "id": "kpi_total_records_primary",
+            "title": "Total Records",
+            "icon": "layers",
+            "value": n_filt,
+            "formatted_value": f"{n_filt:,}",
+            "change_pct": filt_share_pct if is_filtered else None,
+            "change_label": f"{filt_share_pct}% of dataset" if is_filtered else "Full dataset",
+            "direction": "neutral",
+            "description": f"{len(filtered_df.columns)} columns profiled",
+        })
+
+    # Card 2: Total Orders / Records
+    record_label = "Total Orders" if (order_id_col and "order" in order_id_col.lower()) else (
+        "Total Transactions" if (order_id_col and "transaction" in order_id_col.lower()) else (
+            "Total Bookings" if (order_id_col and "booking" in order_id_col.lower()) else "Total Records"
+        )
+    )
+    uniq_orders = int(filtered_df[order_id_col].nunique(dropna=True)) if (order_id_col and order_id_col in filtered_df.columns and n_filt > 0) else n_filt
+    rec_vol_pct = None
+    rec_vol_dir = "neutral"
+    if month_series is not None and n_filt > 0:
+        mc = month_series.dropna().value_counts().sort_index()
+        rec_vol_pct, rec_vol_dir = _compute_period_delta([float(v) for v in mc.values])
+    kpi_cards.append({
+        "id": "kpi_record_volume",
+        "title": record_label,
+        "icon": "shopping",
+        "value": uniq_orders if order_id_col else n_filt,
+        "formatted_value": f"{(uniq_orders if order_id_col else n_filt):,}",
+        "change_pct": rec_vol_pct if not is_filtered else filt_share_pct,
+        "change_label": (
+            f"{filt_share_pct}% in view"
+            if is_filtered
+            else (f"{'+' if (rec_vol_pct or 0) > 0 else ''}{rec_vol_pct}% vs prev" if rec_vol_pct is not None else "100% active")
+        ),
+        "direction": "neutral" if is_filtered else rec_vol_dir,
+        "description": f"Out of {n_full:,} cleaned records",
+    })
+
+    # Card 3: Average Primary Metric (or Total Columns)
+    if m1:
+        full_avg = float(_numeric_series(full_df, m1).dropna().mean()) if n_full > 0 else 0.0
+        avg_vs_full = round(((m1_avg - full_avg) / abs(full_avg)) * 100.0, 1) if (is_filtered and abs(full_avg) > 1e-9) else None
+        avg_vs_med = round(((m1_avg - m1_med) / abs(m1_med)) * 100.0, 1) if abs(m1_med) > 1e-9 else None
+        c3_pct = avg_vs_full if avg_vs_full is not None else avg_vs_med
+        c3_label = (
+            f"{'+' if (c3_pct or 0) > 0 else ''}{c3_pct}% vs overall"
+            if avg_vs_full is not None
+            else (f"Med {_format_num(m1_med)}" if m1_med else "Mean value")
+        )
+        c3_dir = "up" if (avg_vs_full or 0) > 0.2 else ("down" if (avg_vs_full or 0) < -0.2 else "neutral")
+        kpi_cards.append({
+            "id": "kpi_primary_avg",
+            "title": f"Avg {_humanize_col(m1)}",
+            "icon": "trending",
+            "value": safe_to_python(m1_avg) or 0,
+            "formatted_value": _format_num(safe_to_python(m1_avg) or 0),
+            "change_pct": c3_pct,
+            "change_label": c3_label,
+            "direction": c3_dir,
+            "description": f"Peak: {_format_num(safe_to_python(m1_max) or 0)}",
+        })
+    else:
+        kpi_cards.append({
+            "id": "kpi_col_count",
+            "title": "Total Features",
+            "icon": "layers",
+            "value": int(len(filtered_df.columns)),
+            "formatted_value": f"{len(filtered_df.columns):,}",
+            "change_pct": None,
+            "change_label": f"{len(cat_cols)} dimensions",
+            "direction": "neutral",
+            "description": "Structured dataset columns",
+        })
+
+    # Card 4: Unique Customers / Entities OR Secondary Metric OR Active Segments
+    if customer_col and customer_col in filtered_df.columns:
+        n_cust = int(filtered_df[customer_col].nunique(dropna=True)) if n_filt > 0 else 0
+        n_cust_full = int(full_df[customer_col].nunique(dropna=True)) if n_full > 0 else 0
+        cust_share = round((n_cust / max(n_cust_full, 1)) * 100.0, 1)
+        clean_entity_name = _humanize_col(customer_col.replace("_id", "").replace("_name", ""))
+        if not clean_entity_name.endswith("s"):
+            clean_entity_name = f"{clean_entity_name}s"
+        kpi_cards.append({
+            "id": "kpi_unique_entities",
+            "title": f"Unique {clean_entity_name}",
+            "icon": "users",
+            "value": n_cust,
+            "formatted_value": f"{n_cust:,}",
+            "change_pct": cust_share if is_filtered else None,
+            "change_label": f"{cust_share}% active" if is_filtered else f"{round(n_filt / max(n_cust, 1), 1)} rec/entity",
+            "direction": "up" if n_cust > 0 else "neutral",
+            "description": f"Distinct {_humanize_col(customer_col)} values",
+        })
+    elif m2 and m2 not in used_kpi_ids and m2 != m_profit:
+        s2 = _numeric_series(filtered_df, m2).dropna() if n_filt > 0 else pd.Series(dtype=float)
+        m2_sum = float(s2.sum()) if len(s2) > 0 else 0.0
+        m2_avg = float(s2.mean()) if len(s2) > 0 else 0.0
+        kpi_cards.append({
+            "id": "kpi_secondary_metric",
+            "title": f"Total {_humanize_col(m2)}",
+            "icon": "activity",
+            "value": safe_to_python(m2_sum) or 0,
+            "formatted_value": _format_num(safe_to_python(m2_sum) or 0),
+            "change_pct": None,
+            "change_label": f"Avg {_format_num(m2_avg)}",
+            "direction": "neutral",
+            "description": f"Sum of {_humanize_col(m2)}",
+        })
+        used_kpi_ids.add(m2)
+    elif dim_perf and dim_perf in filtered_df.columns:
+        n_segs = int(filtered_df[dim_perf].nunique(dropna=True)) if n_filt > 0 else 0
+        kpi_cards.append({
+            "id": "kpi_active_segments",
+            "title": f"Active {_humanize_col(dim_perf)}",
+            "icon": "users",
+            "value": n_segs,
+            "formatted_value": f"{n_segs:,}",
+            "change_pct": None,
+            "change_label": "Distinct groups",
+            "direction": "neutral",
+            "description": f"Segments in {_humanize_col(dim_perf)}",
+        })
+    else:
+        completeness = round((1.0 - float(filtered_df.isna().sum().sum()) / max(n_filt * max(len(filtered_df.columns), 1), 1)) * 100.0, 1) if n_filt > 0 else 100.0
+        kpi_cards.append({
+            "id": "kpi_completeness",
+            "title": "Data Completeness",
+            "icon": "check",
+            "value": completeness,
+            "formatted_value": f"{completeness}%",
+            "change_pct": completeness,
+            "change_label": "Clean cells",
+            "direction": "up" if completeness >= 95 else "neutral",
+            "description": "Non-null cell coverage",
+        })
+
+    # Card 5: Profit / Companion Metric / Peak Value
+    card5_col = m_profit if (m_profit and m_profit not in used_kpi_ids) else (
+        next((c for c in metric_pool if c not in used_kpi_ids), None)
+    )
+    if card5_col:
+        s5 = _numeric_series(filtered_df, card5_col).dropna() if n_filt > 0 else pd.Series(dtype=float)
+        c5_sum = float(s5.sum()) if len(s5) > 0 else 0.0
+        c5_avg = float(s5.mean()) if len(s5) > 0 else 0.0
+        margin_pct = round((c5_sum / m1_sum) * 100.0, 1) if (m_profit == card5_col and m1_sum > 0) else None
+        c5_period_pct = None
+        c5_dir = "neutral"
+        if month_series is not None and n_filt > 0:
+            g5 = _numeric_series(filtered_df, card5_col).groupby(month_series).sum().sort_index()
+            c5_period_pct, c5_dir = _compute_period_delta([float(v) for v in g5.values])
+        kpi_cards.append({
+            "id": "kpi_fifth_metric",
+            "title": f"Total {_humanize_col(card5_col)}",
+            "icon": "award",
+            "value": safe_to_python(c5_sum) or 0,
+            "formatted_value": _format_num(safe_to_python(c5_sum) or 0),
+            "change_pct": margin_pct if margin_pct is not None else c5_period_pct,
+            "change_label": (
+                f"{margin_pct}% margin"
+                if margin_pct is not None
+                else (f"{'+' if (c5_period_pct or 0) > 0 else ''}{c5_period_pct}% vs prev" if c5_period_pct is not None else f"Avg {_format_num(c5_avg)}")
+            ),
+            "direction": "up" if (margin_pct is not None and margin_pct > 0) else c5_dir,
+            "description": f"Avg {_format_num(c5_avg)} per record",
+        })
+    else:
+        kpi_cards.append({
+            "id": "kpi_peak_value",
+            "title": f"Peak {_humanize_col(m1)}" if m1 else "Data Completeness",
+            "icon": "award",
+            "value": safe_to_python(m1_max) or 0,
+            "formatted_value": _format_num(safe_to_python(m1_max) or 0) if m1 else "100%",
+            "change_pct": None,
+            "change_label": "Highest record",
+            "direction": "up",
+            "description": f"Max observed {_humanize_col(m1)}" if m1 else "Verified clean records",
+        })
+
+    # ---- ROW 2 CENTRE: Category / Regional Performance Chart ----
+    perf_data: List[Dict[str, Any]] = []
+    if dim_perf and dim_perf in filtered_df.columns and n_filt > 0:
+        if m1:
+            proj = pd.DataFrame({"_d": filtered_df[dim_perf].fillna("Missing").astype(str), "_v": _numeric_series(filtered_df, m1)})
+            grp = proj.groupby("_d", observed=True).agg(value=("_v", "sum"), count=("_v", "count"), avg=("_v", "mean")).sort_values("value", ascending=False)
+            for seg, row in grp.head(8).iterrows():
+                perf_data.append({
+                    "name": str(seg),
+                    "value": safe_to_python(row["value"]) or 0,
+                    "avg": safe_to_python(row["avg"]) or 0,
+                    "count": int(row["count"]),
+                })
+        else:
+            vc = filtered_df[dim_perf].fillna("Missing").astype(str).value_counts().head(8)
+            perf_data = [{"name": str(k), "value": int(v), "avg": 0, "count": int(v)} for k, v in vc.items()]
+
+    # ---- ROW 2 RIGHT: Distribution / Contribution Chart ----
+    dist_data: List[Dict[str, Any]] = []
+    dist_total = 0.0
+    if dim_dist and dim_dist in filtered_df.columns and n_filt > 0:
+        if m1:
+            s_dist = _numeric_series(filtered_df, m1).groupby(filtered_df[dim_dist].fillna("Missing").astype(str)).sum().sort_values(ascending=False)
+            positive_s = s_dist[s_dist > 0]
+            if len(positive_s) > 0:
+                dist_total = float(positive_s.sum())
+                top_items = list(positive_s.items())[:6]
+                other_val = float(positive_s.iloc[6:].sum()) if len(positive_s) > 6 else 0.0
+                for k, v in top_items:
+                    dist_data.append({
+                        "name": str(k),
+                        "value": safe_to_python(v) or 0,
+                        "share_pct": round((float(v) / max(dist_total, 1e-9)) * 100.0, 1),
+                    })
+                if other_val > 0:
+                    dist_data.append({
+                        "name": "Other",
+                        "value": safe_to_python(other_val) or 0,
+                        "share_pct": round((other_val / max(dist_total, 1e-9)) * 100.0, 1),
+                    })
+        else:
+            vc = filtered_df[dim_dist].fillna("Missing").astype(str).value_counts()
+            dist_total = float(vc.sum())
+            for k, v in list(vc.items())[:6]:
+                dist_data.append({"name": str(k), "value": int(v), "share_pct": round((float(v) / max(dist_total, 1e-9)) * 100.0, 1)})
+
+    # ---- ROW 3 LEFT: Actual vs Target / Comparative Analysis ----
+    comp_metric = m_target or m_profit or m2
+    comp_dim = dim_perf or dim_dist
+    comparison_panel: Dict[str, Any] = {
+        "available": False,
+        "mode": "unavailable",
+        "title": "Comparative Performance",
+        "subtitle": "Requires a target or companion numeric column",
+        "dimension": comp_dim or "",
+        "series1_label": _humanize_col(m1) if m1 else "",
+        "series2_label": "",
+        "data": [],
+        "empty_reason": "Upload a dataset with a target/budget or secondary numeric metric to enable comparative analysis.",
+    }
+    if m1 and comp_metric and comp_metric != m1 and comp_dim and comp_dim in filtered_df.columns and n_filt > 0:
+        mode = "actual_vs_target" if comp_metric == m_target else "metric_comparison"
+        proj = pd.DataFrame({
+            "_d": filtered_df[comp_dim].fillna("Missing").astype(str),
+            "_a": _numeric_series(filtered_df, m1),
+            "_b": _numeric_series(filtered_df, comp_metric),
+        })
+        grp = proj.groupby("_d", observed=True).agg(actual=("_a", "sum"), comparison=("_b", "sum")).sort_values("actual", ascending=False).head(6)
+        rows_comp = []
+        for seg, row in grp.iterrows():
+            a_val = float(row["actual"]) if pd.notna(row["actual"]) else 0.0
+            b_val = float(row["comparison"]) if pd.notna(row["comparison"]) else 0.0
+            var_pct = round(((a_val - b_val) / abs(b_val)) * 100.0, 1) if abs(b_val) > 1e-9 else None
+            rows_comp.append({
+                "name": str(seg),
+                "actual": safe_to_python(a_val) or 0,
+                "comparison": safe_to_python(b_val) or 0,
+                "variance_pct": var_pct,
+            })
+        comparison_panel = {
+            "available": len(rows_comp) > 0,
+            "mode": mode,
+            "title": (
+                f"{_humanize_col(m1)} vs {_humanize_col(comp_metric)}"
+                if mode == "actual_vs_target"
+                else f"{_humanize_col(m1)} vs {_humanize_col(comp_metric)}"
+            ),
+            "subtitle": f"Side-by-side comparison by {_humanize_col(comp_dim)}",
+            "dimension": comp_dim,
+            "series1_label": _humanize_col(m1),
+            "series2_label": _humanize_col(comp_metric),
+            "data": rows_comp,
+            "empty_reason": None,
+        }
+
+    # ---- ROW 3 CENTRE: Performance Analysis Table ----
+    table_rows: List[Dict[str, Any]] = []
+    if dim_perf and dim_perf in filtered_df.columns and n_filt > 0:
+        if m1:
+            t_dict: Dict[str, Any] = {
+                "_d": filtered_df[dim_perf].fillna("Missing").astype(str),
+                "_m1": _numeric_series(filtered_df, m1),
+            }
+            if m_profit and m_profit != m1:
+                t_dict["_m2"] = _numeric_series(filtered_df, m_profit)
+            elif m2 and m2 != m1:
+                t_dict["_m2"] = _numeric_series(filtered_df, m2)
+            t_df = pd.DataFrame(t_dict)
+            if "_m2" in t_df.columns:
+                grp = t_df.groupby("_d", observed=True).agg(count=("_m1", "count"), total=("_m1", "sum"), avg=("_m1", "mean"), sec=("_m2", "sum")).sort_values("total", ascending=False)
+            else:
+                grp = t_df.groupby("_d", observed=True).agg(count=("_m1", "count"), total=("_m1", "sum"), avg=("_m1", "mean")).sort_values("total", ascending=False)
+            grand_total = float(grp["total"].clip(lower=0).sum()) or 1.0
+            for seg, row in grp.head(8).iterrows():
+                tot_v = float(row["total"]) if pd.notna(row["total"]) else 0.0
+                item: Dict[str, Any] = {
+                    "segment": str(seg),
+                    "count": int(row["count"]),
+                    "total": safe_to_python(tot_v) or 0,
+                    "avg": safe_to_python(row["avg"]) or 0,
+                    "share_pct": round((max(tot_v, 0.0) / grand_total) * 100.0, 1),
+                }
+                if "_m2" in t_df.columns:
+                    sec_v = float(row["sec"]) if pd.notna(row["sec"]) else 0.0
+                    item["secondary_total"] = safe_to_python(sec_v) or 0
+                    if m_profit and abs(tot_v) > 1e-9:
+                        item["margin_pct"] = round((sec_v / tot_v) * 100.0, 1)
+                table_rows.append(item)
+        else:
+            vc = filtered_df[dim_perf].fillna("Missing").astype(str).value_counts().head(8)
+            for k, v in vc.items():
+                table_rows.append({
+                    "segment": str(k),
+                    "count": int(v),
+                    "total": int(v),
+                    "avg": 0,
+                    "share_pct": round((float(v) / max(n_filt, 1)) * 100.0, 1),
+                })
+
+    # ---- ROW 3 RIGHT: Top 5 Performers & Lowest Contributors ----
+    top_items_out: List[Dict[str, Any]] = []
+    bottom_items_out: List[Dict[str, Any]] = []
+    if dim_top and dim_top in filtered_df.columns and n_filt > 0:
+        if m1:
+            proj_top = pd.DataFrame({"_d": filtered_df[dim_top].fillna("Missing").astype(str), "_v": _numeric_series(filtered_df, m1)})
+            grp_top = proj_top.groupby("_d", observed=True).agg(value=("_v", "sum"), count=("_v", "count")).sort_values("value", ascending=False)
+            top_grand = float(grp_top["value"].clip(lower=0).sum()) or 1.0
+            for seg, row in grp_top.head(5).iterrows():
+                val = float(row["value"]) if pd.notna(row["value"]) else 0.0
+                top_items_out.append({
+                    "name": str(seg),
+                    "value": safe_to_python(val) or 0,
+                    "share_pct": round((max(val, 0.0) / top_grand) * 100.0, 1),
+                    "count": int(row["count"]),
+                })
+            if len(grp_top) >= 7:
+                for seg, row in grp_top.tail(2).iloc[::-1].iterrows():
+                    val = float(row["value"]) if pd.notna(row["value"]) else 0.0
+                    bottom_items_out.append({
+                        "name": str(seg),
+                        "value": safe_to_python(val) or 0,
+                        "share_pct": round((max(val, 0.0) / top_grand) * 100.0, 1),
+                        "count": int(row["count"]),
+                    })
+        else:
+            vc_top = filtered_df[dim_top].fillna("Missing").astype(str).value_counts()
+            for k, v in vc_top.head(5).items():
+                top_items_out.append({"name": str(k), "value": int(v), "share_pct": round((float(v) / max(n_filt, 1)) * 100.0, 1), "count": int(v)})
+            if len(vc_top) >= 7:
+                for k, v in vc_top.tail(2).iloc[::-1].items():
+                    bottom_items_out.append({"name": str(k), "value": int(v), "share_pct": round((float(v) / max(n_filt, 1)) * 100.0, 1), "count": int(v)})
+
+    # ---- ROW 4: COMPACT KEY TREND CARDS (Up to 4 real numeric metrics) ----
+    key_trends: List[Dict[str, Any]] = []
+    trend_metric_candidates: List[str] = []
+    for c in [m1, m_profit, m2] + metric_pool:
+        if c and c in filtered_df.columns and c not in trend_metric_candidates:
+            trend_metric_candidates.append(c)
+        if len(trend_metric_candidates) >= 4:
+            break
+
+    for mc in trend_metric_candidates:
+        s_mc = _numeric_series(filtered_df, mc)
+        valid_s = s_mc.dropna()
+        if len(valid_s) == 0:
+            continue
+        is_rate_like = any(k in mc.lower() for k in ("rate", "pct", "percent", "margin", "ratio", "score", "rating", "age", "price", "discount"))
+        current_val = float(valid_s.mean()) if is_rate_like else float(valid_s.sum())
+        sparkline: List[Dict[str, Any]] = []
+        if month_series is not None:
+            agg_fn = "mean" if is_rate_like else "sum"
+            g_sp = s_mc.groupby(month_series).agg(agg_fn).sort_index()
+            for ym, val in list(g_sp.items())[-10:]:
+                sparkline.append({"label": str(ym), "value": safe_to_python(val) or 0})
+            period_label = "Monthly trend"
+        else:
+            # Bucket evenly into up to 8 sequential slices of the filtered dataset
+            n_buckets = min(8, max(2, len(valid_s)))
+            chunks = np.array_split(valid_s.to_numpy(), n_buckets)
+            for idx_b, ch in enumerate(chunks):
+                if len(ch) > 0:
+                    v_b = float(np.mean(ch)) if is_rate_like else float(np.sum(ch))
+                    sparkline.append({"label": f"P{idx_b + 1}", "value": safe_to_python(v_b) or 0})
+            period_label = "Sequence trend"
+        sp_pct, sp_dir = _compute_period_delta([pt["value"] for pt in sparkline])
+        key_trends.append({
+            "id": f"trend_{mc}",
+            "metric": _humanize_col(mc),
+            "agg_label": "Avg" if is_rate_like else "Total",
+            "current_value": safe_to_python(current_val) or 0,
+            "formatted_value": _format_num(safe_to_python(current_val) or 0),
+            "change_pct": sp_pct,
+            "direction": sp_dir,
+            "period_label": period_label,
+            "sparkline": sparkline,
+        })
+
+    # ---- BOTTOM SECTION: 4–5 DYNAMIC BUSINESS INSIGHTS ----
+    business_insights: List[Dict[str, Any]] = []
+
+    # 1. Highest-performing category/segment
+    if perf_data and dim_perf:
+        top_seg = perf_data[0]
+        total_perf = sum(max(float(p["value"]), 0.0) for p in perf_data) or 1.0
+        share = round((max(float(top_seg["value"]), 0.0) / total_perf) * 100.0, 1)
+        business_insights.append({
+            "id": "ins_top_segment",
+            "category": "Top Performer",
+            "title": f"{top_seg['name']} leads {_humanize_col(dim_perf)}",
+            "detail": f"Generates {_format_num(top_seg['value'])} ({share}% of visible {_humanize_col(m1) if m1 else 'volume'}) across {top_seg['count']:,} records.",
+            "metric_badge": f"{share}% share",
+            "tone": "positive",
+        })
+
+    # 2. Trend / Growth momentum
+    if len(trend_data) >= 2 and m1_period_pct is not None:
+        latest_pt = trend_data[-1]
+        prev_pt = trend_data[-2]
+        verb = "grew" if m1_period_pct >= 0 else "declined"
+        business_insights.append({
+            "id": "ins_momentum",
+            "category": "Trend Momentum",
+            "title": f"{_humanize_col(m1) if m1 else 'Volume'} {verb} {abs(m1_period_pct)}% in {latest_pt['name']}",
+            "detail": f"Moved from {_format_num(prev_pt['value'])} ({prev_pt['name']}) to {_format_num(latest_pt['value'])} ({latest_pt['name']}).",
+            "metric_badge": f"{'+' if m1_period_pct > 0 else ''}{m1_period_pct}%",
+            "tone": "positive" if m1_period_pct >= 0 else "warning",
+        })
+    elif len(perf_data) >= 2 and dim_perf:
+        leader, laggard = perf_data[0], perf_data[-1]
+        ratio = round(float(leader["value"]) / max(abs(float(laggard["value"])), 1e-9), 1)
+        business_insights.append({
+            "id": "ins_spread",
+            "category": "Segment Spread",
+            "title": f"{ratio}x gap across {_humanize_col(dim_perf)}",
+            "detail": f"{leader['name']} ({_format_num(leader['value'])}) outperforms {laggard['name']} ({_format_num(laggard['value'])}).",
+            "metric_badge": f"{ratio}x gap",
+            "tone": "info",
+        })
+
+    # 3. Secondary / Regional concentration
+    if len(dist_data) >= 2 and dim_dist:
+        top2_share = round(sum(float(d["share_pct"]) for d in dist_data[:2]), 1)
+        business_insights.append({
+            "id": "ins_distribution",
+            "category": f"{_humanize_col(dim_dist)} Mix",
+            "title": f"Top 2 {_humanize_col(dim_dist)} drive {top2_share}%",
+            "detail": f"{dist_data[0]['name']} ({dist_data[0]['share_pct']}%) and {dist_data[1]['name']} ({dist_data[1]['share_pct']}%) dominate overall contribution.",
+            "metric_badge": f"{top2_share}% top-2",
+            "tone": "warning" if top2_share >= 70 else "info",
+        })
+
+    # 4. Statistical outlier / anomaly signal
+    if m1 and n_filt >= 10:
+        s_out = _numeric_series(filtered_df, m1).dropna()
+        if len(s_out) >= 10:
+            q1 = float(s_out.quantile(0.25))
+            q3 = float(s_out.quantile(0.75))
+            iqr = q3 - q1
+            if iqr > 0:
+                upper_fence = q3 + 1.5 * iqr
+                outliers = s_out[s_out > upper_fence]
+                out_cnt = int(len(outliers))
+                out_pct = round((out_cnt / len(s_out)) * 100.0, 1)
+                if out_cnt > 0:
+                    business_insights.append({
+                        "id": "ins_anomalies",
+                        "category": "Anomaly Detection",
+                        "title": f"{out_cnt:,} high-value {_humanize_col(m1)} outliers",
+                        "detail": f"{out_pct}% of records exceed the IQR upper fence ({_format_num(upper_fence)}), peaking at {_format_num(float(outliers.max()))}.",
+                        "metric_badge": f"{out_cnt:,} outliers",
+                        "tone": "warning",
+                    })
+                else:
+                    business_insights.append({
+                        "id": "ins_stability",
+                        "category": "Distribution Health",
+                        "title": f"Consistent {_humanize_col(m1)} distribution",
+                        "detail": f"No extreme high-side IQR outliers detected; interquartile range spans {_format_num(q1)} to {_format_num(q3)}.",
+                        "metric_badge": "0 outliers",
+                        "tone": "positive",
+                    })
+
+    # 5. Profitability / Efficiency Opportunity
+    if table_rows and any("margin_pct" in r for r in table_rows):
+        best_margin = max((r for r in table_rows if "margin_pct" in r), key=lambda r: r["margin_pct"])
+        business_insights.append({
+            "id": "ins_opportunity",
+            "category": "Profit Opportunity",
+            "title": f"{best_margin['segment']} yields highest margin",
+            "detail": f"Achieves {best_margin['margin_pct']}% margin ({_format_num(best_margin.get('secondary_total', 0))} on {_format_num(best_margin['total'])}); strong candidate for expansion.",
+            "metric_badge": f"{best_margin['margin_pct']}% margin",
+            "tone": "positive",
+        })
+    elif table_rows and m1:
+        best_avg = max(table_rows, key=lambda r: float(r.get("avg") or 0))
+        business_insights.append({
+            "id": "ins_efficiency",
+            "category": "Efficiency Signal",
+            "title": f"Highest avg {_humanize_col(m1)} in {best_avg['segment']}",
+            "detail": f"Averages {_format_num(best_avg['avg'])} per record vs overall mean of {_format_num(m1_avg)}.",
+            "metric_badge": f"Avg {_format_num(best_avg['avg'])}",
+            "tone": "info",
+        })
+
+    return {
+        "header": {
+            "date_column": date_col,
+            "reporting_period": meta.get("reporting_period") or "All Available Records",
+            "last_updated": dataset_updated_at,
+            "month_options": meta.get("month_options") or [],
+        },
+        "kpi_cards": kpi_cards[:5],
+        "row2": {
+            "trend_chart": {
+                "available": len(trend_data) > 0,
+                "title": trend_title,
+                "subtitle": trend_subtitle,
+                "chart_type": "area" if month_series is not None else "line",
+                "x_label": trend_x_label,
+                "y_label": _humanize_col(m1) if m1 else "Records",
+                "series_name": _humanize_col(m1) if m1 else "Records",
+                "secondary_name": _humanize_col(m2) if (month_series is not None and m2) else None,
+                "data": trend_data,
+                "empty_reason": None if trend_data else "No date or categorical column available for trend visualization.",
+            },
+            "performance_chart": {
+                "available": len(perf_data) > 0,
+                "title": f"{_humanize_col(m1) if m1 else 'Volume'} by {_humanize_col(dim_perf)}" if dim_perf else "Category Performance",
+                "subtitle": f"Top {len(perf_data)} segments • click bar to filter" if dim_perf else "No categorical dimension detected",
+                "dimension": dim_perf or "",
+                "measure": _humanize_col(m1) if m1 else "Records",
+                "data": perf_data,
+                "empty_reason": None if perf_data else "No categorical or regional dimension available in this dataset.",
+            },
+            "distribution_chart": {
+                "available": len(dist_data) > 0,
+                "title": f"Contribution by {_humanize_col(dim_dist)}" if dim_dist else "Share Distribution",
+                "subtitle": f"Percentage share of {_humanize_col(m1) if m1 else 'records'}" if dim_dist else "No grouping dimension detected",
+                "dimension": dim_dist or "",
+                "measure": _humanize_col(m1) if m1 else "Records",
+                "total": safe_to_python(dist_total) or 0,
+                "data": dist_data,
+                "empty_reason": None if dist_data else "No positive distribution segments available under current filters.",
+            },
+        },
+        "row3": {
+            "comparison_panel": comparison_panel,
+            "performance_table": {
+                "available": len(table_rows) > 0,
+                "title": f"{_humanize_col(dim_perf)} Performance Breakdown" if dim_perf else "Performance Analysis Table",
+                "dimension": _humanize_col(dim_perf) if dim_perf else "Segment",
+                "measure": _humanize_col(m1) if m1 else "Records",
+                "secondary_measure": _humanize_col(m_profit or m2) if (m_profit or m2) and any("secondary_total" in r for r in table_rows) else None,
+                "has_margin": any("margin_pct" in r for r in table_rows),
+                "rows": table_rows,
+                "empty_reason": None if table_rows else "No categorical dimension available for tabular breakdown.",
+            },
+            "top_performers": {
+                "available": len(top_items_out) > 0,
+                "title": f"Top 5 {_humanize_col(dim_top)}" if dim_top else "Top 5 Performers",
+                "subtitle": f"Highest & lowest {_humanize_col(m1) if m1 else 'volume'} contributors",
+                "dimension": dim_top or "",
+                "measure": _humanize_col(m1) if m1 else "Records",
+                "top": top_items_out,
+                "bottom": bottom_items_out,
+                "empty_reason": None if top_items_out else "No entity or category column available for ranking.",
+            },
+        },
+        "key_trends": key_trends,
+        "business_insights": business_insights[:5],
+    }
