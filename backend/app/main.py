@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import SessionLocal, get_db, init_db
 from app.models import AnalysisRun, FeedbackItem, User
-from app.routers import admin, analyses, auth, automation, bi, chat, cleaning, dashboards, datasets, feedback, multi_dataset, reports
+from app.routers import admin, analyses, auth, automation, bi, chat, dashboards, datasets, feedback, multi_dataset, reports
 from app.security import get_current_user, get_redis_client
 from app.services.admin_bootstrap import bootstrap_admin_from_env
 from app.services.llm_service import llm_service
@@ -96,7 +96,6 @@ app.include_router(automation.router)
 app.include_router(feedback.router)
 app.include_router(admin.router)
 app.include_router(multi_dataset.router)
-app.include_router(cleaning.router)
 
 
 @app.get("/api/health")

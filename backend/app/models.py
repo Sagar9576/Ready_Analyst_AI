@@ -313,22 +313,3 @@ class MultiDatasetWorkspace(Base):
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
     owner = relationship("User")
-
-
-class CleaningSession(Base):
-    """Persists per-dataset manual & AI-assisted cleaning mode, undo/redo history, and saved configurations."""
-    __tablename__ = "cleaning_sessions"
-
-    id = Column(String(36), primary_key=True, default=new_uuid)
-    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
-    dataset_id = Column(String(36), ForeignKey("datasets.id", ondelete="CASCADE"), nullable=False, index=True)
-    mode = Column(String(32), default="automatic", nullable=False)  # automatic, manual, ai_assisted
-    working_path = Column(String(1024), nullable=True)
-    operations = Column(JSON, nullable=False, default=list)  # Ordered applied steps + snapshot paths
-    cursor = Column(Integer, default=0, nullable=False)  # Current index in operations (supports undo/redo)
-    saved_configs = Column(JSON, nullable=False, default=list)  # Named reusable cleaning recipes
-    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
-    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
-
-    owner = relationship("User")
-    dataset = relationship("Dataset")

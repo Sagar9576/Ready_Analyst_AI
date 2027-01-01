@@ -49,9 +49,6 @@ const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default:
 const AnalyticsStudioPage = lazy(() =>
   import('./pages/AnalyticsStudioPage').then((m) => ({ default: m.AnalyticsStudioPage }))
 );
-const DataCleaningPage = lazy(() =>
-  import('./pages/DataCleaningPage').then((m) => ({ default: m.DataCleaningPage }))
-);
 
 const PageSkeleton: React.FC = () => (
   <div className="space-y-4">
@@ -212,14 +209,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                   analysis={activeAnalysis}
                   analyses={analyses}
                   onGoUpload={() => navigateToTab('upload')}
-                />
-              )}
-              {activeTab === 'cleaning' && (
-                <DataCleaningPage
-                  activeDatasetId={activeAnalysis?.dataset_id}
-                  onReanalyzed={(newAnalysisId) => {
-                    onUploaded(newAnalysisId);
-                  }}
                 />
               )}
               {activeTab === 'explorer' && (

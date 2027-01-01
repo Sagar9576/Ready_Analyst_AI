@@ -35,7 +35,6 @@ const TAB_LABELS: Record<NavTab, string> = {
   powerbi: 'Dashboards Studio',
   bi: 'BI / MIS Studio',
   studio: 'Analytics Studio',
-  cleaning: 'Data Cleaning Studio',
   explorer: 'Data Explorer',
   reports: 'Reports & Exports',
   automation: 'Automation',

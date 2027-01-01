@@ -13,7 +13,6 @@ from app.database import get_db
 from app.models import (
     AlertRecord,
     AnalysisRun,
-    CleaningSession,
     Dashboard,
     DashboardVersion,
     DataRelationship,
@@ -272,16 +271,6 @@ def update_user_admin(
 def _delete_user_and_data(db: Session, target: User) -> None:
     """Safely cascade-delete a user account and all owned relational records and files."""
     uid = target.id
-
-    # Clean up manual cleaning sessions & snapshots on disk
-    for cs in db.query(CleaningSession).filter(CleaningSession.user_id == uid).all():
-        if cs.working_path:
-            Path(cs.working_path).unlink(missing_ok=True)
-        for op_entry in (cs.operations or []):
-            sp = op_entry.get("snapshot_path") if isinstance(op_entry, dict) else None
-            if sp:
-                Path(sp).unlink(missing_ok=True)
-    db.query(CleaningSession).filter(CleaningSession.user_id == uid).delete(synchronize_session=False)
 
     # Clean up feedback screenshots on disk
     for fb in db.query(FeedbackItem).filter(FeedbackItem.user_id == uid).all():
