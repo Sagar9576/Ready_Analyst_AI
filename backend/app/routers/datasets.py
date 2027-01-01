@@ -14,6 +14,7 @@ from app.models import (
     DashboardVersion,
     DataRelationship,
     Dataset,
+    DatasetFileBlob,
     MultiDatasetWorkspace,
     SavedMeasure,
     ScheduledJob,
@@ -23,7 +24,17 @@ from app.schemas import DatasetOut
 from app.security import get_current_user, require_roles, sanitize_filename, validate_file_content, validate_upload_file
 from app.services.connectors import extract_sqlite_table_dataframe, fetch_rest_json_dataframe
 from app.services.dashboard_engine import invalidate_dataset_cache
-from app.services.file_processor import load_dataset, query_dataframe_page, save_dataframe
+from app.services.dataset_metrics import run_canonical_cleaning
+from app.services.file_processor import (
+    has_dataset_file_blob,
+    invalidate_preview_cache,
+    load_dataset,
+    load_dataset_cached,
+    persist_dataset_file_blob,
+    query_dataframe_page,
+    restore_dataset_file_from_blob,
+    save_dataframe,
+)
 
 router = APIRouter(prefix="/api/datasets", tags=["Datasets"])
 settings = get_settings()
@@ -108,6 +119,7 @@ async def upload_dataset(
     dataset.original_path = str(upload_path)
     dataset.row_count = int(len(df))
     dataset.column_count = int(len(df.columns))
+    persist_dataset_file_blob(db, dataset.id, "original", upload_path, file_type)
     db.commit()
     db.refresh(dataset)
 
@@ -162,6 +174,7 @@ def import_from_rest_url(
     save_dataframe(df, upload_path)
     ds.original_path = str(upload_path)
     ds.file_size_bytes = upload_path.stat().st_size
+    persist_dataset_file_blob(db, ds.id, "original", upload_path, "csv")
     db.commit()
     db.refresh(ds)
 
@@ -233,6 +246,7 @@ async def import_from_sqlite_upload(
     save_dataframe(df, upload_path)
     ds.original_path = str(upload_path)
     ds.file_size_bytes = upload_path.stat().st_size
+    persist_dataset_file_blob(db, ds.id, "original", upload_path, "csv")
     db.commit()
     db.refresh(ds)
 
@@ -263,12 +277,33 @@ def list_datasets(
     return [DatasetOut.model_validate(d) for d in items]
 
 
+def _resolve_original_file(db: Session, dataset: Dataset) -> Optional[Path]:
+    """Return an existing readable original dataset file path, hydrating from DB blob if needed."""
+    candidate = Path(dataset.original_path) if dataset.original_path else (
+        settings.storage_path / "uploads" / f"{dataset.id}_{sanitize_filename(dataset.original_filename or 'dataset.csv')}"
+    )
+    if candidate.is_file():
+        return candidate
+    if restore_dataset_file_from_blob(db, dataset.id, "original", candidate):
+        if dataset.original_path != str(candidate):
+            dataset.original_path = str(candidate)
+            db.commit()
+        return candidate
+    return None
+
+
+def _has_original_source(db: Session, dataset: Dataset) -> bool:
+    if dataset.original_path and Path(dataset.original_path).is_file():
+        return True
+    return has_dataset_file_blob(db, dataset.id, "original")
+
+
 @router.get("/{dataset_id}/preview")
 def preview_dataset(
     dataset_id: str,
     version: str = Query(default="cleaned", pattern="^(original|cleaned)$"),
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=25, ge=5, le=100),
+    page_size: int = Query(default=15, ge=5, le=100),
     search: Optional[str] = Query(default=None),
     sort_by: Optional[str] = Query(default=None),
     sort_dir: str = Query(default="asc", pattern="^(asc|desc)$"),
@@ -277,25 +312,182 @@ def preview_dataset(
 ):
     dataset = db.query(Dataset).filter(Dataset.id == dataset_id, Dataset.user_id == current_user.id).first()
     if not dataset:
-        raise HTTPException(status_code=404, detail="Dataset not found.")
+        raise HTTPException(
+            status_code=404,
+            detail={"message": "Dataset not found.", "code": "dataset_not_found", "can_recover": False},
+        )
 
-    if version == "cleaned" and dataset.cleaned_path and Path(dataset.cleaned_path).exists():
-        df = load_dataset(dataset.cleaned_path, "csv")
+    if version == "original":
+        orig_path = _resolve_original_file(db, dataset)
+        if not orig_path:
+            raise HTTPException(
+                status_code=404,
+                detail={
+                    "message": "Original uploaded dataset file is missing from server storage. Please re-upload the dataset to inspect its records.",
+                    "code": "original_file_missing",
+                    "can_recover": False,
+                },
+            )
+        try:
+            df = load_dataset_cached(current_user.id, dataset.id, "original", str(orig_path), dataset.file_type)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "message": f"Original dataset file could not be read: {exc}",
+                    "code": "original_file_unreadable",
+                    "can_recover": False,
+                },
+            )
     else:
-        df = load_dataset(dataset.original_path, dataset.file_type)
-        version = "original"
+        # Strict Cleaned Data resolution — NEVER silently fall back to the original dataset.
+        latest_run = (
+            db.query(AnalysisRun)
+            .filter(AnalysisRun.dataset_id == dataset.id, AnalysisRun.user_id == current_user.id)
+            .order_by(AnalysisRun.created_at.desc())
+            .first()
+        )
+        can_recover = _has_original_source(db, dataset)
+
+        cleaned_path = Path(dataset.cleaned_path) if dataset.cleaned_path else None
+        cleaned_ready_on_disk = bool(cleaned_path and cleaned_path.is_file())
+
+        if not cleaned_ready_on_disk and cleaned_path:
+            cleaned_ready_on_disk = restore_dataset_file_from_blob(db, dataset.id, "cleaned", cleaned_path)
+
+        if not cleaned_ready_on_disk:
+            # Distinguish cleaning not yet completed vs missing cleaned file
+            if not dataset.cleaned_path and (latest_run is None or latest_run.status != "completed"):
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "message": "Cleaning is not completed yet.",
+                        "code": "cleaning_not_completed",
+                        "status": latest_run.status if latest_run else "not_started",
+                        "can_recover": can_recover and (latest_run is None or latest_run.status == "failed"),
+                    },
+                )
+            if latest_run is not None and latest_run.status in ("pending", "running"):
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "message": "Cleaning is not completed yet.",
+                        "code": "cleaning_not_completed",
+                        "status": latest_run.status,
+                        "can_recover": False,
+                    },
+                )
+            # Cleaning previously ran or completed, but the cleaned CSV file is missing
+            if not cleaned_path:
+                # Check whether a blob exists under the canonical cleaned path
+                canonical_cleaned = settings.storage_path / "cleaned" / f"{dataset.id}_cleaned.csv"
+                if restore_dataset_file_from_blob(db, dataset.id, "cleaned", canonical_cleaned):
+                    dataset.cleaned_path = str(canonical_cleaned)
+                    db.commit()
+                    cleaned_path = canonical_cleaned
+                    cleaned_ready_on_disk = True
+
+        if not cleaned_ready_on_disk or not cleaned_path:
+            msg = (
+                "Cleaned dataset file is missing from server storage. Click 'Rebuild Cleaned Data' to regenerate it from the original dataset."
+                if can_recover
+                else "Cleaned dataset file is missing from server storage and the original upload is unavailable. Please re-upload the dataset."
+            )
+            raise HTTPException(
+                status_code=404,
+                detail={
+                    "message": msg,
+                    "code": "cleaned_file_missing",
+                    "can_recover": can_recover,
+                },
+            )
+
+        try:
+            df = load_dataset_cached(current_user.id, dataset.id, "cleaned", str(cleaned_path), "csv")
+        except Exception as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "message": f"Cleaned dataset file is corrupted or unreadable: {exc}",
+                    "code": "cleaned_file_unreadable",
+                    "can_recover": can_recover,
+                },
+            )
 
     rows, total, columns = query_dataframe_page(
         df, page=page, page_size=page_size, search=search, sort_by=sort_by, sort_dir=sort_dir
     )
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    effective_page = max(1, min(page, total_pages))
     return {
         "dataset_id": dataset.id,
         "version": version,
         "columns": columns,
         "rows": rows,
         "total": total,
-        "page": page,
+        "total_records": int(len(df)),
+        "page": effective_page,
         "page_size": page_size,
+        "total_pages": total_pages,
+    }
+
+
+@router.post("/{dataset_id}/rebuild-cleaned")
+def rebuild_cleaned_dataset(
+    dataset_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("admin", "analyst", "user")),
+):
+    """Recovery endpoint: regenerate the cleaned CSV from the actual uploaded original dataset."""
+    dataset = db.query(Dataset).filter(Dataset.id == dataset_id, Dataset.user_id == current_user.id).first()
+    if not dataset:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+
+    orig_path = _resolve_original_file(db, dataset)
+    if not orig_path:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": "Cannot rebuild cleaned dataset because the original uploaded file is missing. Please re-upload the dataset.",
+                "code": "original_file_missing",
+                "can_recover": False,
+            },
+        )
+
+    try:
+        original_df = load_dataset(str(orig_path), dataset.file_type)
+        cleaned_df, metrics = run_canonical_cleaning(original_df)
+        cleaned_path = settings.storage_path / "cleaned" / f"{dataset.id}_cleaned.csv"
+        saved_path = save_dataframe(cleaned_df, cleaned_path)
+        if not Path(saved_path).is_file() or Path(saved_path).stat().st_size == 0:
+            raise RuntimeError("Generated cleaned CSV is empty or unreadable.")
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to rebuild cleaned dataset: {exc}")
+
+    dataset.cleaned_path = saved_path
+    persist_dataset_file_blob(db, dataset.id, "cleaned", cleaned_path, "csv")
+
+    latest_run = (
+        db.query(AnalysisRun)
+        .filter(AnalysisRun.dataset_id == dataset.id, AnalysisRun.user_id == current_user.id)
+        .order_by(AnalysisRun.created_at.desc())
+        .first()
+    )
+    if latest_run and latest_run.cleaning_output is None:
+        latest_run.cleaning_output = metrics
+        latest_run.data_quality_score = float(metrics.get("data_quality_score", latest_run.data_quality_score or 0.0))
+
+    db.commit()
+    invalidate_dataset_cache(dataset.id)
+    invalidate_preview_cache(dataset.id)
+
+    return {
+        "status": "rebuilt",
+        "dataset_id": dataset.id,
+        "cleaned_records": int(len(cleaned_df)),
+        "column_count": int(len(cleaned_df.columns)),
+        "duplicates_removed": int(metrics.get("duplicate_count", 0)),
+        "data_quality_score": float(metrics.get("data_quality_score", 0.0)),
     }
 
 
@@ -368,6 +560,8 @@ def delete_dataset(
         if p:
             Path(p).unlink(missing_ok=True)
 
+    db.query(DatasetFileBlob).filter(DatasetFileBlob.dataset_id == dataset.id).delete(synchronize_session=False)
     invalidate_dataset_cache(dataset.id)
+    invalidate_preview_cache(dataset.id)
     db.delete(dataset)
     db.commit()

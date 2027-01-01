@@ -105,6 +105,8 @@ export interface PreviewResponse {
   columns: string[];
   rows: Record<string, any>[];
   total: number;
+  total_records?: number;
   page: number;
   page_size: number;
+  total_pages?: number;
 }

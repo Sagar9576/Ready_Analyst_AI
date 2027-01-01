@@ -194,6 +194,20 @@ export interface ApiRequestOptions extends RequestInit {
   skipCacheInvalidation?: boolean;
 }
 
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  canRecover?: boolean;
+
+  constructor(message: string, status: number, code?: string, canRecover?: boolean) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.canRecover = canRecover;
+  }
+}
+
 export function isAbortError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const name = (err as { name?: string }).name;
@@ -263,7 +277,15 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: res.statusText }));
-        throw new Error(err.detail || `Request failed (${res.status})`);
+        const detail = err?.detail;
+        if (detail && typeof detail === 'object') {
+          const msg = detail.message || detail.detail || `Request failed (${res.status})`;
+          throw new ApiError(msg, res.status, detail.code, Boolean(detail.can_recover));
+        }
+        throw new ApiError(
+          typeof detail === 'string' && detail.trim() ? detail : `Request failed (${res.status})`,
+          res.status
+        );
       }
       if (res.status === 204) {
         return undefined as T;
@@ -352,7 +374,8 @@ export const api = {
 
   previewDataset: (
     datasetId: string,
-    params: { version: 'original' | 'cleaned'; page: number; pageSize: number; search?: string; sortBy?: string; sortDir?: 'asc' | 'desc' }
+    params: { version: 'original' | 'cleaned'; page: number; pageSize: number; search?: string; sortBy?: string; sortDir?: 'asc' | 'desc' },
+    opts?: { signal?: AbortSignal; timeoutMs?: number }
   ) => {
     const q = new URLSearchParams({
       version: params.version,
@@ -364,8 +387,24 @@ export const api = {
       q.set('sort_by', params.sortBy);
       q.set('sort_dir', params.sortDir || 'asc');
     }
-    return request<PreviewResponse>(`/datasets/${datasetId}/preview?${q.toString()}`);
+    return request<PreviewResponse>(`/datasets/${datasetId}/preview?${q.toString()}`, {
+      signal: opts?.signal,
+      timeoutMs: opts?.timeoutMs ?? 25_000,
+    });
   },
+
+  rebuildCleanedDataset: (datasetId: string) =>
+    request<{
+      status: string;
+      dataset_id: string;
+      cleaned_records: number;
+      column_count: number;
+      duplicates_removed: number;
+      data_quality_score: number;
+    }>(`/datasets/${datasetId}/rebuild-cleaned`, {
+      method: 'POST',
+      timeoutMs: 60_000,
+    }),
 
   deleteDataset: (datasetId: string) =>
     request<void>(`/datasets/${datasetId}`, {

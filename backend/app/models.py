@@ -10,6 +10,8 @@ from sqlalchemy import (
     ForeignKey,
     JSON,
     Boolean,
+    LargeBinary,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 from app.database import Base
@@ -313,3 +315,19 @@ class MultiDatasetWorkspace(Base):
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
     owner = relationship("User")
+
+
+class DatasetFileBlob(Base):
+    """Compressed persistent copy of original/cleaned dataset files so previews survive ephemeral container restarts."""
+    __tablename__ = "dataset_file_blobs"
+    __table_args__ = (
+        UniqueConstraint("dataset_id", "version", name="uq_dataset_file_blobs_dataset_version"),
+    )
+
+    id = Column(String(36), primary_key=True, default=new_uuid)
+    dataset_id = Column(String(36), ForeignKey("datasets.id", ondelete="CASCADE"), nullable=False, index=True)
+    version = Column(String(16), nullable=False)  # original | cleaned
+    file_type = Column(String(32), nullable=False, default="csv")
+    compressed_data = Column(LargeBinary, nullable=False)
+    original_size_bytes = Column(Integer, default=0, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)

@@ -12,7 +12,14 @@ from app.agents.visualization_agent import VisualizationAgent
 from app.config import get_settings
 from app.database import SessionLocal
 from app.models import AgentExecutionLog, AnalysisRun, Dataset
-from app.services.file_processor import load_dataset, save_dataframe
+from app.services.dashboard_engine import invalidate_dataset_cache
+from app.services.file_processor import (
+    invalidate_preview_cache,
+    load_dataset,
+    persist_dataset_file_blob,
+    restore_dataset_file_from_blob,
+    save_dataframe,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +140,13 @@ class AgentOrchestrator:
                     dataset.detected_domain = domain
                     if "cleaned_df" in context:
                         cleaned_path = self.settings.storage_path / "cleaned" / f"{dataset.id}_cleaned.csv"
-                        dataset.cleaned_path = save_dataframe(context["cleaned_df"], cleaned_path)
+                        saved_cleaned = save_dataframe(context["cleaned_df"], cleaned_path)
+                        if not Path(saved_cleaned).is_file() or Path(saved_cleaned).stat().st_size == 0:
+                            raise RuntimeError(f"Cleaned dataset file could not be verified at {saved_cleaned}")
+                        dataset.cleaned_path = saved_cleaned
+                        persist_dataset_file_blob(db, dataset.id, "cleaned", cleaned_path, "csv")
+                        invalidate_dataset_cache(dataset.id)
+                        invalidate_preview_cache(dataset.id)
                         analysis.data_quality_score = float(analysis.cleaning_output.get("data_quality_score", 0.0))
                     if "transformed_df" in context:
                         transformed_path = self.settings.storage_path / "transformed" / f"{dataset.id}_transformed.csv"
@@ -196,10 +209,16 @@ class AgentOrchestrator:
                 analysis.started_at = datetime.now(timezone.utc)
             db.commit()
 
+            orig_path = Path(dataset.original_path) if dataset.original_path else None
+            if orig_path and not orig_path.is_file():
+                restore_dataset_file_from_blob(db, dataset.id, "original", orig_path)
             original_df = load_dataset(dataset.original_path, dataset.file_type)
+            cleaned_exists = bool(dataset.cleaned_path and Path(dataset.cleaned_path).is_file())
+            if not cleaned_exists and dataset.cleaned_path:
+                cleaned_exists = restore_dataset_file_from_blob(db, dataset.id, "cleaned", Path(dataset.cleaned_path))
             context: Dict[str, Any] = {
                 "original_df": original_df,
-                "cleaned_df": load_dataset(dataset.cleaned_path, "csv") if dataset.cleaned_path and Path(dataset.cleaned_path).exists() else original_df.copy(),
+                "cleaned_df": load_dataset(dataset.cleaned_path, "csv") if cleaned_exists else original_df.copy(),
                 "transformed_df": load_dataset(dataset.transformed_path, "csv") if dataset.transformed_path and Path(dataset.transformed_path).exists() else original_df.copy(),
             }
 
