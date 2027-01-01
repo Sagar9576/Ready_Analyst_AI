@@ -20,12 +20,8 @@ services:
         value: none
       - key: ENABLE_IN_PROCESS_SCHEDULER
         value: "true"
-      - key: MONGODB_DATABASE
-        value: ready_analyst_ai
       - key: JWT_SECRET_KEY
         generateValue: true
-      - key: MONGODB_URI
-        sync: false
       - key: DATABASE_URL
         value: sqlite:///./storage/ready_analyst.db
       - key: FRONTEND_URL

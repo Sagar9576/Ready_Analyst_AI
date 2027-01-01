@@ -16,10 +16,6 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     enable_in_process_scheduler: bool = True
 
-    # MongoDB Atlas (M0 Free Tier / document store for conversations, feedback, logs, metadata)
-    mongodb_uri: str = ""
-    mongodb_database: str = "ready_analyst_ai"
-
     llm_provider: str = "ollama"  # ollama (free local) | gemini (optional) | none
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2"

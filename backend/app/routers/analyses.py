@@ -8,7 +8,6 @@ from app.database import get_db
 from app.models import AgentExecutionLog, AnalysisRun, Dataset, User
 from app.schemas import AgentLogOut, AnalysisSummaryOut
 from app.security import get_current_user
-from app.services.mongo_service import mongo_service
 
 router = APIRouter(prefix="/api/analyses", tags=["Analyses"])
 
@@ -208,7 +207,6 @@ def rename_analysis_project(
         raise HTTPException(status_code=400, detail="Project name must be at least 2 characters.")
     dataset.name = clean_name
     db.commit()
-    mongo_service.log_activity(current_user.id, "project_renamed", {"analysis_id": analysis_id, "name": clean_name})
     return {"id": run.id, "dataset_id": dataset.id, "dataset_name": dataset.name}
 
 
@@ -243,7 +241,4 @@ def duplicate_analysis_session(
     db.add(clone)
     db.commit()
     db.refresh(clone)
-    mongo_service.log_activity(
-        current_user.id, "analysis_duplicated", {"source_id": analysis_id, "clone_id": clone.id}
-    )
     return {"id": clone.id, "source_id": analysis_id, "status": clone.status}

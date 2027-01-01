@@ -7,7 +7,6 @@ from app.models import AnalysisRun, ChatMessage, Dataset, User
 from app.schemas import ChatMessageOut, ChatRequest
 from app.security import get_current_user
 from app.services.chat_analyst import answer_analyst_question
-from app.services.mongo_service import mongo_service
 
 router = APIRouter(prefix="/api/chat", tags=["Natural Language Analyst"])
 
@@ -60,16 +59,6 @@ def ask_analyst(
     db.add(assistant_msg)
     db.commit()
     db.refresh(assistant_msg)
-
-    # Mirror AI Analyst conversation turns & activity to MongoDB Atlas when configured
-    mongo_service.save_conversation_turn(current_user.id, analysis_id, "user", payload.question.strip())
-    mongo_service.save_conversation_turn(current_user.id, analysis_id, "assistant", answer, evidence=evidence)
-    mongo_service.log_activity(
-        current_user.id,
-        "ai_analyst_query",
-        {"analysis_id": analysis_id, "dataset_id": dataset.id},
-    )
-
     return ChatMessageOut.model_validate(assistant_msg)
 
 
@@ -85,5 +74,4 @@ def clear_chat_history(
         raise HTTPException(status_code=404, detail="Analysis not found.")
     deleted = db.query(ChatMessage).filter(ChatMessage.analysis_id == analysis_id).delete()
     db.commit()
-    mongo_service.log_activity(current_user.id, "chat_cleared", {"analysis_id": analysis_id, "deleted": deleted})
     return {"status": "cleared", "deleted": deleted}

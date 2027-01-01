@@ -6,13 +6,14 @@ from fastapi import Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
+from sqlalchemy.orm import Session
+
 from app.config import get_settings
-from app.database import SessionLocal, init_db
-from app.models import User
+from app.database import SessionLocal, get_db, init_db
+from app.models import AnalysisRun, FeedbackItem, User
 from app.routers import analyses, auth, automation, bi, chat, dashboards, datasets, feedback, reports
 from app.security import get_current_user, get_redis_client
 from app.services.llm_service import llm_service
-from app.services.mongo_service import mongo_service
 
 logging.basicConfig(
     level=logging.INFO,
@@ -36,7 +37,6 @@ async def _recurring_scheduler_loop(worker_id: str):
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    mongo_service.connect()
     scheduler_task = None
     if settings.enable_in_process_scheduler:
         worker_id = f"inproc-{uuid.uuid4().hex[:8]}"
@@ -49,7 +49,6 @@ async def lifespan(_app: FastAPI):
             scheduler_task.cancel()
             with suppress(asyncio.CancelledError):
                 await scheduler_task
-        mongo_service.close()
 
 
 app = FastAPI(
@@ -100,7 +99,6 @@ def health_check():
         "llm_provider": llm_service.active_provider,
         "llm_model": llm_service.active_model,
         "gemini_model": settings.gemini_model,
-        "mongodb": mongo_service.get_status(),
     }
 
 
@@ -136,7 +134,6 @@ def readiness_check():
     return {
         "status": "ready" if db_ok else "degraded",
         "database": "connected" if db_ok else "unavailable",
-        "mongodb": mongo_service.get_status(),
         "redis": "connected" if redis_ok else "fallback_db",
         "scheduler": "active" if sched_ok else "no_recent_heartbeat",
     }
@@ -146,18 +143,40 @@ def readiness_check():
 def get_user_activity(
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=25, ge=1, le=100),
-    event_type: str | None = Query(default=None),
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Return authenticated user's paginated activity logs from MongoDB Atlas (user-isolated)."""
-    return {
-        "mongodb": mongo_service.get_status(),
-        "items": mongo_service.list_activity_logs(
-            user_id=current_user.id,
-            event_type=event_type,
-            skip=skip,
-            limit=limit,
-        ),
-        "skip": skip,
-        "limit": limit,
-    }
+    """Return authenticated user's recent relational activity (analyses & feedback)."""
+    recent_runs = (
+        db.query(AnalysisRun)
+        .filter(AnalysisRun.user_id == current_user.id)
+        .order_by(AnalysisRun.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    recent_feedback = (
+        db.query(FeedbackItem)
+        .filter(FeedbackItem.user_id == current_user.id)
+        .order_by(FeedbackItem.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    items = [
+        {
+            "id": r.id,
+            "event_type": "analysis_run",
+            "status": r.status,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in recent_runs
+    ] + [
+        {
+            "id": f.id,
+            "event_type": "feedback_submitted",
+            "status": f.status,
+            "created_at": f.created_at.isoformat() if f.created_at else None,
+        }
+        for f in recent_feedback
+    ]
+    items.sort(key=lambda x: x["created_at"] or "", reverse=True)
+    return {"items": items[skip : skip + limit], "skip": skip, "limit": limit}
