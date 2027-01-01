@@ -1,13 +1,21 @@
 """Single-source-of-truth Dataset Hygiene, Cleaning & Comparison Calculation Engine.
 
 Guarantees:
-1. One consistent missing-value definition (NaN, None, empty strings, whitespace-only,
-   and case-insensitive null-like placeholders such as 'null', 'N/A', 'none', 'nan', '-', '?').
-2. One consistent duplicate definition evaluated on the normalized DataFrame (keep='first'),
-   so duplicates_detected == duplicates_removed always.
+1. Missing-value detection handles NaN, None, pd.NA, empty strings, whitespace-only strings,
+   and case-insensitive null-like placeholders ('null', 'none', 'nan', 'na', 'n/a', 'n.a.',
+   '#n/a', '#na', 'nil', 'missing', 'undefined', '-', '--', '?').
+2. Duplicate detection distinguishes:
+   - exact_duplicates_raw: exact duplicate rows BEFORE normalization.
+   - normalized_duplicates_additional: additional duplicates exposed ONLY AFTER whitespace
+     stripping and null-token normalization (total_removed = exact_raw + normalized_additional).
+   - partial_duplicates_detected: rows sharing the same primary identifier key with differing
+     non-key values (reported transparently; never deleted automatically).
 3. Exact record reconciliation invariant: cleaned_records == original_records - duplicates_removed.
-4. All comparison KPIs, deltas, percentage changes, charts, and tables consume identical numbers,
-   validated by automated consistency checks before returning.
+4. Missing values remaining after cleaning are verified against the actual cleaned DataFrame
+   (and cross-checked against dataset.cleaned_path on disk when present).
+5. Quality scores follow one documented formula verified in automated consistency checks.
+6. Mean shifts and percentage changes are computed from unrounded IEEE-754 float64 values.
+7. All KPI cards, charts, tables, and summary statements consume identical validated results.
 """
 
 from __future__ import annotations
@@ -23,7 +31,6 @@ from scipy import stats
 from app.models import AnalysisRun, Dataset
 from app.services.file_processor import load_dataset
 
-# Canonical lowercase null-like string tokens treated as missing values after stripping whitespace
 NULL_LIKE_TOKENS = frozenset({
     "",
     "null",
@@ -46,10 +53,18 @@ QUALITY_FORMULA_TEXT = "max(0, min(100, 100 - (missing_pct * 1.8) - (duplicate_p
 
 
 def pct_change(left_val: float, right_val: float, decimals: int = 1) -> Optional[float]:
-    """Safe percentage change ((right - left) / |left| * 100); returns None if baseline is 0."""
+    """Safe percentage change from unrounded values: ((right - left) / |left|) * 100."""
     if abs(left_val) <= 1e-12:
         return 0.0 if abs(right_val) <= 1e-12 else None
     return round(((right_val - left_val) / abs(left_val)) * 100.0, decimals)
+
+
+def compute_quality_score(missing_pct: float, duplicate_pct: float, outlier_pct: float) -> float:
+    """Single documented Data Quality Score formula (0–100)."""
+    return max(
+        0.0,
+        min(100.0, round(100.0 - (missing_pct * 1.8) - (duplicate_pct * 1.5) - (outlier_pct * 0.8), 1)),
+    )
 
 
 def normalize_missing_and_whitespace(original_df: pd.DataFrame) -> Tuple[pd.DataFrame, Dict[str, Any]]:
@@ -62,8 +77,10 @@ def normalize_missing_and_whitespace(original_df: pd.DataFrame) -> Tuple[pd.Data
 
     for col in df.columns:
         s = df[col]
-        if s.dtype == object or pd.api.types.is_string_dtype(s):
-            before_na_mask = s.isna()
+        is_cat = isinstance(s.dtype, pd.CategoricalDtype)
+        if s.dtype == object or pd.api.types.is_string_dtype(s) or is_cat:
+            work_s = s.astype(object) if is_cat else s
+            before_na_mask = work_s.isna()
 
             def _clean_cell(val: Any) -> Any:
                 if val is None:
@@ -82,16 +99,14 @@ def normalize_missing_and_whitespace(original_df: pd.DataFrame) -> Tuple[pd.Data
                     return stripped
                 return val
 
-            cleaned_series = s.map(_clean_cell)
+            cleaned_series = work_s.map(_clean_cell)
             after_na_mask = cleaned_series.isna()
             newly_null = int((after_na_mask & ~before_na_mask).sum())
 
-            # Detect any actual change (whitespace trimmed OR null-like token converted)
-            # Never rely on .astype(str).equals() because str(np.nan) == "nan"!
             both_present = ~before_na_mask & ~after_na_mask
             text_trimmed = False
             if bool(both_present.any()):
-                text_trimmed = bool((s[both_present].astype(str) != cleaned_series[both_present].astype(str)).any())
+                text_trimmed = bool((work_s[both_present].astype(str) != cleaned_series[both_present].astype(str)).any())
 
             if newly_null > 0 or text_trimmed:
                 inconsistent_format_cols.append(str(col))
@@ -101,7 +116,6 @@ def normalize_missing_and_whitespace(original_df: pd.DataFrame) -> Tuple[pd.Data
     missing_by_col = {str(col): int(df[col].isna().sum()) for col in df.columns if int(df[col].isna().sum()) > 0}
     total_missing_detected = int(sum(missing_by_col.values()))
 
-    # Strict mathematical check: native + converted == total detected
     assert total_missing_detected == native_missing_cells + null_like_tokens_converted, (
         f"Missing value reconciliation failed: {native_missing_cells} + {null_like_tokens_converted} != {total_missing_detected}"
     )
@@ -113,6 +127,57 @@ def normalize_missing_and_whitespace(original_df: pd.DataFrame) -> Tuple[pd.Data
         "missing_by_column": missing_by_col,
         "inconsistent_format_columns": inconsistent_format_cols,
     }
+
+
+def _detect_primary_key_column(df: pd.DataFrame) -> Optional[str]:
+    """Identify an explicit primary identifier column (e.g. id, order_id, employee_id) for partial-duplicate auditing."""
+    if df.empty or len(df.columns) < 2:
+        return None
+    for col in df.columns:
+        low = str(col).strip().lower()
+        if low == "id" or low.endswith("_id") or low.endswith("id") and len(low) <= 16 and low not in ("valid", "paid", "grid", "void"):
+            non_null = df[col].dropna()
+            if len(non_null) > 0 and (non_null.nunique() / len(non_null)) >= 0.5:
+                return str(col)
+    return None
+
+
+def _detect_partial_duplicates(deduped_df: pd.DataFrame) -> Tuple[int, Optional[str]]:
+    """Count rows in the deduplicated DataFrame that share an identifier key but differ in other columns."""
+    key_col = _detect_primary_key_column(deduped_df)
+    if not key_col:
+        return 0, None
+    non_null_mask = deduped_df[key_col].notna()
+    if not bool(non_null_mask.any()):
+        return 0, key_col
+    partial_count = int(deduped_df.loc[non_null_mask, key_col].duplicated(keep="first").sum())
+    return partial_count, key_col
+
+
+def _build_duplicate_explanation(
+    exact_raw: int,
+    norm_additional: int,
+    total_removed: int,
+    partial_count: int,
+    partial_key_col: Optional[str],
+) -> str:
+    if total_removed == 0 and partial_count == 0:
+        return "0 exact, normalized, or partial duplicates detected."
+
+    parts: List[str] = []
+    if norm_additional > 0:
+        parts.append(
+            f"{total_removed:,} duplicates detected & removed = {exact_raw:,} exact raw duplicate row(s) "
+            f"+ {norm_additional:,} additional duplicate(s) exposed after whitespace/null-token normalization."
+        )
+    else:
+        parts.append(f"{total_removed:,} exact duplicate row(s) detected & removed (0 additional after normalization).")
+
+    if partial_count > 0 and partial_key_col:
+        parts.append(
+            f"{partial_count:,} partial duplicate(s) share '{partial_key_col}' with differing attribute values (flagged only; retained)."
+        )
+    return " ".join(parts)
 
 
 def _infer_numeric_and_categorical_columns(df: pd.DataFrame) -> Tuple[List[str], List[str]]:
@@ -148,7 +213,10 @@ def run_canonical_cleaning(
     column_count = int(column_count)
     total_cells = max(original_records * max(column_count, 1), 1)
 
-    # 1. Normalize whitespace & null-like tokens across all string/object columns
+    # 1. Exact duplicate rows BEFORE normalization
+    exact_duplicates_raw = int(original_df.duplicated(keep="first").sum())
+
+    # 2. Normalize whitespace & null-like tokens across all string/object/categorical columns
     norm_df, missing_info = normalize_missing_and_whitespace(original_df)
     native_missing_cells = missing_info["native_missing_cells"]
     null_like_tokens_converted = missing_info["null_like_tokens_converted"]
@@ -177,16 +245,31 @@ def run_canonical_cleaning(
             "notes": msg,
         })
 
-    # 2. Single consistent duplicate definition on normalized_df (keep='first')
+    # 3. Consistent duplicate removal on normalized_df (distinguishing exact raw vs normalized additional)
     duplicates_detected = int(norm_df.duplicated(keep="first").sum())
+    normalized_duplicates_additional = duplicates_detected - exact_duplicates_raw
     df = norm_df.drop_duplicates(keep="first").reset_index(drop=True)
     cleaned_records = int(len(df))
     duplicates_removed = original_records - cleaned_records
+
+    # Partial duplicates (same identifier key, differing non-key columns) — flagged only, never deleted
+    partial_duplicates_detected, partial_duplicate_key_column = _detect_partial_duplicates(df)
+    duplicate_explanation = _build_duplicate_explanation(
+        exact_duplicates_raw,
+        normalized_duplicates_additional,
+        duplicates_removed,
+        partial_duplicates_detected,
+        partial_duplicate_key_column,
+    )
 
     # Hard mathematical invariants
     if duplicates_detected != duplicates_removed:
         raise ValueError(
             f"Duplicate reconciliation error: detected={duplicates_detected}, removed={duplicates_removed}"
+        )
+    if exact_duplicates_raw + normalized_duplicates_additional != duplicates_detected:
+        raise ValueError(
+            f"Duplicate breakdown error: {exact_duplicates_raw} + {normalized_duplicates_additional} != {duplicates_detected}"
         )
     if original_records - duplicates_removed != cleaned_records:
         raise ValueError(
@@ -194,16 +277,15 @@ def run_canonical_cleaning(
         )
 
     if duplicates_removed > 0:
-        msg = f"Detected and removed {duplicates_removed:,} duplicate record(s) using exact post-normalization row matching."
-        actions_applied.append({"action": "Remove duplicate rows", "columns": ["all"], "impact": msg})
+        actions_applied.append({"action": "Remove duplicate rows", "columns": ["all"], "impact": duplicate_explanation})
         audit_log.append({
             "operation": "Remove duplicate rows",
             "affected_records": duplicates_removed,
             "records_removed": duplicates_removed,
-            "notes": msg,
+            "notes": duplicate_explanation,
         })
 
-    # 3. Missing value imputation (non-destructive: zero rows deleted)
+    # 4. Missing value imputation (non-destructive: zero rows deleted)
     if numerical_cols is None or categorical_cols is None:
         inferred_num, inferred_cat = _infer_numeric_and_categorical_columns(df)
         if numerical_cols is None:
@@ -258,7 +340,7 @@ def run_canonical_cleaning(
             "notes": msg,
         })
 
-    # 4. IQR Outlier Flagging (non-destructive: zero rows deleted)
+    # 5. IQR Outlier Flagging (non-destructive: zero rows deleted)
     outliers_detected: Dict[str, int] = {}
     total_outliers = 0
     for col in num_cols:
@@ -284,16 +366,13 @@ def run_canonical_cleaning(
             "notes": f"Flagged {total_outliers:,} outlier value(s) across {len(outliers_detected)} numerical column(s); all {cleaned_records:,} cleaned rows retained.",
         })
 
-    # 5. Final verified counts & transparent Data Quality Score
+    # 6. Final verified counts & consistent Data Quality Score
     dup_pct = round((duplicates_detected / max(original_records, 1)) * 100.0, 2)
     outlier_pct = round((total_outliers / max(total_cells, 1)) * 100.0, 2)
-    quality_score = max(
-        0.0,
-        min(100.0, round(100.0 - (missing_pct * 1.8) - (dup_pct * 1.5) - (outlier_pct * 0.8), 1)),
-    )
+    quality_score = compute_quality_score(missing_pct, dup_pct, outlier_pct)
     total_missing_after = int(df.isna().sum().sum())
+    missing_after_by_col = {str(col): int(df[col].isna().sum()) for col in df.columns if int(df[col].isna().sum()) > 0}
 
-    # Final safety invariant
     assert len(df) == cleaned_records == original_records - duplicates_removed
 
     metrics = {
@@ -303,9 +382,14 @@ def run_canonical_cleaning(
         "rows_after": cleaned_records,
         "column_count": column_count,
         "columns": [str(c) for c in df.columns],
+        "exact_duplicates_raw": exact_duplicates_raw,
+        "normalized_duplicates_additional": normalized_duplicates_additional,
         "duplicates_detected": duplicates_detected,
         "duplicates_removed": duplicates_removed,
         "duplicate_count": duplicates_removed,
+        "partial_duplicates_detected": partial_duplicates_detected,
+        "partial_duplicate_key_column": partial_duplicate_key_column,
+        "duplicate_explanation": duplicate_explanation,
         "invalid_records_removed": 0,
         "records_retained_after_outliers": cleaned_records,
         "records_affected_by_imputation": rows_with_any_na_before_impute,
@@ -317,6 +401,7 @@ def run_canonical_cleaning(
         "missing_values_detected": total_missing_before,
         "total_missing_before": total_missing_before,
         "total_missing_after": total_missing_after,
+        "missing_after_by_column": missing_after_by_col,
         "missing_percent": missing_pct,
         "duplicate_percent": dup_pct,
         "outlier_percent": outlier_pct,
@@ -347,7 +432,8 @@ def _count_significant_correlations_from_df(df: pd.DataFrame) -> int:
     return count
 
 
-def _numeric_column_stats(df: pd.DataFrame) -> Dict[str, Dict[str, float]]:
+def _numeric_column_stats_unrounded(df: pd.DataFrame) -> Dict[str, Dict[str, float]]:
+    """Compute full float64 unrounded descriptive statistics for exact mean-shift calculations."""
     out: Dict[str, Dict[str, float]] = {}
     for col in df.columns:
         if pd.api.types.is_bool_dtype(df[col]):
@@ -356,11 +442,11 @@ def _numeric_column_stats(df: pd.DataFrame) -> Dict[str, Dict[str, float]]:
             s = pd.to_numeric(df[col], errors="coerce").dropna()
             if len(s) > 0:
                 out[str(col)] = {
-                    "mean": round(float(s.mean()), 4),
-                    "median": round(float(s.median()), 4),
-                    "min": round(float(s.min()), 4),
-                    "max": round(float(s.max()), 4),
-                    "std": round(float(s.std(ddof=1)) if len(s) > 1 else 0.0, 4),
+                    "mean": float(s.mean()),
+                    "median": float(s.median()),
+                    "min": float(s.min()),
+                    "max": float(s.max()),
+                    "std": float(s.std(ddof=1)) if len(s) > 1 else 0.0,
                 }
     return out
 
@@ -373,21 +459,53 @@ def _profile_session_from_source(run: AnalysisRun, ds: Optional[Dataset]) -> Tup
 
     if ds and ds.original_path and Path(ds.original_path).exists():
         raw_df = load_dataset(ds.original_path, ds.file_type)
-        num_cols = [c for c in (u.get("numerical_columns") or []) if c in raw_df.columns] or None
-        cat_cols = [c for c in (u.get("categorical_columns") or []) if c in raw_df.columns] or None
+        # Preserve exact column role lists from DataUnderstandingAgent when present (even if empty [])
+        num_cols = (
+            [c for c in u["numerical_columns"] if c in raw_df.columns]
+            if isinstance(u.get("numerical_columns"), list)
+            else None
+        )
+        cat_cols = (
+            [c for c in u["categorical_columns"] if c in raw_df.columns]
+            if isinstance(u.get("categorical_columns"), list)
+            else None
+        )
         cleaned_df, metrics = run_canonical_cleaning(raw_df, numerical_cols=num_cols, categorical_cols=cat_cols)
         sig_corrs = _count_significant_correlations_from_df(cleaned_df)
+
+        # Cross-verify missing values remaining after cleaning against the saved cleaned CSV on disk when present
+        disk_cleaned_verified = False
+        disk_cleaned_missing_after: Optional[int] = None
+        if ds.cleaned_path and Path(ds.cleaned_path).exists():
+            try:
+                disk_cleaned_df = load_dataset(ds.cleaned_path, "csv")
+                disk_norm_df, _ = normalize_missing_and_whitespace(disk_cleaned_df)
+                disk_cleaned_missing_after = int(disk_norm_df.isna().sum().sum())
+                disk_cleaned_verified = (
+                    int(len(disk_cleaned_df)) == metrics["cleaned_records"]
+                    and disk_cleaned_missing_after == metrics["total_missing_after"]
+                )
+            except Exception:
+                disk_cleaned_verified = False
+
         profile = {
             "id": run.id,
             "dataset_id": ds.id,
             "name": name,
             "domain": run.detected_domain or "General Analytics",
             "source_verified_from_disk": True,
+            "cleaned_file_matches_disk": disk_cleaned_verified,
+            "disk_cleaned_missing_after": disk_cleaned_missing_after,
             "original_records": metrics["original_records"],
             "raw_rows": metrics["original_records"],
+            "exact_duplicates_raw": metrics["exact_duplicates_raw"],
+            "normalized_duplicates_additional": metrics["normalized_duplicates_additional"],
             "duplicates_detected": metrics["duplicates_detected"],
             "duplicates_removed": metrics["duplicates_removed"],
             "duplicates": metrics["duplicates_removed"],
+            "partial_duplicates_detected": metrics["partial_duplicates_detected"],
+            "partial_duplicate_key_column": metrics["partial_duplicate_key_column"],
+            "duplicate_explanation": metrics["duplicate_explanation"],
             "cleaned_records": metrics["cleaned_records"],
             "rows": metrics["cleaned_records"],
             "columns": metrics["column_count"],
@@ -397,19 +515,21 @@ def _profile_session_from_source(run: AnalysisRun, ds: Optional[Dataset]) -> Tup
             "native_missing_cells": metrics["native_missing_cells"],
             "null_like_tokens_converted": metrics["null_like_tokens_converted"],
             "missing_after": metrics["total_missing_after"],
+            "missing_after_by_column": metrics["missing_after_by_column"],
             "missing_percent": metrics["missing_percent"],
             "duplicate_percent": metrics["duplicate_percent"],
             "outlier_percent": metrics["outlier_percent"],
             "total_outliers": metrics["total_outliers"],
             "hygiene_issues": metrics["missing_values_detected"] + metrics["duplicates_detected"],
             "quality_score": metrics["data_quality_score"],
+            "quality_formula": QUALITY_FORMULA_TEXT,
             "correlations_count": sig_corrs,
             "findings_count": findings_count,
-            "numeric_stats": _numeric_column_stats(cleaned_df),
+            "numeric_stats": _numeric_column_stats_unrounded(cleaned_df),
         }
         return profile, cleaned_df, True
 
-    # Fallback when original file is unavailable on disk (still enforces strict reconciliation!)
+    # Fallback when original file is unavailable on disk (still enforces strict reconciliation)
     c = run.cleaning_output or {}
     cols_list = [str(col.get("name") if isinstance(col, dict) else col) for col in (u.get("columns") or [])]
     if not cols_list and ds and isinstance(ds.schema_info, dict):
@@ -418,6 +538,11 @@ def _profile_session_from_source(run: AnalysisRun, ds: Optional[Dataset]) -> Tup
     orig_rows = int(c.get("rows_before") if c.get("rows_before") is not None else (ds.row_count if ds else 0))
     dups = int(c.get("duplicates_removed") if c.get("duplicates_removed") is not None else (c.get("duplicate_count") or 0))
     dups = max(0, min(dups, orig_rows))
+    exact_raw = int(c.get("exact_duplicates_raw") if c.get("exact_duplicates_raw") is not None else dups)
+    exact_raw = max(0, min(exact_raw, dups))
+    norm_add = dups - exact_raw
+    partial_dups = int(c.get("partial_duplicates_detected") or 0)
+    partial_key = c.get("partial_duplicate_key_column")
     cleaned_rows = orig_rows - dups
 
     native_miss = int(c.get("raw_missing_cells") or c.get("total_missing_before") or 0)
@@ -433,7 +558,7 @@ def _profile_session_from_source(run: AnalysisRun, ds: Optional[Dataset]) -> Tup
     miss_pct = round((total_miss / total_cells) * 100.0, 2)
     dup_pct = round((dups / max(orig_rows, 1)) * 100.0, 2)
     out_pct = float(c.get("outlier_percent") or 0.0)
-    q_score = max(0.0, min(100.0, round(100.0 - (miss_pct * 1.8) - (dup_pct * 1.5) - (out_pct * 0.8), 1)))
+    q_score = compute_quality_score(miss_pct, dup_pct, out_pct)
 
     stat_corrs = (run.statistical_output or {}).get("significant_correlations") or []
     sig_corrs = sum(1 for item in stat_corrs if isinstance(item, dict) and item.get("is_significant"))
@@ -445,11 +570,18 @@ def _profile_session_from_source(run: AnalysisRun, ds: Optional[Dataset]) -> Tup
         "name": name,
         "domain": run.detected_domain or "General Analytics",
         "source_verified_from_disk": False,
+        "cleaned_file_matches_disk": False,
+        "disk_cleaned_missing_after": None,
         "original_records": orig_rows,
         "raw_rows": orig_rows,
+        "exact_duplicates_raw": exact_raw,
+        "normalized_duplicates_additional": norm_add,
         "duplicates_detected": dups,
         "duplicates_removed": dups,
         "duplicates": dups,
+        "partial_duplicates_detected": partial_dups,
+        "partial_duplicate_key_column": partial_key,
+        "duplicate_explanation": _build_duplicate_explanation(exact_raw, norm_add, dups, partial_dups, partial_key),
         "cleaned_records": cleaned_rows,
         "rows": cleaned_rows,
         "columns": col_cnt,
@@ -459,12 +591,14 @@ def _profile_session_from_source(run: AnalysisRun, ds: Optional[Dataset]) -> Tup
         "native_missing_cells": native_miss,
         "null_like_tokens_converted": norm_tokens,
         "missing_after": miss_after,
+        "missing_after_by_column": c.get("missing_after_by_column") or {},
         "missing_percent": miss_pct,
         "duplicate_percent": dup_pct,
         "outlier_percent": out_pct,
         "total_outliers": int(c.get("total_outliers") or 0),
         "hygiene_issues": total_miss + dups,
         "quality_score": q_score,
+        "quality_formula": QUALITY_FORMULA_TEXT,
         "correlations_count": sig_corrs,
         "findings_count": findings_count,
         "numeric_stats": eda_stats,
@@ -478,6 +612,9 @@ def _validate_comparison_report(report: Dict[str, Any]) -> Dict[str, Any]:
     right = report["right"]
     deltas = report["deltas"]
     sdiff = report["schema_diff"]
+
+    left_expected_q = compute_quality_score(left["missing_percent"], left["duplicate_percent"], left["outlier_percent"])
+    right_expected_q = compute_quality_score(right["missing_percent"], right["duplicate_percent"], right["outlier_percent"])
 
     checks = [
         {
@@ -494,12 +631,19 @@ def _validate_comparison_report(report: Dict[str, Any]) -> Dict[str, Any]:
         },
         {
             "id": "duplicate_definition_consistency",
-            "label": "Consistent Duplicate Definition (Detected == Removed)",
+            "label": "Duplicate Breakdown (Exact Raw + Normalized == Detected == Removed)",
             "passed": (
-                left["duplicates_detected"] == left["duplicates_removed"]
-                and right["duplicates_detected"] == right["duplicates_removed"]
+                left["exact_duplicates_raw"] + left["normalized_duplicates_additional"]
+                == left["duplicates_detected"]
+                == left["duplicates_removed"]
+                and right["exact_duplicates_raw"] + right["normalized_duplicates_additional"]
+                == right["duplicates_detected"]
+                == right["duplicates_removed"]
             ),
-            "detail": f"Baseline {left['duplicates_detected']:,}/{left['duplicates_removed']:,}, Comparison {right['duplicates_detected']:,}/{right['duplicates_removed']:,}",
+            "detail": (
+                f"Baseline {left['exact_duplicates_raw']}+{left['normalized_duplicates_additional']}={left['duplicates_removed']}, "
+                f"Comparison {right['exact_duplicates_raw']}+{right['normalized_duplicates_additional']}={right['duplicates_removed']}"
+            ),
         },
         {
             "id": "missing_breakdown_consistency",
@@ -509,6 +653,15 @@ def _validate_comparison_report(report: Dict[str, Any]) -> Dict[str, Any]:
                 and (right["native_missing_cells"] + right["null_like_tokens_converted"]) == right["missing_values_detected"]
             ),
             "detail": f"Baseline {left['missing_values_detected']:,}, Comparison {right['missing_values_detected']:,}",
+        },
+        {
+            "id": "quality_score_formula_consistency",
+            "label": "Quality Score Matches Documented Formula",
+            "passed": (
+                abs(left["quality_score"] - left_expected_q) < 1e-6
+                and abs(right["quality_score"] - right_expected_q) < 1e-6
+            ),
+            "detail": f"Baseline {left['quality_score']}/100, Comparison {right['quality_score']}/100 ({QUALITY_FORMULA_TEXT})",
         },
         {
             "id": "delta_arithmetic_consistency",
@@ -523,7 +676,7 @@ def _validate_comparison_report(report: Dict[str, Any]) -> Dict[str, Any]:
                 and deltas["hygiene_issues_delta"] == right["hygiene_issues"] - left["hygiene_issues"]
                 and abs(deltas["quality_score_delta"] - round(right["quality_score"] - left["quality_score"], 2)) < 1e-6
             ),
-            "detail": "All KPI, table, and chart deltas reconciled to identical values.",
+            "detail": "All KPI, table, chart, and summary deltas reconciled to identical values.",
         },
         {
             "id": "schema_diff_consistency",
@@ -543,6 +696,7 @@ def _validate_comparison_report(report: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "passed": True,
         "source_of_truth_verified": bool(left["source_verified_from_disk"] and right["source_verified_from_disk"]),
+        "quality_formula": QUALITY_FORMULA_TEXT,
         "checks": checks,
     }
 
@@ -565,7 +719,7 @@ def compute_dataset_comparison(
     union_count = len(left_cols_set | right_cols_set)
     schema_overlap_pct = round((len(common_sorted) / union_count) * 100.0, 1) if union_count > 0 else 0.0
 
-    # Shared numeric distribution drift directly from processed datasets
+    # Shared numeric distribution drift computed strictly from UNROUNDED float64 values
     left_stats = left_prof.pop("numeric_stats")
     right_stats = right_prof.pop("numeric_stats")
     left_prof.pop("column_names", None)
@@ -576,14 +730,19 @@ def compute_dataset_comparison(
         ls = left_stats.get(col)
         rs = right_stats.get(col)
         if isinstance(ls, dict) and isinstance(rs, dict) and ls.get("mean") is not None and rs.get("mean") is not None:
-            l_mean = float(ls["mean"])
-            r_mean = float(rs["mean"])
+            l_mean_raw = float(ls["mean"])
+            r_mean_raw = float(rs["mean"])
+            delta_raw = r_mean_raw - l_mean_raw
+            pct_unrounded = pct_change(l_mean_raw, r_mean_raw, decimals=2)
             numeric_drift.append({
                 "column": col,
-                "left_mean": round(l_mean, 4),
-                "right_mean": round(r_mean, 4),
-                "mean_delta": round(r_mean - l_mean, 4),
-                "mean_pct_change": pct_change(l_mean, r_mean, decimals=2),
+                "left_mean": round(l_mean_raw, 4),
+                "right_mean": round(r_mean_raw, 4),
+                "mean_delta": round(delta_raw, 4),
+                "mean_pct_change": pct_unrounded,
+                "left_mean_exact": l_mean_raw,
+                "right_mean_exact": r_mean_raw,
+                "mean_delta_exact": delta_raw,
                 "left_median": round(float(ls.get("median", 0.0)), 4),
                 "right_median": round(float(rs.get("median", 0.0)), 4),
                 "left_min": round(float(ls.get("min", 0.0)), 4),
@@ -595,7 +754,7 @@ def compute_dataset_comparison(
             })
     numeric_drift.sort(key=lambda item: abs(item["mean_pct_change"] or 0.0), reverse=True)
 
-    # Exact unified deltas & percentage changes
+    # Exact unified deltas & percentage changes (single source for KPIs, tables, charts, and summary)
     orig_delta = right_prof["original_records"] - left_prof["original_records"]
     orig_pct = pct_change(left_prof["original_records"], right_prof["original_records"])
 
@@ -612,6 +771,10 @@ def compute_dataset_comparison(
 
     dups_delta = right_prof["duplicates_removed"] - left_prof["duplicates_removed"]
     dups_pct = pct_change(left_prof["duplicates_removed"], right_prof["duplicates_removed"])
+
+    exact_dups_delta = right_prof["exact_duplicates_raw"] - left_prof["exact_duplicates_raw"]
+    norm_dups_delta = right_prof["normalized_duplicates_additional"] - left_prof["normalized_duplicates_additional"]
+    partial_dups_delta = right_prof["partial_duplicates_detected"] - left_prof["partial_duplicates_detected"]
 
     hygiene_delta = right_prof["hygiene_issues"] - left_prof["hygiene_issues"]
     hygiene_pct = pct_change(left_prof["hygiene_issues"], right_prof["hygiene_issues"])
@@ -637,13 +800,15 @@ def compute_dataset_comparison(
         "missing_after_delta": missing_after_delta,
         "duplicates_delta": dups_delta,
         "duplicates_pct_change": dups_pct,
+        "exact_duplicates_raw_delta": exact_dups_delta,
+        "normalized_duplicates_additional_delta": norm_dups_delta,
+        "partial_duplicates_delta": partial_dups_delta,
         "hygiene_issues_delta": hygiene_delta,
         "hygiene_issues_pct_change": hygiene_pct,
         "correlations_delta": corrs_delta,
         "schema_overlap_pct": schema_overlap_pct,
     }
 
-    # Pre-built chart series sourced from the exact same calculated fields
     chart_series = {
         "records": [
             {"metric": "Original", "Baseline": left_prof["original_records"], "Comparison": right_prof["original_records"]},
@@ -658,18 +823,30 @@ def compute_dataset_comparison(
         ],
     }
 
-    # Grounded summary takeaways built strictly from the validated numbers
+    # Grounded summary takeaways built strictly from validated numbers (including duplicate breakdown explanation)
     pct_clean_str = f" ({cleaned_pct:+.1f}%)" if cleaned_pct is not None else ""
     pct_orig_str = f" ({orig_pct:+.1f}%)" if orig_pct is not None else ""
+
+    def _fmt_dup_detail(p: Dict[str, Any]) -> str:
+        if p["normalized_duplicates_additional"] > 0:
+            return f"{p['duplicates_removed']:,} ({p['exact_duplicates_raw']:,} exact + {p['normalized_duplicates_additional']:,} normalized)"
+        return f"{p['duplicates_removed']:,} exact"
+
     summary_insights = [
         f"Original records moved by {orig_delta:+,}{pct_orig_str} ({left_prof['original_records']:,} → {right_prof['original_records']:,}); "
-        f"after removing {left_prof['duplicates_removed']:,} vs. {right_prof['duplicates_removed']:,} duplicates, "
+        f"after removing {_fmt_dup_detail(left_prof)} vs. {_fmt_dup_detail(right_prof)} duplicates, "
         f"cleaned records changed by {cleaned_delta:+,}{pct_clean_str} ({left_prof['cleaned_records']:,} → {right_prof['cleaned_records']:,}).",
         f"Data Quality Score shifted by {quality_delta:+.2f} pts ({left_prof['quality_score']:.1f} → {right_prof['quality_score']:.1f}), "
-        f"with missing values changing by {missing_delta:+,} ({left_prof['missing_values_detected']:,} → {right_prof['missing_values_detected']:,}) "
+        f"with missing values changing by {missing_delta:+,} ({left_prof['missing_values_detected']:,} → {right_prof['missing_values_detected']:,}; "
+        f"remaining after cleaning: {left_prof['missing_after']:,} vs. {right_prof['missing_after']:,}) "
         f"and total hygiene issues changing by {hygiene_delta:+,} ({left_prof['hygiene_issues']:,} → {right_prof['hygiene_issues']:,}).",
         f"Schema overlap is {schema_overlap_pct:.1f}% ({len(common_sorted)} common, {len(added_sorted)} added, {len(removed_sorted)} removed).",
     ]
+    if left_prof["partial_duplicates_detected"] > 0 or right_prof["partial_duplicates_detected"] > 0:
+        summary_insights.append(
+            f"Partial key duplicates (same ID, differing attributes — retained, not deleted): "
+            f"{left_prof['partial_duplicates_detected']:,} in baseline vs. {right_prof['partial_duplicates_detected']:,} in comparison."
+        )
     if numeric_drift:
         top = numeric_drift[0]
         p_str = f" ({top['mean_pct_change']:+.1f}%)" if top["mean_pct_change"] is not None else ""

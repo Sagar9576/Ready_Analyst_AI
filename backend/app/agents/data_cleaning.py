@@ -25,7 +25,7 @@ class DataCleaningAgent(BaseAgent):
 
         summary = (
             f"Reconciled {data['original_records']:,} original rows → {data['cleaned_records']:,} cleaned rows "
-            f"({data['duplicates_removed']:,} duplicates detected and removed; 0 invalid rows deleted). "
+            f"({data['duplicate_explanation']}). "
             f"Detected {data['missing_values_detected']:,} missing cells "
             f"({data['native_missing_cells']:,} native + {data['null_like_tokens_converted']:,} null-like tokens), "
             f"imputed {data['cells_imputed']:,} cells ({data['total_missing_after']:,} remaining). "

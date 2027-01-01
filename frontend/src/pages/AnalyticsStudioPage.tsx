@@ -524,22 +524,42 @@ export const AnalyticsStudioPage: React.FC<AnalyticsStudioPageProps> = ({
                             const lHyg = compareData.left.hygiene_issues ?? lMiss + lDup;
                             const rHyg = compareData.right.hygiene_issues ?? rMiss + rDup;
 
+                            const fmtDupCell = (side: any) => {
+                              const total = side.duplicates_removed ?? side.duplicates ?? 0;
+                              const exact = side.exact_duplicates_raw ?? total;
+                              const norm = side.normalized_duplicates_additional ?? 0;
+                              return norm > 0
+                                ? `${total.toLocaleString()} (${exact.toLocaleString()} exact + ${norm.toLocaleString()} norm.)`
+                                : total.toLocaleString();
+                            };
+
                             return [
                               {
                                 label: 'Original Records',
                                 l: lOrig.toLocaleString(),
                                 r: rOrig.toLocaleString(),
                                 d: fmtDelta(
-                                  compareData.deltas.original_records_delta ?? rOrig - lOrig,
+                                  compareData.deltas.original_records_delta,
                                   compareData.deltas.original_records_pct_change
                                 ),
                               },
                               {
                                 label: 'Duplicates Detected & Removed',
-                                l: lDup.toLocaleString(),
-                                r: rDup.toLocaleString(),
+                                l: fmtDupCell(compareData.left),
+                                r: fmtDupCell(compareData.right),
                                 d: fmtDelta(compareData.deltas.duplicates_delta, compareData.deltas.duplicates_pct_change),
                               },
+                              ...((compareData.left.partial_duplicates_detected ?? 0) > 0 ||
+                              (compareData.right.partial_duplicates_detected ?? 0) > 0
+                                ? [
+                                    {
+                                      label: 'Partial Key Duplicates (Retained)',
+                                      l: (compareData.left.partial_duplicates_detected ?? 0).toLocaleString(),
+                                      r: (compareData.right.partial_duplicates_detected ?? 0).toLocaleString(),
+                                      d: fmtDelta(compareData.deltas.partial_duplicates_delta ?? 0),
+                                    },
+                                  ]
+                                : []),
                               {
                                 label: 'Cleaned Records (Original − Dups)',
                                 l: lClean.toLocaleString(),

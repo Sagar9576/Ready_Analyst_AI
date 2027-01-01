@@ -1,4 +1,4 @@
-"""Strict mathematical verification tests for the Dataset Comparison Report calculation engine."""
+"""Final automated accuracy & reconciliation test suite for the Dataset Comparison Report."""
 
 import io
 import uuid
@@ -6,8 +6,16 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app.database import SessionLocal
 from app.main import app
-from app.services.dataset_metrics import _validate_comparison_report, run_canonical_cleaning
+from app.models import Dataset
+from app.services.dataset_metrics import (
+    QUALITY_FORMULA_TEXT,
+    _validate_comparison_report,
+    compute_quality_score,
+    normalize_missing_and_whitespace,
+    run_canonical_cleaning,
+)
 from app.services.file_processor import load_dataset
 
 client = TestClient(app)
@@ -34,53 +42,48 @@ def _upload_bytes(headers, filename: str, name: str, raw: bytes, content_type: s
     return res.json()
 
 
-def test_comparison_exact_ground_truth_missing_null_like_duplicates_and_deltas():
-    headers = _register("cmp_exact")
+def test_exact_vs_normalized_vs_partial_duplicates_60_plus_3_equals_63():
+    """Verify 60 exact raw duplicates + 3 normalized duplicates = 63 removed + partial duplicates retained."""
+    headers = _register("cmp_63_dups")
 
-    # Dataset A (6 original rows, 3 cols = 18 cells):
-    # Row 0: A1, Delhi, 100
-    # Row 1: A1, " Delhi ", 100   -> duplicate of Row 0 after whitespace strip!
-    # Row 2: A2, "", 200          -> 1 missing (empty string)
-    # Row 3: A2, "N/A", 200       -> 1 missing ("N/A") AND duplicate of Row 2 after null normalization!
-    # Row 4: A3, "nan", 300       -> 1 missing (literal "nan" string — previously skipped by .astype(str) bug!)
-    # Row 5: A4, " - ",           -> 2 missing ("-" token + native NaN)
-    # Ground truth for A:
-    #   original_records = 6
-    #   missing_values_detected = 5 (Row2 city, Row3 city, Row4 city, Row5 city, Row5 amount)
-    #   duplicates_detected == duplicates_removed = 2 (Row1 == Row0, Row3 == Row2)
-    #   cleaned_records = 6 - 2 = 4
-    csv_a = (
-        "id,city,amount\n"
-        "A1,Delhi,100\n"
-        "A1, Delhi ,100\n"
-        "A2,,200\n"
-        "A2,N/A,200\n"
-        "A3,nan,300\n"
-        "A4, - ,\n"
-    ).encode("utf-8")
+    # Build Dataset A:
+    # - 100 unique base rows (ORD-1 .. ORD-100)
+    # - 60 EXACT raw duplicate copies of ORD-1 .. ORD-60
+    # - 3 ADDITIONAL duplicates that differ ONLY by whitespace or null-like placeholders:
+    #     1) ORD-61 with " Delhi " instead of "Delhi"
+    #     2) ORD-62 with "N/A" instead of "" (both normalize to NaN)
+    #     3) ORD-63 with " - " instead of "null" (both normalize to NaN)
+    # - 2 PARTIAL duplicates (same order_id ORD-1 and ORD-2, but DIFFERENT amount -> must NOT be deleted!)
+    rows_a = ["order_id,city,amount,rate,notes"]
+    for i in range(1, 101):
+        if i == 62:
+            rows_a.append(f"ORD-{i},,{100 + i},0.00014,ok")
+        elif i == 63:
+            rows_a.append(f"ORD-{i},null,{100 + i},0.00014,ok")
+        else:
+            rows_a.append(f"ORD-{i},Delhi,{100 + i},0.00014,ok")
 
-    # Dataset B (5 original rows, 4 cols = 20 cells):
-    # Row 0: B1, Mumbai, 500, Retail
-    # Row 1: B1, Mumbai, 500, Retail  -> exact duplicate #1
-    # Row 2: B2, "none", 600, Online  -> 1 missing ("none")
-    # Row 3: B3, Pune, 700, "?"       -> 1 missing ("?")
-    # Row 4: B4, Goa, 800, "   "      -> 1 missing (whitespace-only)
-    # Ground truth for B:
-    #   original_records = 5
-    #   missing_values_detected = 3
-    #   duplicates_detected == duplicates_removed = 1
-    #   cleaned_records = 5 - 1 = 4
-    csv_b = (
-        "id,city,amount,channel\n"
-        "B1,Mumbai,500,Retail\n"
-        "B1,Mumbai,500,Retail\n"
-        "B2,none,600,Online\n"
-        "B3,Pune,700,?\n"
-        "B4,Goa,800,   \n"
-    ).encode("utf-8")
+    # 60 exact raw duplicates
+    for i in range(1, 61):
+        rows_a.append(f"ORD-{i},Delhi,{100 + i},0.00014,ok")
 
-    up_a = _upload_bytes(headers, "ds_a.csv", "Dataset A", csv_a)
-    up_b = _upload_bytes(headers, "ds_b.csv", "Dataset B", csv_b)
+    # 3 normalized-only duplicates (NOT exact raw duplicates in CSV, BECOME exact duplicates after normalization)
+    rows_a.append("ORD-61, Delhi ,161,0.00014,ok")
+    rows_a.append("ORD-62,missing,162,0.00014,ok")
+    rows_a.append("ORD-63, - ,163,0.00014,ok")
+
+    # 2 partial duplicates (same order_id, different amount -> retained)
+    rows_a.append("ORD-1,Mumbai,999,0.00014,revised")
+    rows_a.append("ORD-2,Pune,888,0.00014,revised")
+
+    # Dataset B (40 unique rows, rate = 0.00026 for unrounded mean-shift verification, 0 duplicates, 2 missing notes)
+    rows_b = ["order_id,city,amount,rate,notes"]
+    for i in range(1, 41):
+        note = "?" if i <= 2 else "verified"
+        rows_b.append(f"ORD-{i},Bengaluru,{200 + i},0.00026,{note}")
+
+    up_a = _upload_bytes(headers, "sixty_three_a.csv", "Dataset 63-Dups", "\n".join(rows_a).encode("utf-8"))
+    up_b = _upload_bytes(headers, "clean_b.csv", "Dataset Clean B", "\n".join(rows_b).encode("utf-8"))
 
     res = client.get(
         f"/api/analyses/compare/sessions?left_id={up_a['analysis_id']}&right_id={up_b['analysis_id']}",
@@ -88,56 +91,71 @@ def test_comparison_exact_ground_truth_missing_null_like_duplicates_and_deltas()
     )
     assert res.status_code == 200, res.text
     body = res.json()
+    L, R, D = body["left"], body["right"], body["deltas"]
 
-    L = body["left"]
-    R = body["right"]
-    D = body["deltas"]
+    # 1 & 2. Exact vs Normalized vs Partial duplicates
+    assert L["original_records"] == 165  # 100 + 60 + 3 + 2
+    assert L["exact_duplicates_raw"] == 60
+    assert L["normalized_duplicates_additional"] == 3
+    assert L["duplicates_detected"] == 63
+    assert L["duplicates_removed"] == 63
+    assert L["partial_duplicates_detected"] == 2
+    assert L["partial_duplicate_key_column"] == "order_id"
+    assert L["cleaned_records"] == 102  # 165 - 63 (the 2 partial duplicates are preserved!)
+    assert "60 exact raw duplicate" in L["duplicate_explanation"]
+    assert "3 additional duplicate" in L["duplicate_explanation"]
+    assert "63" in L["duplicate_explanation"]
 
-    # Exact Dataset A verification
-    assert L["original_records"] == 6
-    assert L["duplicates_detected"] == 2
-    assert L["duplicates_removed"] == 2
-    assert L["cleaned_records"] == 4
-    assert L["original_records"] - L["duplicates_removed"] == L["cleaned_records"]
-    assert L["missing_values_detected"] == 5
-    assert L["native_missing_cells"] + L["null_like_tokens_converted"] == 5
-    assert L["hygiene_issues"] == 7  # 5 missing + 2 duplicates
+    # 3 & 4. Missing values detected & remaining after cleaning match actual cleaned CSV on disk
+    assert L["missing_values_detected"] == 4  # ORD-62 orig+dup (2) + ORD-63 orig+dup (2)
+    assert R["missing_values_detected"] == 2  # 2 '?' null-like tokens
+    assert L["cleaned_file_matches_disk"] is True
+    assert R["cleaned_file_matches_disk"] is True
 
-    # Exact Dataset B verification
-    assert R["original_records"] == 5
-    assert R["duplicates_detected"] == 1
-    assert R["duplicates_removed"] == 1
-    assert R["cleaned_records"] == 4
-    assert R["original_records"] - R["duplicates_removed"] == R["cleaned_records"]
-    assert R["missing_values_detected"] == 3
-    assert R["native_missing_cells"] + R["null_like_tokens_converted"] == 3
-    assert R["hygiene_issues"] == 4  # 3 missing + 1 duplicate
+    db = SessionLocal()
+    try:
+        ds_a = db.query(Dataset).filter(Dataset.id == up_a["dataset"]["id"]).first()
+        ds_b = db.query(Dataset).filter(Dataset.id == up_b["dataset"]["id"]).first()
+        clean_a_df = load_dataset(ds_a.cleaned_path, "csv")
+        clean_b_df = load_dataset(ds_b.cleaned_path, "csv")
+        norm_clean_a, _ = normalize_missing_and_whitespace(clean_a_df)
+        norm_clean_b, _ = normalize_missing_and_whitespace(clean_b_df)
+        assert len(clean_a_df) == L["cleaned_records"] == 102
+        assert int(norm_clean_a.isna().sum().sum()) == L["missing_after"]
+        assert len(clean_b_df) == R["cleaned_records"] == 40
+        assert int(norm_clean_b.isna().sum().sum()) == R["missing_after"]
+    finally:
+        db.close()
 
-    # Exact Deltas & % Changes verification
-    assert D["original_records_delta"] == -1
-    assert D["cleaned_records_delta"] == 0 and D["rows_delta"] == 0
-    assert D["rows_pct_change"] == 0.0
-    assert D["duplicates_delta"] == -1
-    assert D["duplicates_pct_change"] == -50.0
-    assert D["missing_delta"] == -2
-    assert D["missing_pct_change"] == -40.0
-    assert D["hygiene_issues_delta"] == -3
-    assert D["columns_delta"] == 1
+    # 5. Quality score matches exact documented formula
+    assert L["quality_formula"] == QUALITY_FORMULA_TEXT
+    assert L["quality_score"] == compute_quality_score(L["missing_percent"], L["duplicate_percent"], L["outlier_percent"])
+    assert R["quality_score"] == compute_quality_score(R["missing_percent"], R["duplicate_percent"], R["outlier_percent"])
 
-    # Chart series match KPI/Table numbers identically
+    # 6. Unrounded mean shift verification (0.00014 -> 0.00026 = +85.71%, NOT +200.0% from pre-rounded 4-decimal means!)
+    rate_drift = next(item for item in body["numeric_drift"] if item["column"] == "rate")
+    assert abs(rate_drift["left_mean_exact"] - 0.00014) < 1e-12
+    assert abs(rate_drift["right_mean_exact"] - 0.00026) < 1e-12
+    assert rate_drift["mean_pct_change"] == 85.71
+
+    # 7. Identical numbers across KPIs, table, chart_series, and summary_insights
     rec_chart = {item["metric"]: item for item in body["chart_series"]["records"]}
-    assert rec_chart["Original"] == {"metric": "Original", "Baseline": 6, "Comparison": 5}
-    assert rec_chart["Duplicates"] == {"metric": "Duplicates", "Baseline": 2, "Comparison": 1}
-    assert rec_chart["Cleaned"] == {"metric": "Cleaned", "Baseline": 4, "Comparison": 4}
+    assert rec_chart["Original"]["Baseline"] == L["original_records"] == 165
+    assert rec_chart["Duplicates"]["Baseline"] == L["duplicates_removed"] == 63
+    assert rec_chart["Cleaned"]["Baseline"] == L["cleaned_records"] == 102
+    assert rec_chart["Original"]["Comparison"] == R["original_records"] == 40
+    assert rec_chart["Duplicates"]["Comparison"] == R["duplicates_removed"] == 0
+    assert rec_chart["Cleaned"]["Comparison"] == R["cleaned_records"] == 40
+    assert "63 (60 exact + 3 normalized)" in body["summary_insights"][0]
 
-    # Automated validation checks passed & verified from disk
+    # 8. All automated reconciliation checks passed
     assert body["validation"]["passed"] is True
     assert body["validation"]["source_of_truth_verified"] is True
     assert all(c["passed"] for c in body["validation"]["checks"])
 
 
 def test_comparison_with_real_uploaded_datasets_from_storage():
-    """Verify every comparison report metric against independent pandas calculation on real uploaded datasets."""
+    """End-to-end reconciliation on real uploaded datasets verifying raw & cleaned disk files."""
     uploads = Path(__file__).resolve().parent.parent / "storage" / "uploads"
     sales_file = uploads / "955b9172-eebe-42ba-b188-449d506820b7_autoanalyst_ai_test_sales_dataset.csv"
     hr_file = uploads / "e1d213a9-618f-4928-b2d4-7812ec8c74b5_hr_dataset.csv"
@@ -156,23 +174,23 @@ def test_comparison_with_real_uploaded_datasets_from_storage():
     assert res.status_code == 200, res.text
     report = res.json()
 
-    # Independently recompute from the actual files on disk
+    # Independently recompute from disk
     df_l_raw = load_dataset(str(sales_file), "csv")
     df_r_raw = load_dataset(str(hr_file), "csv")
     _, m_l = run_canonical_cleaning(df_l_raw)
     _, m_r = run_canonical_cleaning(df_r_raw)
 
     assert report["left"]["original_records"] == m_l["original_records"]
-    assert report["left"]["duplicates_detected"] == m_l["duplicates_detected"]
-    assert report["left"]["duplicates_removed"] == m_l["duplicates_removed"]
+    assert report["left"]["exact_duplicates_raw"] + report["left"]["normalized_duplicates_additional"] == m_l["duplicates_removed"]
     assert report["left"]["cleaned_records"] == m_l["cleaned_records"]
     assert report["left"]["missing_values_detected"] == m_l["missing_values_detected"]
+    assert report["left"]["cleaned_file_matches_disk"] is True
 
     assert report["right"]["original_records"] == m_r["original_records"]
-    assert report["right"]["duplicates_detected"] == m_r["duplicates_detected"]
-    assert report["right"]["duplicates_removed"] == m_r["duplicates_removed"]
+    assert report["right"]["exact_duplicates_raw"] + report["right"]["normalized_duplicates_additional"] == m_r["duplicates_removed"]
     assert report["right"]["cleaned_records"] == m_r["cleaned_records"]
     assert report["right"]["missing_values_detected"] == m_r["missing_values_detected"]
+    assert report["right"]["cleaned_file_matches_disk"] is True
 
     assert report["deltas"]["rows_delta"] == m_r["cleaned_records"] - m_l["cleaned_records"]
     assert report["deltas"]["missing_delta"] == m_r["missing_values_detected"] - m_l["missing_values_detected"]
@@ -182,11 +200,13 @@ def test_comparison_with_real_uploaded_datasets_from_storage():
 
 
 def test_validation_guard_catches_inconsistent_report():
-    """Automated consistency checks must reject any report where cleaned != original - duplicates."""
+    """Automated consistency checks must reject any report with broken reconciliation or quality formula."""
     bad_report = {
         "left": {
             "source_verified_from_disk": True,
             "original_records": 100,
+            "exact_duplicates_raw": 4,
+            "normalized_duplicates_additional": 1,
             "duplicates_detected": 5,
             "duplicates_removed": 5,
             "cleaned_records": 99,  # WRONG! Should be 95
@@ -194,12 +214,17 @@ def test_validation_guard_catches_inconsistent_report():
             "native_missing_cells": 2,
             "null_like_tokens_converted": 1,
             "missing_values_detected": 3,
+            "missing_percent": 1.0,
+            "duplicate_percent": 5.0,
+            "outlier_percent": 0.0,
             "hygiene_issues": 8,
-            "quality_score": 90.0,
+            "quality_score": 90.7,
         },
         "right": {
             "source_verified_from_disk": True,
             "original_records": 100,
+            "exact_duplicates_raw": 0,
+            "normalized_duplicates_additional": 0,
             "duplicates_detected": 0,
             "duplicates_removed": 0,
             "cleaned_records": 100,
@@ -207,6 +232,9 @@ def test_validation_guard_catches_inconsistent_report():
             "native_missing_cells": 0,
             "null_like_tokens_converted": 0,
             "missing_values_detected": 0,
+            "missing_percent": 0.0,
+            "duplicate_percent": 0.0,
+            "outlier_percent": 0.0,
             "hygiene_issues": 0,
             "quality_score": 100.0,
         },
@@ -218,7 +246,7 @@ def test_validation_guard_catches_inconsistent_report():
             "missing_delta": -3,
             "duplicates_delta": -5,
             "hygiene_issues_delta": -8,
-            "quality_score_delta": 10.0,
+            "quality_score_delta": 9.3,
         },
         "schema_diff": {"common_columns": ["a", "b", "c"], "added_in_right": [], "removed_from_left": []},
     }
