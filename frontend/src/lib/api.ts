@@ -294,4 +294,25 @@ export const api = {
     const blob = await res.blob();
     return URL.createObjectURL(blob);
   },
+
+  // Workspace Project History, Comparison & Chat Management
+  renameAnalysis: (analysisId: string, name: string) =>
+    request<{ id: string; dataset_id: string; dataset_name: string }>(`/analyses/${analysisId}/rename`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    }),
+
+  duplicateAnalysis: (analysisId: string) =>
+    request<{ id: string; source_id: string; status: string }>(`/analyses/${analysisId}/duplicate`, {
+      method: 'POST',
+    }),
+
+  compareAnalyses: (leftId: string, rightId: string) =>
+    request<any>(`/analyses/compare/sessions?left_id=${encodeURIComponent(leftId)}&right_id=${encodeURIComponent(rightId)}`),
+
+  clearChatHistory: (analysisId: string) =>
+    request<{ status: string; deleted: number }>(`/chat/${analysisId}`, {
+      method: 'DELETE',
+    }),
 };

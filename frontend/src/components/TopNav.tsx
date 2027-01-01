@@ -34,6 +34,7 @@ const TAB_LABELS: Record<NavTab, string> = {
   agents: 'AI Analysis Pipeline',
   powerbi: 'Dashboards Studio',
   bi: 'BI / MIS Studio',
+  studio: 'Analytics Studio',
   explorer: 'Data Explorer',
   reports: 'Reports & Exports',
   automation: 'Automation',

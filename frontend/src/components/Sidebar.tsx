@@ -29,6 +29,7 @@ export type NavTab =
   | 'agents'
   | 'powerbi'
   | 'bi'
+  | 'studio'
   | 'explorer'
   | 'reports'
   | 'automation'
@@ -74,6 +75,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'powerbi', label: 'Dashboards', icon: PieChart },
       { id: 'bi', label: 'BI / MIS Studio', icon: Table2, profiles: ['professional', 'executive'] },
+      { id: 'studio', label: 'Analytics Studio', icon: BarChart3 },
       { id: 'explorer', label: 'Data Explorer', icon: Database, profiles: ['beginner', 'professional'] },
       { id: 'reports', label: 'Reports', icon: FileSpreadsheet },
       { id: 'automation', label: 'Automation', icon: Clock, profiles: ['professional', 'executive'] },
