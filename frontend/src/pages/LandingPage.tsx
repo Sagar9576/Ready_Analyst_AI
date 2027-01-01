@@ -403,6 +403,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const domainCardRef = useRef<HTMLDivElement>(null);
   const agentPulseRef = useRef<HTMLDivElement>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
+  const chatMountedRef = useRef(false);
 
   // Scroll chapter state (scroll progress bar updated via GPU ref — zero React re-renders on scroll!)
   const [activeChapter, setActiveChapter] = useState(0);
@@ -716,8 +718,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     }, 450);
   };
 
+  // Always start at the top of the landing page on initial load / reload
   useEffect(() => {
-    chatBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (typeof window === 'undefined') return;
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, []);
+
+  useEffect(() => {
+    if (!chatMountedRef.current) {
+      chatMountedRef.current = true;
+      return;
+    }
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+    }
   }, [messages, isThinking]);
 
   const scrollToChapter = (id: string) => {
@@ -1568,7 +1585,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <span className="text-[11px] font-mono text-[#C7D8C5] shrink-0">242 audited records</span>
             </div>
 
-            <div className="p-4 sm:p-5 space-y-4 max-h-[430px] overflow-y-auto bg-[#FDFDFC]">
+            <div ref={chatContainerRef} className="p-4 sm:p-5 space-y-4 max-h-[430px] overflow-y-auto bg-[#FDFDFC]">
               {messages.map((m) => (
                 <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                   {m.role === 'user' ? (
