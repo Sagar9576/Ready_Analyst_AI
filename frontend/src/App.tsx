@@ -16,6 +16,7 @@ import {
   getRefreshToken,
   getTokenExpiryMs,
   hasActiveSession,
+  isPageReload,
   storeAuthTokens,
   subscribeToLogout,
 } from './lib/api';
@@ -282,23 +283,47 @@ function AppContent() {
     setActiveAnalysis(null);
   }, []);
 
-  // Restore session ONLY if this tab/browser session is actively signed in (never silently after tab/browser close)
+  // Centralized session termination: revokes backend tokens/cookies, clears state, syncs tabs, redirects to /login
+  const terminateSessionAndRedirect = useCallback(
+    (shouldBroadcast = true) => {
+      const refresh = getRefreshToken();
+      api.logout(refresh).catch(() => {});
+      clearClientSessionState();
+      if (shouldBroadcast) {
+        broadcastLogout();
+      }
+      navigate(PUBLIC_ROUTES.LOGIN, { replace: true });
+    },
+    [clearClientSessionState, navigate]
+  );
+
+  // Startup / Reload Logout Check:
+  // - If browser navigation type is 'reload', ALWAYS terminate session (including HttpOnly cookies) and require login.
+  // - Never silently restore sessions after reload, tab close, or browser close.
   useEffect(() => {
-    if (!hasActiveSession()) {
-      clearAuthTokens();
+    const reloaded = isPageReload();
+    if (reloaded || !hasActiveSession()) {
+      clearClientSessionState();
+      if (reloaded || location.pathname.startsWith('/app')) {
+        api.logout().catch(() => {});
+      }
+      if (reloaded && location.pathname.startsWith('/app')) {
+        navigate(PUBLIC_ROUTES.LOGIN, { replace: true });
+      }
       setAuthChecked(true);
       return;
     }
+
     const token = getAccessToken();
     const refresh = getRefreshToken();
-    const restoreSession = async () => {
+    const verifyInMemorySession = async () => {
       if (token) {
         try {
           const u = await api.me();
           setUser(u);
           return;
         } catch {
-          // Access token expired or revoked — attempt silent refresh within this active tab
+          // Access token expired or revoked
         }
       }
       if (refresh) {
@@ -311,10 +336,26 @@ function AppContent() {
           // Refresh token invalid or expired
         }
       }
-      clearAuthTokens();
+      clearClientSessionState();
     };
-    restoreSession().finally(() => setAuthChecked(true));
+    verifyInMemorySession().finally(() => setAuthChecked(true));
+    // Run strictly once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Browser Back Button Logout while inside authenticated workspace:
+  // Internal sidebar/button navigation uses history.pushState (never fires popstate),
+  // whereas clicking browser Back/Forward fires popstate -> immediately logs out & redirects to /login.
+  useEffect(() => {
+    if (!user) return;
+    const onPopState = () => {
+      terminateSessionAndRedirect(true);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, [terminateSessionAndRedirect, user]);
 
   // Multi-tab logout synchronization: logging out in one tab immediately logs out all other open tabs
   useEffect(() => {
@@ -326,7 +367,7 @@ function AppContent() {
     });
   }, [clearClientSessionState, location.pathname, navigate]);
 
-  // Browser lifecycle guard (pagehide / pageshow): prevent bfcache Back-button leaks after logout
+  // Browser lifecycle guard (pagehide / pageshow): prevent bfcache Back/Forward leaks after logout
   useEffect(() => {
     const onPageHide = () => {
       if (!hasActiveSession()) {
@@ -355,18 +396,10 @@ function AppContent() {
   // Automatic logout when the JWT session expires (timer + visibilitychange check)
   useEffect(() => {
     if (!user) return;
-    const expireNow = () => {
-      const refresh = getRefreshToken();
-      api.logout(refresh).catch(() => {});
-      clearClientSessionState();
-      broadcastLogout();
-      navigate(PUBLIC_ROUTES.LOGIN, { replace: true });
-    };
-
     const checkExpiry = () => {
       const expMs = getTokenExpiryMs(getAccessToken());
       if (expMs !== null && Date.now() >= expMs) {
-        expireNow();
+        terminateSessionAndRedirect(true);
       }
     };
 
@@ -375,10 +408,9 @@ function AppContent() {
     if (expMs !== null) {
       const remaining = expMs - Date.now();
       if (remaining <= 0) {
-        expireNow();
+        terminateSessionAndRedirect(true);
         return;
       }
-      // Cap setTimeout delay safely under 32-bit signed int limit
       timeoutId = window.setTimeout(checkExpiry, Math.min(remaining + 250, 2_147_000_000));
     }
 
@@ -392,7 +424,7 @@ function AppContent() {
       if (timeoutId !== undefined) window.clearTimeout(timeoutId);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [clearClientSessionState, navigate, user]);
+  }, [terminateSessionAndRedirect, user]);
 
   const loadAnalyses = useCallback(async () => {
     if (!user) return;
@@ -447,22 +479,8 @@ function AppContent() {
   );
 
   const handleLogout = useCallback(async () => {
-    const token = getAccessToken();
-    const refresh = getRefreshToken();
-    if (token || refresh) {
-      await api.logout(refresh).catch(() => {});
-    }
-    clearAuthTokens();
-    broadcastLogout();
-    // Navigate away from /app/* first so the protected route guard doesn't intercept logout to /login
-    navigate(PUBLIC_ROUTES.LANDING, { replace: true });
-    setTimeout(() => {
-      setUser(null);
-      setAnalyses([]);
-      setActiveAnalysisId(null);
-      setActiveAnalysis(null);
-    }, 0);
-  }, [navigate]);
+    terminateSessionAndRedirect(true);
+  }, [terminateSessionAndRedirect]);
 
   const handleUploaded = useCallback(
     (newAnalysisId: string) => {

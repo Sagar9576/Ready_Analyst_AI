@@ -13,6 +13,11 @@ export const SESSION_ACTIVE_KEY = 'ra_session_active';
 const AUTH_SYNC_CHANNEL = 'ra_auth_sync';
 const LOGOUT_EVENT_KEY = 'ra_logout_event';
 
+// Strict in-memory token store: never persisted to localStorage or sessionStorage,
+// so page reload, tab close, or browser close immediately terminates client auth state.
+let memoryAccessToken: string | null = null;
+let memoryRefreshToken: string | null = null;
+
 function safeSessionStorage(): Storage | null {
   try {
     return typeof window !== 'undefined' ? window.sessionStorage : null;
@@ -29,30 +34,49 @@ function safeLocalStorage(): Storage | null {
   }
 }
 
+export function isPageReload(): boolean {
+  if (typeof window === 'undefined' || typeof performance === 'undefined') return false;
+  try {
+    if (typeof performance.getEntriesByType === 'function') {
+      const entries = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+      if (entries && entries.length > 0 && entries[0]?.type) {
+        return entries[0].type === 'reload';
+      }
+    }
+    const legacyNav = (performance as unknown as { navigation?: { type?: number } }).navigation;
+    if (legacyNav && typeof legacyNav.type === 'number') {
+      return legacyNav.type === 1;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
 export function getAccessToken(): string | null {
-  return safeSessionStorage()?.getItem(ACCESS_TOKEN_KEY) || null;
+  return memoryAccessToken;
 }
 
 export function getRefreshToken(): string | null {
-  return safeSessionStorage()?.getItem(REFRESH_TOKEN_KEY) || null;
+  return memoryRefreshToken;
 }
 
 export function hasActiveSession(): boolean {
-  const ss = safeSessionStorage();
-  if (!ss) return false;
-  return ss.getItem(SESSION_ACTIVE_KEY) === '1' && Boolean(ss.getItem(ACCESS_TOKEN_KEY) || ss.getItem(REFRESH_TOKEN_KEY));
+  return Boolean(memoryAccessToken || memoryRefreshToken);
 }
 
 export function storeAuthTokens(accessToken: string, refreshToken?: string | null): void {
+  memoryAccessToken = accessToken;
+  if (refreshToken !== undefined) {
+    memoryRefreshToken = refreshToken || null;
+  }
+  // Never store authentication tokens in browser persistent or session storage
   const ss = safeSessionStorage();
   if (ss) {
-    ss.setItem(ACCESS_TOKEN_KEY, accessToken);
-    if (refreshToken) {
-      ss.setItem(REFRESH_TOKEN_KEY, refreshToken);
-    }
-    ss.setItem(SESSION_ACTIVE_KEY, '1');
+    ss.removeItem(ACCESS_TOKEN_KEY);
+    ss.removeItem(REFRESH_TOKEN_KEY);
+    ss.removeItem(SESSION_ACTIVE_KEY);
   }
-  // Never leave auth tokens in persistent localStorage
   const ls = safeLocalStorage();
   if (ls) {
     ls.removeItem(ACCESS_TOKEN_KEY);
@@ -61,6 +85,8 @@ export function storeAuthTokens(accessToken: string, refreshToken?: string | nul
 }
 
 export function clearAuthTokens(): void {
+  memoryAccessToken = null;
+  memoryRefreshToken = null;
   const ss = safeSessionStorage();
   if (ss) {
     ss.removeItem(ACCESS_TOKEN_KEY);

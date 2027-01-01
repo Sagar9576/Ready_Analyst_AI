@@ -152,8 +152,8 @@ def logout(
     payload: Optional[LogoutRequest] = Body(default=None),
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(get_current_user),
 ):
+    """Revoke any active access/refresh tokens (header, body, or cookies) and always clear HttpOnly cookies."""
     access_tok = (credentials.credentials if credentials and credentials.credentials else None) or request.cookies.get(
         ACCESS_COOKIE_NAME
     )

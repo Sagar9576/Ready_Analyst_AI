@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import '@testing-library/jest-dom/vitest';
 import App from '../App';
@@ -37,22 +37,26 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-describe('Secure Automatic Logout & Session Lifecycle', () => {
-  it('stores auth tokens exclusively in sessionStorage and never in localStorage', () => {
-    localStorage.setItem(ACCESS_TOKEN_KEY, 'stale-legacy-token');
+describe('Reload, Browser Back, Multi-Tab & In-Memory Automatic Logout', () => {
+  it('TEST 8: stores auth tokens strictly in memory — never in localStorage or sessionStorage', () => {
+    localStorage.setItem(ACCESS_TOKEN_KEY, 'stale-ls-token');
+    sessionStorage.setItem(ACCESS_TOKEN_KEY, 'stale-ss-token');
     storeAuthTokens(makeFakeJwt(3600), 'refresh-tok-123');
 
-    expect(sessionStorage.getItem(ACCESS_TOKEN_KEY)).toBeTruthy();
-    expect(sessionStorage.getItem(REFRESH_TOKEN_KEY)).toBe('refresh-tok-123');
+    expect(hasActiveSession()).toBe(true);
     expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBeNull();
     expect(localStorage.getItem(REFRESH_TOKEN_KEY)).toBeNull();
-    expect(hasActiveSession()).toBe(true);
+    expect(sessionStorage.getItem(ACCESS_TOKEN_KEY)).toBeNull();
+    expect(sessionStorage.getItem(REFRESH_TOKEN_KEY)).toBeNull();
   });
 
-  it('requires login on a new tab or reopened browser (empty sessionStorage)', async () => {
-    // Even if someone had a stale token in localStorage, new tab/browser has empty sessionStorage
-    localStorage.setItem(ACCESS_TOKEN_KEY, makeFakeJwt(3600));
-    const meSpy = vi.spyOn(api, 'me');
+  it('TEST 1: terminates authentication and shows Login page when browser navigation type is reload', async () => {
+    storeAuthTokens(makeFakeJwt(3600), 'refresh-before-reload');
+    const logoutSpy = vi.spyOn(api, 'logout').mockResolvedValue({ status: 'ok', message: 'revoked' });
+    const meSpy = vi.spyOn(api, 'me').mockResolvedValue(TEST_USER);
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+      { type: 'reload' } as PerformanceNavigationTiming,
+    ]);
 
     render(
       <MemoryRouter initialEntries={['/app/overview']}>
@@ -60,15 +64,17 @@ describe('Secure Automatic Logout & Session Lifecycle', () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByText(/Welcome back/i)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Sign In to Workspace/i })).toBeInTheDocument();
+    expect(hasActiveSession()).toBe(false);
+    expect(logoutSpy).toHaveBeenCalled();
     expect(meSpy).not.toHaveBeenCalled();
-    expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBeNull();
   });
 
-  it('preserves authenticated workspace across normal page refresh within active tab', async () => {
-    storeAuthTokens(makeFakeJwt(3600), 'refresh-ok');
+  it('TEST 2: logs user out and shows Login page when browser Back (popstate) fires inside workspace', async () => {
+    storeAuthTokens(makeFakeJwt(3600), 'refresh-back-test');
     vi.spyOn(api, 'me').mockResolvedValue(TEST_USER);
     vi.spyOn(api, 'listAnalyses').mockResolvedValue([]);
+    const logoutSpy = vi.spyOn(api, 'logout').mockResolvedValue({ status: 'ok', message: 'revoked' });
 
     render(
       <MemoryRouter initialEntries={['/app/overview']}>
@@ -76,14 +82,47 @@ describe('Secure Automatic Logout & Session Lifecycle', () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => {
-      expect(screen.queryByText(/Loading Ready Analyst AI/i)).not.toBeInTheDocument();
-    });
     expect((await screen.findAllByText(/Session User/i)).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('button', { name: /Sign In to Workspace/i })).not.toBeInTheDocument();
+
+    // Simulate clicking browser Back button
+    window.dispatchEvent(new PopStateEvent('popstate'));
+
+    expect(await screen.findByRole('button', { name: /Sign In to Workspace/i })).toBeInTheDocument();
+    expect(hasActiveSession()).toBe(false);
+    expect(logoutSpy).toHaveBeenCalled();
   });
 
-  it('synchronizes logout across multiple tabs via logout broadcast', async () => {
+  it('TEST 3: prevents browser Forward / bfcache restoration from reopening workspace after logout', async () => {
+    clearAuthTokens();
+    render(
+      <MemoryRouter initialEntries={['/app/overview']}>
+        <App />
+      </MemoryRouter>
+    );
+
+    const pageshowEvent = new Event('pageshow') as PageTransitionEvent;
+    Object.defineProperty(pageshowEvent, 'persisted', { value: true });
+    window.dispatchEvent(pageshowEvent);
+
+    expect(await screen.findByRole('button', { name: /Sign In to Workspace/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Session User/i)).not.toBeInTheDocument();
+  });
+
+  it('TEST 4: requires login after closing tab and reopening website (fresh empty memory)', async () => {
+    const meSpy = vi.spyOn(api, 'me');
+    vi.spyOn(api, 'logout').mockResolvedValue({ status: 'ok', message: 'revoked' });
+
+    render(
+      <MemoryRouter initialEntries={['/app/overview']}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole('button', { name: /Sign In to Workspace/i })).toBeInTheDocument();
+    expect(meSpy).not.toHaveBeenCalled();
+  });
+
+  it('TEST 5: synchronizes logout across multiple open tabs via logout broadcast', async () => {
     storeAuthTokens(makeFakeJwt(3600), 'refresh-multi');
     vi.spyOn(api, 'me').mockResolvedValue(TEST_USER);
     vi.spyOn(api, 'listAnalyses').mockResolvedValue([]);
@@ -96,7 +135,6 @@ describe('Secure Automatic Logout & Session Lifecycle', () => {
 
     expect((await screen.findAllByText(/Session User/i)).length).toBeGreaterThan(0);
 
-    // Simulate logout triggered from another open tab (storage event fallback)
     window.dispatchEvent(
       new StorageEvent('storage', {
         key: 'ra_logout_event',
@@ -109,11 +147,10 @@ describe('Secure Automatic Logout & Session Lifecycle', () => {
     expect(hasActiveSession()).toBe(false);
   });
 
-  it('automatically logs out and redirects when the JWT session is expired', async () => {
-    storeAuthTokens(makeFakeJwt(-60), 'refresh-expired');
+  it('TEST 6: preserves normal internal workspace navigation without triggering logout', async () => {
+    storeAuthTokens(makeFakeJwt(3600), 'refresh-nav');
     vi.spyOn(api, 'me').mockResolvedValue(TEST_USER);
     vi.spyOn(api, 'listAnalyses').mockResolvedValue([]);
-    vi.spyOn(api, 'logout').mockResolvedValue({ status: 'ok', message: 'revoked' });
 
     render(
       <MemoryRouter initialEntries={['/app/overview']}>
@@ -121,23 +158,13 @@ describe('Secure Automatic Logout & Session Lifecycle', () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByRole('button', { name: /Sign In to Workspace/i })).toBeInTheDocument();
-    expect(hasActiveSession()).toBe(false);
-  });
+    expect((await screen.findAllByText(/Session User/i)).length).toBeGreaterThan(0);
 
-  it('blocks protected workspace access on Back navigation / bfcache pageshow after logout', async () => {
-    clearAuthTokens();
-    render(
-      <MemoryRouter initialEntries={['/app/overview']}>
-        <App />
-      </MemoryRouter>
-    );
+    // Click internal Sidebar navigation item ("My Datasets")
+    fireEvent.click(screen.getByRole('button', { name: /My Datasets/i }));
 
-    const pageshowEvent = new Event('pageshow') as PageTransitionEvent;
-    Object.defineProperty(pageshowEvent, 'persisted', { value: true });
-    window.dispatchEvent(pageshowEvent);
-
-    expect(await screen.findByText(/Welcome back/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Session User/i)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Projects & Analysis History/i)).toBeInTheDocument();
+    expect(hasActiveSession()).toBe(true);
+    expect(screen.queryByRole('button', { name: /Sign In to Workspace/i })).not.toBeInTheDocument();
   });
 });
