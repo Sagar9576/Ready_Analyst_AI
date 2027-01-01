@@ -10,6 +10,7 @@ from app.database import get_db
 from app.models import (
     AlertRecord,
     AnalysisRun,
+    CleaningSession,
     Dashboard,
     DashboardVersion,
     DataRelationship,
@@ -366,6 +367,21 @@ def delete_dataset(
     for p in (dataset.original_path, dataset.cleaned_path, dataset.transformed_path):
         if p:
             Path(p).unlink(missing_ok=True)
+
+    # Clean up manual cleaning sessions & snapshot files for this dataset
+    cleaning_sessions = (
+        db.query(CleaningSession)
+        .filter(CleaningSession.dataset_id == dataset.id, CleaningSession.user_id == current_user.id)
+        .all()
+    )
+    for cs in cleaning_sessions:
+        if cs.working_path:
+            Path(cs.working_path).unlink(missing_ok=True)
+        for op_entry in (cs.operations or []):
+            sp = op_entry.get("snapshot_path") if isinstance(op_entry, dict) else None
+            if sp:
+                Path(sp).unlink(missing_ok=True)
+        db.delete(cs)
 
     db.delete(dataset)
     db.commit()

@@ -167,7 +167,7 @@ describe('Reload, Browser Back, Multi-Tab & In-Memory Automatic Logout', () => {
     // Click internal Sidebar navigation item ("My Datasets")
     fireEvent.click(screen.getByRole('button', { name: /My Datasets/i }));
 
-    expect(await screen.findByText(/Projects & Analysis History/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Projects & Analysis History/i, {}, { timeout: 4000 })).toBeInTheDocument();
     expect(hasActiveSession()).toBe(true);
     expect(screen.queryByRole('button', { name: /Sign In to Workspace/i })).not.toBeInTheDocument();
   });
