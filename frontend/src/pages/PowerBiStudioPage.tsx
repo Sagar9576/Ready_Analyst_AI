@@ -774,6 +774,37 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
     [catCols]
   );
 
+  const toggleCatFilter = useCallback((col: string, val: string) => {
+    setCatFilters((prev) => {
+      const current = prev[col] || [];
+      const next = current.includes(val) ? current.filter((x) => x !== val) : [...current, val];
+      const copy = { ...prev };
+      if (next.length === 0) delete copy[col];
+      else copy[col] = next;
+      return copy;
+    });
+  }, []);
+
+  const handleSetSingleCatFilter = useCallback((col: string, val: string) => {
+    setCatFilters((prev) => {
+      const copy = { ...prev };
+      if (!val) {
+        delete copy[col];
+      } else {
+        copy[col] = [val];
+      }
+      return copy;
+    });
+  }, []);
+
+  const handleResetFilters = useCallback(() => {
+    setSelectedMonth('');
+    setCatFilters({});
+    setBreadcrumbs([]);
+    setNumMin('');
+    setNumMax('');
+  }, []);
+
   if (!analysis || analysis.status !== 'completed') {
     return (
       <div className="card-surface p-8 text-center text-sm text-slate-500">
@@ -894,37 +925,6 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
     setBreadcrumbs((prev) => prev.slice(0, -1));
     setVisuals((prev) => prev.map((v) => ({ ...v, dimension: last.column, title: `${v.measure} by ${last.column}` })));
   };
-
-  const toggleCatFilter = useCallback((col: string, val: string) => {
-    setCatFilters((prev) => {
-      const current = prev[col] || [];
-      const next = current.includes(val) ? current.filter((x) => x !== val) : [...current, val];
-      const copy = { ...prev };
-      if (next.length === 0) delete copy[col];
-      else copy[col] = next;
-      return copy;
-    });
-  }, []);
-
-  const handleSetSingleCatFilter = useCallback((col: string, val: string) => {
-    setCatFilters((prev) => {
-      const copy = { ...prev };
-      if (!val) {
-        delete copy[col];
-      } else {
-        copy[col] = [val];
-      }
-      return copy;
-    });
-  }, []);
-
-  const handleResetFilters = useCallback(() => {
-    setSelectedMonth('');
-    setCatFilters({});
-    setBreadcrumbs([]);
-    setNumMin('');
-    setNumMax('');
-  }, []);
 
   const isDark = theme.mode === 'dark';
 

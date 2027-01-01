@@ -288,4 +288,21 @@ describe('PowerBiStudioPage — Loading, Race Conditions, Lazy Schema & Debounce
     expect(resetBtn).toBeDisabled();
     expect(querySpy).toHaveBeenCalled();
   });
+
+  it('transitions cleanly from analysis=null to completed analysis without React hook-order crash (#310)', async () => {
+    const analysisA = makeAnalysis('an-null-to-ready', 'ds-null-to-ready', 'Hydrated DS', 'region', 'revenue');
+    vi.spyOn(api, 'listDashboards').mockResolvedValue([]);
+    vi.spyOn(api, 'queryDashboard').mockResolvedValue({
+      dataset_id: 'ds-null-to-ready',
+      kpis: { total_records: 50, filtered_records: 50, total: 12345, average: 246.9, max: 900 },
+      filter_options: { region: ['North', 'South'] },
+      visual_data: {},
+    });
+
+    const { rerender } = render(<PowerBiStudioPage analysis={null} />);
+    expect(screen.getByText(/Upload and complete an analysis/i)).toBeInTheDocument();
+
+    rerender(<PowerBiStudioPage analysis={analysisA} />);
+    expect(await screen.findByText('12,345')).toBeInTheDocument();
+  });
 });
