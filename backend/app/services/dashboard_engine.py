@@ -442,8 +442,71 @@ def export_filtered_csv_bytes(dataset: Dataset, filters: Optional[Dict[str, Any]
     return buf.getvalue().encode("utf-8")
 
 
+_NULL_LIKE_ID_TOKENS = {"", "nan", "none", "null", "n/a", "na", "nil", "undefined", "-", "--"}
+
+
 def _humanize_col(col: str) -> str:
     return col.replace("_", " ").strip().title()
+
+
+def _is_percentage_col(col: str) -> bool:
+    low = col.lower()
+    if any(k in low for k in ("amount", "revenue", "sales", "cost", "price", "income", "salary", "budget")):
+        return False
+    return any(k in low for k in ("pct", "percent", "percentage", "margin", "ratio", "rate"))
+
+
+def _is_non_metric_numeric_col(col: str) -> bool:
+    low = col.lower()
+    if low == "id" or low.endswith("_id"):
+        return True
+    if low in ("year", "month", "day", "hour", "minute", "second", "zip", "zipcode", "postal_code", "phone", "latitude", "longitude"):
+        return True
+    if any(low.endswith(sfx) for sfx in ("_year", "_month", "_day", "_hour", "_phone", "_postal_code", "_zip", "_zipcode", "_latitude", "_longitude")):
+        return True
+    return False
+def _is_per_unit_col(col: str) -> bool:
+    low = col.lower()
+    return low.startswith("unit_") or "_per_unit" in low or low in ("unit_price", "unit_cost")
+
+
+def _is_currency_col(col: str) -> bool:
+    if _is_percentage_col(col):
+        return False
+    low = col.lower()
+    if any(k in low for k in ("count", "qty", "quantity", "units", "age", "score", "rating", "year", "month", "day", "hour", "lat", "lon", "postal", "zip", "phone", "index", "level", "orders")):
+        return False
+    if low.endswith("_id") or low == "id":
+        return False
+    return any(k in low for k in ("gross_amount", "net_revenue", "revenue", "sales", "amount", "profit", "cost", "price", "income", "salary", "budget", "target", "expense", "discount", "tax", "refund", "value", "ebitda", "earnings", "inr", "usd", "eur", "gbp"))
+
+
+def _currency_tag(col: str) -> str:
+    low = col.lower()
+    if "_inr" in low or low.startswith("inr_") or "(inr)" in low:
+        return "inr"
+    if "_usd" in low or low.startswith("usd_") or "(usd)" in low:
+        return "usd"
+    if "_eur" in low or low.startswith("eur_") or "(eur)" in low:
+        return "eur"
+    if "_gbp" in low or low.startswith("gbp_") or "(gbp)" in low:
+        return "gbp"
+    return ""
+
+
+def _detect_currency_symbol(df: pd.DataFrame, col: str) -> str:
+    tag = _currency_tag(col)
+    sym_map = {"inr": "₹", "usd": "$", "eur": "€", "gbp": "£"}
+    if tag in sym_map:
+        return sym_map[tag]
+    curr_col = next((str(c) for c in df.columns if str(c).lower() in ("currency", "currency_code")), None)
+    if curr_col and len(df) > 0:
+        vals = df[curr_col].dropna().astype(str).str.strip().str.upper()
+        vals = vals[~vals.str.lower().isin(_NULL_LIKE_ID_TOKENS)]
+        uniq = vals.unique().tolist()
+        if len(uniq) == 1:
+            return sym_map.get(uniq[0].lower(), "")
+    return ""
 
 
 def _format_num(val: Any) -> str:
@@ -453,11 +516,154 @@ def _format_num(val: Any) -> str:
         f = float(val)
     except (TypeError, ValueError):
         return str(val)
+    if not np.isfinite(f):
+        return "0"
     if abs(f - round(f)) < 1e-6:
         return f"{int(round(f)):,}"
     if abs(f) >= 1000:
         return f"{round(f, 2):,.2f}"
     return f"{round(f, 2):,}"
+
+
+def _format_pct(val: Any) -> str:
+    if val is None:
+        return "0.00%"
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return "0.00%"
+    if not np.isfinite(f):
+        return "0.00%"
+    return f"{round(f, 2):.2f}%"
+
+
+def _format_metric_value(val: Any, df: pd.DataFrame, col: str) -> str:
+    if _is_percentage_col(col):
+        return _format_pct(val)
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return str(val)
+    if not np.isfinite(f):
+        return "0"
+    if _is_currency_col(col):
+        sym = _detect_currency_symbol(df, col)
+        sign = "-" if f < 0 else ""
+        abs_f = abs(f)
+        if sym:
+            return f"{sign}{sym}{abs_f:,.2f}"
+        if abs(abs_f - round(abs_f)) < 1e-6:
+            return f"{sign}{int(round(abs_f)):,}"
+        return f"{sign}{abs_f:,.2f}"
+    return _format_num(f)
+
+
+def _distinct_non_null_count(df: pd.DataFrame, col: str) -> int:
+    """Count distinct, non-null, non-empty, non-placeholder identifier values."""
+    if df.empty or col not in df.columns:
+        return 0
+    s = df[col].dropna().astype(str).str.strip()
+    valid = s[~s.str.lower().isin(_NULL_LIKE_ID_TOKENS)]
+    return int(valid.nunique())
+
+
+def _clean_numeric_series(df: pd.DataFrame, col: str) -> pd.Series:
+    """Return finite numeric values only (drops NaN, None, invalid strings, and +/-inf)."""
+    if df.empty or col not in df.columns:
+        return pd.Series(dtype=float)
+    s = _numeric_series(df, col).replace([np.inf, -np.inf], np.nan).dropna()
+    return s
+
+
+def _select_primary_metric(metric_pool: List[str], requested: Optional[str]) -> Optional[str]:
+    """Select the primary aggregate KPI metric, preferring total financial measures over per-unit or % columns."""
+    non_pct_pool = [c for c in metric_pool if not _is_percentage_col(c)]
+    agg_pool = [c for c in non_pct_pool if not _is_per_unit_col(c)]
+    preferred_keywords = (
+        "gross_amount",
+        "net_revenue",
+        "total_revenue",
+        "revenue",
+        "sales_actual",
+        "sales",
+        "total_amount",
+        "amount",
+        "income",
+        "salary",
+        "profit",
+        "value",
+        "score",
+    )
+
+    if requested and requested in metric_pool:
+        if not _is_percentage_col(requested) and (not _is_per_unit_col(requested) or not agg_pool):
+            return requested
+
+    chosen = _pick_col_by_keywords(agg_pool, preferred_keywords)
+    if chosen:
+        return chosen
+    if agg_pool:
+        return agg_pool[0]
+    if non_pct_pool:
+        return non_pct_pool[0]
+    return metric_pool[0] if metric_pool else None
+
+
+def _compute_profit_margin_stats(
+    df: pd.DataFrame,
+    profit_col: Optional[str],
+    revenue_col: Optional[str],
+    margin_pct_col: Optional[str],
+) -> Optional[Dict[str, Any]]:
+    """Compute overall Profit Margin accurately:
+    1. Prefer (SUM(profit) / SUM(net_revenue)) * 100 when both columns are valid & compatible financial measures.
+    2. Otherwise fall back to a validated average of profit_margin_pct (NEVER sum profit_margin_pct!).
+    """
+    if df.empty:
+        return None
+
+    # Method 1: Weighted ratio (SUM(profit) / SUM(net_revenue)) * 100 on compatible finite pairs
+    if profit_col and revenue_col and profit_col in df.columns and revenue_col in df.columns:
+        tag_p, tag_r = _currency_tag(profit_col), _currency_tag(revenue_col)
+        tags_compatible = (tag_p == tag_r) or (not tag_p) or (not tag_r)
+        if tags_compatible and not _is_percentage_col(profit_col) and not _is_percentage_col(revenue_col):
+            p_raw = _numeric_series(df, profit_col).replace([np.inf, -np.inf], np.nan)
+            r_raw = _numeric_series(df, revenue_col).replace([np.inf, -np.inf], np.nan)
+            paired_mask = p_raw.notna() & r_raw.notna()
+            valid_count = int(paired_mask.sum())
+            if valid_count > 0:
+                sum_p = float(p_raw.loc[paired_mask].sum())
+                sum_r = float(r_raw.loc[paired_mask].sum())
+                if sum_r > 0 and abs(sum_p / sum_r) <= 10.0:
+                    margin_pct = round((sum_p / sum_r) * 100.0, 2)
+                    return {
+                        "method": "ratio",
+                        "margin_pct": margin_pct,
+                        "profit_col": profit_col,
+                        "revenue_col": revenue_col,
+                        "sum_profit": sum_p,
+                        "sum_revenue": sum_r,
+                        "valid_count": valid_count,
+                    }
+
+    # Method 2: Validated average of profit_margin_pct (NEVER sum!)
+    if margin_pct_col and margin_pct_col in df.columns:
+        s_mp = _clean_numeric_series(df, margin_pct_col)
+        if len(s_mp) > 0:
+            bounded = s_mp[s_mp.abs() <= 1000.0]
+            valid_s = bounded if len(bounded) > 0 else s_mp
+            avg_val = float(valid_s.mean())
+            low_name = margin_pct_col.lower()
+            if "pct" not in low_name and "percent" not in low_name and float(valid_s.abs().max()) <= 1.0:
+                avg_val *= 100.0
+            return {
+                "method": "avg_pct_column",
+                "margin_pct": round(avg_val, 2),
+                "margin_pct_col": margin_pct_col,
+                "valid_count": int(len(valid_s)),
+            }
+
+    return None
 
 
 def _pick_col_by_keywords(cols: List[str], keywords: Tuple[str, ...], exclude: Optional[set] = None) -> Optional[str]:
@@ -500,19 +706,32 @@ def build_executive_dashboard_payload(
     entity_cols: List[str] = list(meta.get("entity_cols") or [])
     date_col: Optional[str] = meta.get("primary_date_col")
 
-    # Prioritize genuine business metrics over ID-like integer columns
-    non_id_num_cols = [c for c in num_cols if not c.lower().endswith("_id") and c.lower() != "id" and "year" != c.lower()]
+    # Prioritize genuine business metrics over ID, calendar-part, phone, or geo-coordinate columns
+    non_id_num_cols = [c for c in num_cols if not _is_non_metric_numeric_col(c)]
     metric_pool = non_id_num_cols if non_id_num_cols else num_cols
+    non_pct_metrics = [c for c in metric_pool if not _is_percentage_col(c)]
 
-    m1 = primary_metric if (primary_metric and primary_metric in filtered_df.columns and primary_metric in num_cols) else (
-        _pick_col_by_keywords(metric_pool, ("revenue", "sales", "amount", "income", "value", "total", "price", "profit", "salary", "score"))
-        or (metric_pool[0] if metric_pool else None)
+    m1 = _select_primary_metric(metric_pool, primary_metric if (primary_metric and primary_metric in filtered_df.columns) else None)
+    # Strictly distinguish monetary profit column from percentage profit_margin_pct column
+    m_profit = _pick_col_by_keywords(
+        non_pct_metrics,
+        ("profit", "net_profit", "profit_inr", "gross_profit", "net_income", "ebitda", "earnings"),
+        exclude={m1} if m1 else set(),
     )
-    m_profit = _pick_col_by_keywords(metric_pool, ("profit", "net_profit", "margin", "ebitda", "net_income", "earnings"), exclude={m1} if m1 else set())
-    m_target = _pick_col_by_keywords(metric_pool, ("target", "budget", "forecast", "plan", "quota", "goal", "expected"), exclude={m1} if m1 else set())
-    m2 = m_profit or _pick_col_by_keywords(metric_pool, ("cost", "expense", "quantity", "units", "orders", "discount", "rating"), exclude={m1} if m1 else set())
+    m_margin_pct = _pick_col_by_keywords(
+        metric_pool,
+        ("profit_margin_pct", "profit_margin", "net_margin_pct", "gross_margin_pct", "margin_pct", "margin"),
+    )
+    # Compatible revenue denominator for Profit Margin: prefer net_revenue over gross_amount!
+    m_rev_denom = _pick_col_by_keywords(
+        non_pct_metrics,
+        ("net_revenue", "net_sales", "revenue_inr", "total_revenue", "revenue", "sales_actual", "sales", "gross_amount"),
+        exclude={m_profit} if m_profit else set(),
+    )
+    m_target = _pick_col_by_keywords(non_pct_metrics, ("target", "budget", "forecast", "plan", "quota", "goal", "expected"), exclude={m1} if m1 else set())
+    m2 = m_profit or _pick_col_by_keywords(non_pct_metrics, ("cost", "expense", "quantity", "units", "orders", "discount", "rating"), exclude={m1} if m1 else set())
     if not m2:
-        m2 = next((c for c in metric_pool if c != m1), None)
+        m2 = next((c for c in non_pct_metrics if c != m1), None)
 
     # Smart categorical dimensions for Row 2 & Row 3
     dim_perf = _pick_col_by_keywords(cat_cols, ("region", "category", "department", "channel", "segment", "product", "country", "state", "city", "store")) or (cat_cols[0] if cat_cols else None)
@@ -526,9 +745,12 @@ def build_executive_dashboard_payload(
     if not dim_top:
         dim_top = dim_perf or (all_dim_candidates[0] if all_dim_candidates else None)
 
-    # Distinct entity column for Card 4 (e.g., customer_id, product, user_id)
+    # Distinct entity column for Card 4 (strictly prefer *_id columns over customer_age/segment!)
     all_cols_str = [str(c) for c in filtered_df.columns]
-    customer_col = _pick_col_by_keywords(all_cols_str, ("customer", "client", "user_id", "patient", "employee", "student", "account", "member"))
+    customer_col = _pick_col_by_keywords(
+        all_cols_str,
+        ("customer_id", "client_id", "user_id", "member_id", "account_id", "patient_id", "employee_id", "student_id", "customer_name", "customer", "client"),
+    )
     order_id_col = _pick_col_by_keywords(all_cols_str, ("order_id", "transaction_id", "invoice_id", "booking_id", "ticket_id"))
 
     n_full = int(len(full_df))
@@ -610,14 +832,16 @@ def build_executive_dashboard_payload(
     m1_avg = 0.0
     m1_med = 0.0
     m1_max = 0.0
+    m1_valid_count = 0
     if m1 and n_filt > 0:
-        s1 = _numeric_series(filtered_df, m1).dropna()
-        if len(s1) > 0:
+        s1 = _clean_numeric_series(filtered_df, m1)
+        m1_valid_count = int(len(s1))
+        if m1_valid_count > 0:
             m1_sum = float(s1.sum())
-            m1_avg = float(s1.mean())
+            m1_avg = m1_sum / m1_valid_count
             m1_med = float(s1.median())
             m1_max = float(s1.max())
-        s1_full = _numeric_series(full_df, m1).dropna()
+        s1_full = _clean_numeric_series(full_df, m1)
         full_sum = float(s1_full.sum()) if len(s1_full) > 0 else 0.0
         if is_filtered and full_sum > 0:
             c1_pct = round((m1_sum / full_sum) * 100.0, 1)
@@ -632,11 +856,11 @@ def build_executive_dashboard_payload(
             "title": f"Total {_humanize_col(m1)}",
             "icon": "dollar",
             "value": safe_to_python(m1_sum) or 0,
-            "formatted_value": _format_num(safe_to_python(m1_sum) or 0),
+            "formatted_value": _format_metric_value(safe_to_python(m1_sum) or 0, filtered_df, m1),
             "change_pct": c1_pct,
             "change_label": c1_label,
             "direction": c1_dir,
-            "description": f"Across {n_filt:,} active records",
+            "description": f"Across {m1_valid_count:,} valid records",
         })
         used_kpi_ids.add(m1)
     else:
@@ -652,56 +876,71 @@ def build_executive_dashboard_payload(
             "description": f"{len(filtered_df.columns)} columns profiled",
         })
 
-    # Card 2: Total Orders / Records
+    # Card 2: Total Orders (distinct non-null order_id values, NOT raw row count) / Records
     record_label = "Total Orders" if (order_id_col and "order" in order_id_col.lower()) else (
         "Total Transactions" if (order_id_col and "transaction" in order_id_col.lower()) else (
             "Total Bookings" if (order_id_col and "booking" in order_id_col.lower()) else "Total Records"
         )
     )
-    uniq_orders = int(filtered_df[order_id_col].nunique(dropna=True)) if (order_id_col and order_id_col in filtered_df.columns and n_filt > 0) else n_filt
+    uniq_orders = _distinct_non_null_count(filtered_df, order_id_col) if (order_id_col and order_id_col in filtered_df.columns) else n_filt
+    uniq_orders_full = _distinct_non_null_count(full_df, order_id_col) if (order_id_col and order_id_col in full_df.columns) else n_full
+    order_share_pct = round((uniq_orders / max(uniq_orders_full, 1)) * 100.0, 1)
     rec_vol_pct = None
     rec_vol_dir = "neutral"
     if month_series is not None and n_filt > 0:
-        mc = month_series.dropna().value_counts().sort_index()
-        rec_vol_pct, rec_vol_dir = _compute_period_delta([float(v) for v in mc.values])
+        if order_id_col and order_id_col in filtered_df.columns:
+            valid_o = filtered_df[order_id_col].dropna().astype(str).str.strip()
+            valid_o = valid_o[~valid_o.str.lower().isin(_NULL_LIKE_ID_TOKENS)]
+            om = month_series.reindex(valid_o.index).dropna()
+            if len(om) > 0:
+                mc = valid_o.reindex(om.index).groupby(om).nunique().sort_index()
+                rec_vol_pct, rec_vol_dir = _compute_period_delta([float(v) for v in mc.values])
+        else:
+            mc = month_series.dropna().value_counts().sort_index()
+            rec_vol_pct, rec_vol_dir = _compute_period_delta([float(v) for v in mc.values])
     kpi_cards.append({
         "id": "kpi_record_volume",
         "title": record_label,
         "icon": "shopping",
-        "value": uniq_orders if order_id_col else n_filt,
-        "formatted_value": f"{(uniq_orders if order_id_col else n_filt):,}",
-        "change_pct": rec_vol_pct if not is_filtered else filt_share_pct,
+        "value": uniq_orders,
+        "formatted_value": f"{uniq_orders:,}",
+        "change_pct": rec_vol_pct if not is_filtered else order_share_pct,
         "change_label": (
-            f"{filt_share_pct}% in view"
+            f"{order_share_pct}% in view"
             if is_filtered
             else (f"{'+' if (rec_vol_pct or 0) > 0 else ''}{rec_vol_pct}% vs prev" if rec_vol_pct is not None else "100% active")
         ),
         "direction": "neutral" if is_filtered else rec_vol_dir,
-        "description": f"Out of {n_full:,} cleaned records",
+        "description": (
+            f"Distinct {_humanize_col(order_id_col)} values"
+            if order_id_col
+            else f"Out of {n_full:,} cleaned records"
+        ),
     })
 
-    # Card 3: Average Primary Metric (or Total Columns)
+    # Card 3: Average Primary Metric = SUM(valid values) / count(valid records)
     if m1:
-        full_avg = float(_numeric_series(full_df, m1).dropna().mean()) if n_full > 0 else 0.0
+        s1_full_valid = _clean_numeric_series(full_df, m1)
+        full_avg = float(s1_full_valid.sum() / len(s1_full_valid)) if len(s1_full_valid) > 0 else 0.0
         avg_vs_full = round(((m1_avg - full_avg) / abs(full_avg)) * 100.0, 1) if (is_filtered and abs(full_avg) > 1e-9) else None
         avg_vs_med = round(((m1_avg - m1_med) / abs(m1_med)) * 100.0, 1) if abs(m1_med) > 1e-9 else None
         c3_pct = avg_vs_full if avg_vs_full is not None else avg_vs_med
         c3_label = (
             f"{'+' if (c3_pct or 0) > 0 else ''}{c3_pct}% vs overall"
             if avg_vs_full is not None
-            else (f"Med {_format_num(m1_med)}" if m1_med else "Mean value")
+            else (f"Med {_format_metric_value(m1_med, filtered_df, m1)}" if m1_med else "Mean value")
         )
         c3_dir = "up" if (avg_vs_full or 0) > 0.2 else ("down" if (avg_vs_full or 0) < -0.2 else "neutral")
         kpi_cards.append({
             "id": "kpi_primary_avg",
-            "title": f"Avg {_humanize_col(m1)}",
+            "title": f"Average {_humanize_col(m1)}",
             "icon": "trending",
             "value": safe_to_python(m1_avg) or 0,
-            "formatted_value": _format_num(safe_to_python(m1_avg) or 0),
+            "formatted_value": _format_metric_value(safe_to_python(m1_avg) or 0, filtered_df, m1),
             "change_pct": c3_pct,
             "change_label": c3_label,
             "direction": c3_dir,
-            "description": f"Peak: {_format_num(safe_to_python(m1_max) or 0)}",
+            "description": f"Across {m1_valid_count:,} valid records",
         })
     else:
         kpi_cards.append({
@@ -716,10 +955,10 @@ def build_executive_dashboard_payload(
             "description": "Structured dataset columns",
         })
 
-    # Card 4: Unique Customers / Entities OR Secondary Metric OR Active Segments
+    # Card 4: Unique Customers (distinct non-null customer_id values) OR Secondary Metric OR Active Segments
     if customer_col and customer_col in filtered_df.columns:
-        n_cust = int(filtered_df[customer_col].nunique(dropna=True)) if n_filt > 0 else 0
-        n_cust_full = int(full_df[customer_col].nunique(dropna=True)) if n_full > 0 else 0
+        n_cust = _distinct_non_null_count(filtered_df, customer_col)
+        n_cust_full = _distinct_non_null_count(full_df, customer_col)
         cust_share = round((n_cust / max(n_cust_full, 1)) * 100.0, 1)
         clean_entity_name = _humanize_col(customer_col.replace("_id", "").replace("_name", ""))
         if not clean_entity_name.endswith("s"):
@@ -731,28 +970,28 @@ def build_executive_dashboard_payload(
             "value": n_cust,
             "formatted_value": f"{n_cust:,}",
             "change_pct": cust_share if is_filtered else None,
-            "change_label": f"{cust_share}% active" if is_filtered else f"{round(n_filt / max(n_cust, 1), 1)} rec/entity",
+            "change_label": f"{cust_share}% active" if is_filtered else f"{round(uniq_orders / max(n_cust, 1), 1)} orders/cust",
             "direction": "up" if n_cust > 0 else "neutral",
-            "description": f"Distinct {_humanize_col(customer_col)} values",
+            "description": f"Distinct non-null {_humanize_col(customer_col)}",
         })
     elif m2 and m2 not in used_kpi_ids and m2 != m_profit:
-        s2 = _numeric_series(filtered_df, m2).dropna() if n_filt > 0 else pd.Series(dtype=float)
+        s2 = _clean_numeric_series(filtered_df, m2)
         m2_sum = float(s2.sum()) if len(s2) > 0 else 0.0
-        m2_avg = float(s2.mean()) if len(s2) > 0 else 0.0
+        m2_avg = float(m2_sum / len(s2)) if len(s2) > 0 else 0.0
         kpi_cards.append({
             "id": "kpi_secondary_metric",
             "title": f"Total {_humanize_col(m2)}",
             "icon": "activity",
             "value": safe_to_python(m2_sum) or 0,
-            "formatted_value": _format_num(safe_to_python(m2_sum) or 0),
+            "formatted_value": _format_metric_value(safe_to_python(m2_sum) or 0, filtered_df, m2),
             "change_pct": None,
-            "change_label": f"Avg {_format_num(m2_avg)}",
+            "change_label": f"Avg {_format_metric_value(m2_avg, filtered_df, m2)}",
             "direction": "neutral",
-            "description": f"Sum of {_humanize_col(m2)}",
+            "description": f"Across {len(s2):,} valid records",
         })
         used_kpi_ids.add(m2)
     elif dim_perf and dim_perf in filtered_df.columns:
-        n_segs = int(filtered_df[dim_perf].nunique(dropna=True)) if n_filt > 0 else 0
+        n_segs = _distinct_non_null_count(filtered_df, dim_perf)
         kpi_cards.append({
             "id": "kpi_active_segments",
             "title": f"Active {_humanize_col(dim_perf)}",
@@ -771,54 +1010,108 @@ def build_executive_dashboard_payload(
             "title": "Data Completeness",
             "icon": "check",
             "value": completeness,
-            "formatted_value": f"{completeness}%",
+            "formatted_value": _format_pct(completeness),
             "change_pct": completeness,
             "change_label": "Clean cells",
             "direction": "up" if completeness >= 95 else "neutral",
             "description": "Non-null cell coverage",
         })
 
-    # Card 5: Profit / Companion Metric / Peak Value
-    card5_col = m_profit if (m_profit and m_profit not in used_kpi_ids) else (
-        next((c for c in metric_pool if c not in used_kpi_ids), None)
-    )
-    if card5_col:
-        s5 = _numeric_series(filtered_df, card5_col).dropna() if n_filt > 0 else pd.Series(dtype=float)
-        c5_sum = float(s5.sum()) if len(s5) > 0 else 0.0
-        c5_avg = float(s5.mean()) if len(s5) > 0 else 0.0
-        margin_pct = round((c5_sum / m1_sum) * 100.0, 1) if (m_profit == card5_col and m1_sum > 0) else None
-        c5_period_pct = None
-        c5_dir = "neutral"
+    # Card 5: Profit Margin (weighted SUM(profit)/SUM(net_revenue)*100 or validated avg(profit_margin_pct), NEVER sum of %!)
+    pm_stats = _compute_profit_margin_stats(filtered_df, m_profit, m_rev_denom, m_margin_pct)
+    if pm_stats is not None:
+        pm_val = pm_stats["margin_pct"]
+        pm_delta_pts: Optional[float] = None
+        pm_dir = "up" if pm_val > 0 else ("down" if pm_val < 0 else "neutral")
         if month_series is not None and n_filt > 0:
-            g5 = _numeric_series(filtered_df, card5_col).groupby(month_series).sum().sort_index()
-            c5_period_pct, c5_dir = _compute_period_delta([float(v) for v in g5.values])
+            monthly_margins: List[float] = []
+            for ym in sorted(month_series.dropna().unique().tolist())[-12:]:
+                sub = filtered_df.loc[month_series == ym]
+                sub_pm = _compute_profit_margin_stats(sub, m_profit, m_rev_denom, m_margin_pct)
+                if sub_pm is not None:
+                    monthly_margins.append(sub_pm["margin_pct"])
+            if len(monthly_margins) >= 2:
+                pm_delta_pts = round(monthly_margins[-1] - monthly_margins[-2], 2)
+                pm_dir = "up" if pm_delta_pts > 0.05 else ("down" if pm_delta_pts < -0.05 else "neutral")
+
+        if pm_stats["method"] == "ratio":
+            pm_change_label = (
+                f"{'+' if pm_delta_pts > 0 else ''}{pm_delta_pts:.2f} pts vs prev"
+                if pm_delta_pts is not None
+                else f"Profit {_format_metric_value(pm_stats['sum_profit'], filtered_df, pm_stats['profit_col'])}"
+            )
+            pm_desc = f"SUM({_humanize_col(pm_stats['profit_col'])}) / SUM({_humanize_col(pm_stats['revenue_col'])})"
+        else:
+            pm_change_label = (
+                f"{'+' if pm_delta_pts > 0 else ''}{pm_delta_pts:.2f} pts vs prev"
+                if pm_delta_pts is not None
+                else "Validated mean"
+            )
+            pm_desc = f"Avg {_humanize_col(pm_stats['margin_pct_col'])} ({pm_stats['valid_count']:,} rows)"
+
         kpi_cards.append({
-            "id": "kpi_fifth_metric",
-            "title": f"Total {_humanize_col(card5_col)}",
+            "id": "kpi_profit_margin",
+            "title": "Profit Margin",
             "icon": "award",
-            "value": safe_to_python(c5_sum) or 0,
-            "formatted_value": _format_num(safe_to_python(c5_sum) or 0),
-            "change_pct": margin_pct if margin_pct is not None else c5_period_pct,
-            "change_label": (
-                f"{margin_pct}% margin"
-                if margin_pct is not None
-                else (f"{'+' if (c5_period_pct or 0) > 0 else ''}{c5_period_pct}% vs prev" if c5_period_pct is not None else f"Avg {_format_num(c5_avg)}")
-            ),
-            "direction": "up" if (margin_pct is not None and margin_pct > 0) else c5_dir,
-            "description": f"Avg {_format_num(c5_avg)} per record",
+            "value": pm_val,
+            "formatted_value": _format_pct(pm_val),
+            "change_pct": pm_delta_pts if pm_delta_pts is not None else pm_val,
+            "change_label": pm_change_label,
+            "direction": pm_dir,
+            "description": pm_desc,
         })
     else:
-        kpi_cards.append({
-            "id": "kpi_peak_value",
-            "title": f"Peak {_humanize_col(m1)}" if m1 else "Data Completeness",
-            "icon": "award",
-            "value": safe_to_python(m1_max) or 0,
-            "formatted_value": _format_num(safe_to_python(m1_max) or 0) if m1 else "100%",
-            "change_pct": None,
-            "change_label": "Highest record",
-            "direction": "up",
-            "description": f"Max observed {_humanize_col(m1)}" if m1 else "Verified clean records",
-        })
+        card5_col = next((c for c in non_pct_metrics if c not in used_kpi_ids), None) or next((c for c in metric_pool if c not in used_kpi_ids), None)
+        if card5_col:
+            s5 = _clean_numeric_series(filtered_df, card5_col)
+            if _is_percentage_col(card5_col):
+                c5_val = float(s5.mean()) if len(s5) > 0 else 0.0
+                kpi_cards.append({
+                    "id": "kpi_fifth_metric",
+                    "title": f"Average {_humanize_col(card5_col)}",
+                    "icon": "award",
+                    "value": safe_to_python(c5_val) or 0,
+                    "formatted_value": _format_pct(c5_val),
+                    "change_pct": None,
+                    "change_label": "Validated mean",
+                    "direction": "neutral",
+                    "description": f"Across {len(s5):,} valid records",
+                })
+            else:
+                c5_sum = float(s5.sum()) if len(s5) > 0 else 0.0
+                c5_avg = float(c5_sum / len(s5)) if len(s5) > 0 else 0.0
+                c5_period_pct = None
+                c5_dir = "neutral"
+                if month_series is not None and n_filt > 0:
+                    g5 = _numeric_series(filtered_df, card5_col).replace([np.inf, -np.inf], np.nan).groupby(month_series).sum().sort_index()
+                    c5_period_pct, c5_dir = _compute_period_delta([float(v) for v in g5.values])
+                kpi_cards.append({
+                    "id": "kpi_fifth_metric",
+                    "title": f"Total {_humanize_col(card5_col)}",
+                    "icon": "award",
+                    "value": safe_to_python(c5_sum) or 0,
+                    "formatted_value": _format_metric_value(safe_to_python(c5_sum) or 0, filtered_df, card5_col),
+                    "change_pct": c5_period_pct,
+                    "change_label": (
+                        f"{'+' if (c5_period_pct or 0) > 0 else ''}{c5_period_pct}% vs prev"
+                        if c5_period_pct is not None
+                        else f"Avg {_format_metric_value(c5_avg, filtered_df, card5_col)}"
+                    ),
+                    "direction": c5_dir,
+                    "description": f"Avg {_format_metric_value(c5_avg, filtered_df, card5_col)} per record",
+                })
+        else:
+            kpi_cards.append({
+                "id": "kpi_peak_value",
+                "title": f"Peak {_humanize_col(m1)}" if m1 else "Data Completeness",
+                "icon": "award",
+                "value": safe_to_python(m1_max) or 0,
+                "formatted_value": _format_metric_value(safe_to_python(m1_max) or 0, filtered_df, m1) if m1 else "100.00%",
+                "change_pct": None,
+                "change_label": "Highest record",
+                "direction": "up",
+                "description": f"Max observed {_humanize_col(m1)}" if m1 else "Verified clean records",
+            })
 
     # ---- ROW 2 CENTRE: Category / Regional Performance Chart ----
     perf_data: List[Dict[str, Any]] = []
@@ -925,10 +1218,14 @@ def build_executive_dashboard_payload(
             }
             if m_profit and m_profit != m1:
                 t_dict["_m2"] = _numeric_series(filtered_df, m_profit)
+                if m_rev_denom and m_rev_denom in filtered_df.columns:
+                    t_dict["_rev"] = _numeric_series(filtered_df, m_rev_denom)
             elif m2 and m2 != m1:
                 t_dict["_m2"] = _numeric_series(filtered_df, m2)
             t_df = pd.DataFrame(t_dict)
-            if "_m2" in t_df.columns:
+            if "_m2" in t_df.columns and "_rev" in t_df.columns:
+                grp = t_df.groupby("_d", observed=True).agg(count=("_m1", "count"), total=("_m1", "sum"), avg=("_m1", "mean"), sec=("_m2", "sum"), rev=("_rev", "sum")).sort_values("total", ascending=False)
+            elif "_m2" in t_df.columns:
                 grp = t_df.groupby("_d", observed=True).agg(count=("_m1", "count"), total=("_m1", "sum"), avg=("_m1", "mean"), sec=("_m2", "sum")).sort_values("total", ascending=False)
             else:
                 grp = t_df.groupby("_d", observed=True).agg(count=("_m1", "count"), total=("_m1", "sum"), avg=("_m1", "mean")).sort_values("total", ascending=False)
@@ -945,8 +1242,9 @@ def build_executive_dashboard_payload(
                 if "_m2" in t_df.columns:
                     sec_v = float(row["sec"]) if pd.notna(row["sec"]) else 0.0
                     item["secondary_total"] = safe_to_python(sec_v) or 0
-                    if m_profit and abs(tot_v) > 1e-9:
-                        item["margin_pct"] = round((sec_v / tot_v) * 100.0, 1)
+                    denom_v = float(row["rev"]) if ("_rev" in t_df.columns and pd.notna(row["rev"])) else tot_v
+                    if m_profit and denom_v > 0:
+                        item["margin_pct"] = round((sec_v / denom_v) * 100.0, 2)
                 table_rows.append(item)
         else:
             vc = filtered_df[dim_perf].fillna("Missing").astype(str).value_counts().head(8)
@@ -995,18 +1293,19 @@ def build_executive_dashboard_payload(
     # ---- ROW 4: COMPACT KEY TREND CARDS (Up to 4 real numeric metrics) ----
     key_trends: List[Dict[str, Any]] = []
     trend_metric_candidates: List[str] = []
-    for c in [m1, m_profit, m2] + metric_pool:
+    for c in [m1, m_rev_denom, m_profit, m2] + non_pct_metrics + metric_pool:
         if c and c in filtered_df.columns and c not in trend_metric_candidates:
             trend_metric_candidates.append(c)
         if len(trend_metric_candidates) >= 4:
             break
 
     for mc in trend_metric_candidates:
-        s_mc = _numeric_series(filtered_df, mc)
+        s_mc = _numeric_series(filtered_df, mc).replace([np.inf, -np.inf], np.nan)
         valid_s = s_mc.dropna()
         if len(valid_s) == 0:
             continue
-        is_rate_like = any(k in mc.lower() for k in ("rate", "pct", "percent", "margin", "ratio", "score", "rating", "age", "price", "discount"))
+        is_pct = _is_percentage_col(mc)
+        is_rate_like = is_pct or any(k in mc.lower() for k in ("score", "rating", "age", "price", "discount"))
         current_val = float(valid_s.mean()) if is_rate_like else float(valid_s.sum())
         sparkline: List[Dict[str, Any]] = []
         if month_series is not None:
@@ -1030,7 +1329,7 @@ def build_executive_dashboard_payload(
             "metric": _humanize_col(mc),
             "agg_label": "Avg" if is_rate_like else "Total",
             "current_value": safe_to_python(current_val) or 0,
-            "formatted_value": _format_num(safe_to_python(current_val) or 0),
+            "formatted_value": _format_metric_value(safe_to_python(current_val) or 0, filtered_df, mc),
             "change_pct": sp_pct,
             "direction": sp_dir,
             "period_label": period_label,

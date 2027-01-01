@@ -447,10 +447,26 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
   const catCols = useMemo<string[]>(() => analysis?.understanding?.categorical_columns || [], [analysis?.id, analysis?.understanding]);
   const numCols = useMemo<string[]>(() => analysis?.understanding?.numerical_columns || [], [analysis?.id, analysis?.understanding]);
   const dateCols = useMemo<string[]>(() => analysis?.understanding?.date_columns || [], [analysis?.id, analysis?.understanding]);
-  const primaryMetric = useMemo<string>(
-    () => (analysis?.understanding?.target_candidates || []).find((c: string) => numCols.includes(c)) || numCols[0] || '',
-    [analysis?.understanding, numCols]
-  );
+  const primaryMetric = useMemo<string>(() => {
+    const candidates = (analysis?.understanding?.target_candidates || []).filter((c: string) => numCols.includes(c));
+    const isPctOrUnit = (c: string) => {
+      const low = c.toLowerCase();
+      return (
+        low.startsWith('unit_') ||
+        low.includes('_per_unit') ||
+        low.includes('pct') ||
+        low.includes('percent') ||
+        low.includes('margin')
+      );
+    };
+    const preferred = ['gross_amount', 'net_revenue', 'total_revenue', 'revenue', 'sales_actual', 'sales', 'amount', 'income', 'salary', 'profit'];
+    for (const kw of preferred) {
+      const hit = candidates.find((c: string) => !isPctOrUnit(c) && c.toLowerCase().includes(kw))
+        || numCols.find((c: string) => !isPctOrUnit(c) && c.toLowerCase().includes(kw));
+      if (hit) return hit;
+    }
+    return candidates.find((c: string) => !isPctOrUnit(c)) || candidates[0] || numCols[0] || '';
+  }, [analysis?.understanding, numCols]);
   const secondaryMetric = useMemo<string>(
     () => numCols.find((c) => c !== primaryMetric) || '',
     [numCols, primaryMetric]

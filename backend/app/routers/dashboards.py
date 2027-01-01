@@ -9,6 +9,8 @@ from app.database import get_db
 from app.models import AnalysisRun, Dashboard, DashboardVersion, DataRelationship, Dataset, SavedMeasure, User
 from app.security import get_current_user
 from app.services.dashboard_engine import (
+    _clean_numeric_series,
+    _select_primary_metric,
     aggregate_visual_data,
     apply_filters,
     build_executive_dashboard_payload,
@@ -686,16 +688,17 @@ def query_dashboard_data(
     filtered = apply_filters(df, effective_filters)
 
     num_cols = meta["num_cols"]
-    metric = payload.primary_metric if payload.primary_metric in num_cols else (num_cols[0] if num_cols else None)
+    non_id_num_cols = [c for c in num_cols if not c.lower().endswith("_id") and c.lower() != "id" and c.lower() != "year"]
+    metric = _select_primary_metric(non_id_num_cols or num_cols, payload.primary_metric if payload.primary_metric in num_cols else None)
 
     kpi_summary = {"total_records": meta["total_records"], "filtered_records": len(filtered), "total": 0, "average": 0, "max": 0}
     if metric and len(filtered) > 0:
-        raw_s = filtered[metric]
-        s = raw_s.dropna() if pd.api.types.is_numeric_dtype(raw_s) else pd.to_numeric(raw_s, errors="coerce").dropna()
+        s = _clean_numeric_series(filtered, metric)
         if len(s) > 0:
+            total_v = float(s.sum())
             kpi_summary.update({
-                "total": safe_to_python(s.sum()),
-                "average": safe_to_python(s.mean()),
+                "total": safe_to_python(total_v),
+                "average": safe_to_python(total_v / len(s)),
                 "max": safe_to_python(s.max()),
             })
 
