@@ -1,6 +1,7 @@
 """Private Administrator API endpoints (strictly ADMIN-only RBAC)."""
 
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -10,11 +11,16 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import (
+    AlertRecord,
     AnalysisRun,
     Dashboard,
+    DashboardVersion,
+    DataRelationship,
     Dataset,
     FeedbackItem,
+    Project,
     RevokedToken,
+    SavedMeasure,
     ScheduledJob,
     User,
 )
@@ -259,6 +265,89 @@ def update_user_admin(
         feedback_count=int(fb_count),
         created_at=target.created_at,
     )
+
+
+def _delete_user_and_data(db: Session, target: User) -> None:
+    """Safely cascade-delete a user account and all owned relational records and files."""
+    uid = target.id
+
+    # Clean up feedback screenshots on disk
+    for fb in db.query(FeedbackItem).filter(FeedbackItem.user_id == uid).all():
+        if fb.screenshot_path:
+            Path(fb.screenshot_path).unlink(missing_ok=True)
+    db.query(FeedbackItem).filter(FeedbackItem.user_id == uid).delete(synchronize_session=False)
+
+    # Clean up report files on disk
+    for run in db.query(AnalysisRun).filter(AnalysisRun.user_id == uid).all():
+        for rp in (run.pdf_report_path, run.excel_report_path):
+            if rp:
+                Path(rp).unlink(missing_ok=True)
+
+    # Clean up alerts, scheduled jobs, dashboards, measures, relationships, revoked tokens
+    db.query(AlertRecord).filter(AlertRecord.user_id == uid).delete(synchronize_session=False)
+    db.query(ScheduledJob).filter(ScheduledJob.user_id == uid).delete(synchronize_session=False)
+    db.query(DashboardVersion).filter(DashboardVersion.user_id == uid).delete(synchronize_session=False)
+    db.query(Dashboard).filter(Dashboard.user_id == uid).delete(synchronize_session=False)
+    db.query(SavedMeasure).filter(SavedMeasure.user_id == uid).delete(synchronize_session=False)
+    db.query(DataRelationship).filter(DataRelationship.user_id == uid).delete(synchronize_session=False)
+    db.query(RevokedToken).filter(RevokedToken.user_id == uid).delete(synchronize_session=False)
+
+    # Clean up dataset files on disk
+    for ds in db.query(Dataset).filter(Dataset.user_id == uid).all():
+        for p in (ds.original_path, ds.cleaned_path, ds.transformed_path):
+            if p:
+                Path(p).unlink(missing_ok=True)
+
+    # Delete user (cascades projects, datasets, analyses, agent logs, chat messages)
+    db.delete(target)
+
+
+@router.delete("/users/{user_id}", status_code=status.HTTP_200_OK)
+def delete_user_admin(
+    user_id: str,
+    current_admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Delete a single non-admin user account and all of their owned data."""
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found.")
+    if target.id == current_admin.id:
+        raise HTTPException(status_code=400, detail="Administrators cannot delete their own account.")
+    if (target.role or "").strip().lower() == "admin":
+        raise HTTPException(status_code=400, detail="Cannot delete an administrator account directly.")
+
+    email = target.email
+    _delete_user_and_data(db, target)
+    db.commit()
+    return {"status": "ok", "deleted_email": email}
+
+
+@router.post("/users/purge-non-admins", status_code=status.HTTP_200_OK)
+def purge_non_admin_users(
+    current_admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Delete ALL non-admin user accounts while strictly preserving all administrator accounts."""
+    targets = (
+        db.query(User)
+        .filter(func.lower(User.role) != "admin", User.id != current_admin.id)
+        .all()
+    )
+    deleted_count = 0
+    for target in targets:
+        _delete_user_and_data(db, target)
+        deleted_count += 1
+    db.commit()
+
+    remaining_admins = (
+        db.query(func.count(User.id)).filter(func.lower(User.role) == "admin").scalar() or 0
+    )
+    return {
+        "status": "ok",
+        "deleted_users": deleted_count,
+        "preserved_admins": int(remaining_admins),
+    }
 
 
 @router.get("/feedback", response_model=List[FeedbackAdminResponse])

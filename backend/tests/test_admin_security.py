@@ -244,3 +244,30 @@ def test_feedback_privacy_isolation_priority_and_admin_triage():
     assert owner_json["priority"] == "high"
     assert "internal_notes" not in owner_json
     assert "CONFIDENTIAL" not in owner_view.text
+
+
+def test_admin_delete_user_and_purge_non_admins_preserves_admins():
+    admin = _create_server_admin("purge_boss")
+    u1 = _register_user("purge_u1")
+    u2 = _register_user("purge_u2")
+
+    # Normal user forbidden from deleting or purging -> 403
+    assert client.delete(f"/api/admin/users/{u2['user']['id']}", headers=u1["headers"]).status_code == 403
+    assert client.post("/api/admin/users/purge-non-admins", headers=u1["headers"]).status_code == 403
+
+    # Admin cannot delete themselves -> 400
+    assert client.delete(f"/api/admin/users/{admin['id']}", headers=admin["headers"]).status_code == 400
+
+    # Admin deletes single non-admin u1 -> 200 and u1 token is rejected
+    del_resp = client.delete(f"/api/admin/users/{u1['user']['id']}", headers=admin["headers"])
+    assert del_resp.status_code == 200
+    assert client.get("/api/auth/me", headers=u1["headers"]).status_code == 401
+
+    # Admin purges all remaining non-admins -> u2 deleted, admin preserved!
+    purge_resp = client.post("/api/admin/users/purge-non-admins", headers=admin["headers"])
+    assert purge_resp.status_code == 200
+    body = purge_resp.json()
+    assert body["deleted_users"] >= 1
+    assert body["preserved_admins"] >= 1
+    assert client.get("/api/auth/me", headers=u2["headers"]).status_code == 401
+    assert client.get("/api/auth/me", headers=admin["headers"]).status_code == 200

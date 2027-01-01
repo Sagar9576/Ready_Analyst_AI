@@ -341,6 +341,16 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  deleteAdminUser: (userId: string) =>
+    request<{ status: string; deleted_email: string }>(`/admin/users/${userId}`, {
+      method: 'DELETE',
+    }),
+
+  purgeNonAdminUsers: () =>
+    request<{ status: string; deleted_users: number; preserved_admins: number }>('/admin/users/purge-non-admins', {
+      method: 'POST',
+    }),
+
   listAdminFeedback: (params?: { status?: string; priority?: string; category?: string; search?: string }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
