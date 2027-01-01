@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, BarChart3, ChevronDown, ChevronUp, Info, MessageSquare, RotateCcw, Send, X } from 'lucide-react';
+import { AlertCircle, BarChart3, ChevronDown, ChevronUp, Download, Info, MessageSquare, RotateCcw, Send, Trash2, X } from 'lucide-react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../lib/api';
 import { EDITORIAL_CHART_THEME } from '../lib/theme';
@@ -184,6 +184,34 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({ analysisId, datasetName,
     }
   };
 
+  const handleExportMarkdown = () => {
+    if (messages.length === 0) return;
+    const lines = [
+      `# AI Analyst Transcript — ${datasetName || 'Dataset'}`,
+      `Exported: ${new Date().toISOString()}`,
+      '',
+      ...messages.map((m) => `### ${m.role === 'user' ? 'User' : 'Ready Analyst AI'}\n${m.content}\n`),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(datasetName || 'ai_analyst').replace(/\s+/g, '_')}_transcript.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleClearChat = async () => {
+    if (!analysisId || messages.length === 0) return;
+    try {
+      await api.clearChatHistory(analysisId);
+      setMessages([]);
+      setErrorMsg(null);
+    } catch {
+      setErrorMsg('Unable to clear conversation right now.');
+    }
+  };
+
   if (!open) return null;
 
   return (
@@ -219,14 +247,38 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({ analysisId, datasetName,
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close AI Analyst"
-            className="p-2 rounded-lg text-ed-inkMuted hover:text-ed-ink hover:bg-ed-surfaceAlt shrink-0 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {messages.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleExportMarkdown}
+                  title="Export conversation (.md)"
+                  aria-label="Export conversation"
+                  className="p-2 rounded-lg text-ed-inkMuted hover:text-ed-forest hover:bg-ed-surfaceAlt transition-colors"
+                >
+                  <Download className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearChat}
+                  title="Clear conversation"
+                  aria-label="Clear conversation"
+                  className="p-2 rounded-lg text-ed-inkMuted hover:text-[#8C2F2A] hover:bg-ed-surfaceAlt transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close AI Analyst"
+              className="p-2 rounded-lg text-ed-inkMuted hover:text-ed-ink hover:bg-ed-surfaceAlt shrink-0 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Independently Scrollable Conversation Area */}

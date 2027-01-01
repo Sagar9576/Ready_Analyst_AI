@@ -71,3 +71,19 @@ def ask_analyst(
     )
 
     return ChatMessageOut.model_validate(assistant_msg)
+
+
+@router.delete("/{analysis_id}")
+def clear_chat_history(
+    analysis_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Clear AI Analyst conversation history for a user-owned analysis run."""
+    run = db.query(AnalysisRun).filter(AnalysisRun.id == analysis_id, AnalysisRun.user_id == current_user.id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Analysis not found.")
+    deleted = db.query(ChatMessage).filter(ChatMessage.analysis_id == analysis_id).delete()
+    db.commit()
+    mongo_service.log_activity(current_user.id, "chat_cleared", {"analysis_id": analysis_id, "deleted": deleted})
+    return {"status": "cleared", "deleted": deleted}

@@ -31,6 +31,9 @@ const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ defa
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const DemoStudioPage = lazy(() => import('./pages/DemoStudioPage').then((m) => ({ default: m.DemoStudioPage })));
 const FeedbackPage = lazy(() => import('./pages/FeedbackPage').then((m) => ({ default: m.FeedbackPage })));
+const AnalyticsStudioPage = lazy(() =>
+  import('./pages/AnalyticsStudioPage').then((m) => ({ default: m.AnalyticsStudioPage }))
+);
 
 const PageSkeleton: React.FC = () => (
   <div className="space-y-4">
@@ -142,13 +145,30 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               {activeTab === 'overview' && (
                 <OverviewPage
                   analysis={activeAnalysis}
+                  analyses={analyses}
+                  user={user}
+                  onSelectAnalysis={onSelectAnalysis}
                   onGoUpload={() => navigateToTab('upload')}
                   onOpenChat={() => setChatOpen(true)}
+                  onGoDashboards={() => navigateToTab('powerbi')}
+                  onGoStudio={() => navigateToTab('studio')}
                 />
               )}
               {activeTab === 'upload' && <UploadPage onUploaded={onUploaded} />}
               {activeTab === 'powerbi' && <PowerBiStudioPage analysis={activeAnalysis} />}
-              {(activeTab === 'bi' || activeTab === 'automation') && <BiStudioPage analysis={activeAnalysis} />}
+              {(activeTab === 'bi' || activeTab === 'automation') && (
+                <BiStudioPage
+                  analysis={activeAnalysis}
+                  initialMode={activeTab === 'automation' ? 'automation' : 'bi'}
+                />
+              )}
+              {activeTab === 'studio' && (
+                <AnalyticsStudioPage
+                  analysis={activeAnalysis}
+                  analyses={analyses}
+                  onGoUpload={() => navigateToTab('upload')}
+                />
+              )}
               {activeTab === 'explorer' && (
                 <div className="space-y-4 ra-page-enter">
                   <div>
@@ -174,6 +194,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                     onSelectAnalysis(id);
                     navigateToTab('overview');
                   }}
+                  onRefresh={onRefreshActive}
                 />
               )}
               {activeTab === 'agents' && <AgentsPage analysis={activeAnalysis} onRefresh={onRefreshActive} />}
