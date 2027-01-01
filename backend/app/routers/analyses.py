@@ -8,6 +8,7 @@ from app.database import get_db
 from app.models import AgentExecutionLog, AnalysisRun, Dataset, User
 from app.schemas import AgentLogOut, AnalysisSummaryOut
 from app.security import get_current_user
+from app.services.dataset_metrics import compute_dataset_comparison
 
 router = APIRouter(prefix="/api/analyses", tags=["Analyses"])
 
@@ -142,7 +143,7 @@ def compare_analyses(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Compare two user-owned analysis sessions: schema diff, record/metric deltas, quality delta."""
+    """Compare two user-owned analysis sessions directly from actual uploaded datasets with full reconciliation."""
     left = db.query(AnalysisRun).filter(AnalysisRun.id == left_id, AnalysisRun.user_id == current_user.id).first()
     right = db.query(AnalysisRun).filter(AnalysisRun.id == right_id, AnalysisRun.user_id == current_user.id).first()
     if not left or not right:
@@ -151,146 +152,10 @@ def compare_analyses(
     left_ds = db.query(Dataset).filter(Dataset.id == left.dataset_id).first()
     right_ds = db.query(Dataset).filter(Dataset.id == right.dataset_id).first()
 
-    def _cols(run: AnalysisRun, ds: Dataset | None) -> List[str]:
-        u = run.understanding_output or {}
-        if isinstance(u.get("columns"), list):
-            return [str(c.get("name") if isinstance(c, dict) else c) for c in u["columns"]]
-        if ds and isinstance(ds.schema_info, dict) and isinstance(ds.schema_info.get("columns"), list):
-            return [str(c.get("name") if isinstance(c, dict) else c) for c in ds.schema_info["columns"]]
-        return []
-
-    left_cols = set(_cols(left, left_ds))
-    right_cols = set(_cols(right, right_ds))
-
-    left_clean = left.cleaning_output or {}
-    right_clean = right.cleaning_output or {}
-    left_rows = int(left_clean.get("rows_after") or (left_ds.row_count if left_ds else 0))
-    right_rows = int(right_clean.get("rows_after") or (right_ds.row_count if right_ds else 0))
-    left_raw_rows = int(left_clean.get("rows_before") or (left_ds.row_count if left_ds else left_rows))
-    right_raw_rows = int(right_clean.get("rows_before") or (right_ds.row_count if right_ds else right_rows))
-
-    left_col_count = len(left_cols) or (left_ds.column_count if left_ds else 0)
-    right_col_count = len(right_cols) or (right_ds.column_count if right_ds else 0)
-
-    left_missing = int(left_clean.get("total_missing_before") or 0)
-    right_missing = int(right_clean.get("total_missing_before") or 0)
-    left_missing_after = int(left_clean.get("total_missing_after") or 0)
-    right_missing_after = int(right_clean.get("total_missing_after") or 0)
-    left_dups = int(left_clean.get("duplicate_count") or 0)
-    right_dups = int(right_clean.get("duplicate_count") or 0)
-
-    left_stats = (left.eda_output or {}).get("descriptive_stats") or {}
-    right_stats = (right.eda_output or {}).get("descriptive_stats") or {}
-    left_corrs = len((left.statistical_output or {}).get("correlations") or [])
-    right_corrs = len((right.statistical_output or {}).get("correlations") or [])
-    left_findings = len((left.insights_output or {}).get("key_findings") or [])
-    right_findings = len((right.insights_output or {}).get("key_findings") or [])
-
-    common_sorted = sorted(left_cols & right_cols)
-    added_sorted = sorted(right_cols - left_cols)
-    removed_sorted = sorted(left_cols - right_cols)
-    union_count = len(left_cols | right_cols)
-    schema_overlap_pct = round((len(common_sorted) / union_count) * 100.0, 1) if union_count > 0 else 0.0
-
-    # Compute exact numeric distribution drift across shared numeric columns
-    numeric_drift = []
-    for col in common_sorted:
-        ls = left_stats.get(col)
-        rs = right_stats.get(col)
-        if isinstance(ls, dict) and isinstance(rs, dict) and ls.get("mean") is not None and rs.get("mean") is not None:
-            l_mean = float(ls.get("mean") or 0.0)
-            r_mean = float(rs.get("mean") or 0.0)
-            mean_delta = round(r_mean - l_mean, 4)
-            mean_pct = round(((r_mean - l_mean) / abs(l_mean)) * 100.0, 2) if abs(l_mean) > 1e-9 else None
-            numeric_drift.append(
-                {
-                    "column": col,
-                    "left_mean": round(l_mean, 4),
-                    "right_mean": round(r_mean, 4),
-                    "mean_delta": mean_delta,
-                    "mean_pct_change": mean_pct,
-                    "left_median": round(float(ls.get("median") or 0.0), 4),
-                    "right_median": round(float(rs.get("median") or 0.0), 4),
-                    "left_min": round(float(ls.get("min") or 0.0), 4),
-                    "right_min": round(float(rs.get("min") or 0.0), 4),
-                    "left_max": round(float(ls.get("max") or 0.0), 4),
-                    "right_max": round(float(rs.get("max") or 0.0), 4),
-                    "left_std": round(float(ls.get("std") or 0.0), 4),
-                    "right_std": round(float(rs.get("std") or 0.0), 4),
-                }
-            )
-    numeric_drift.sort(key=lambda item: abs(item["mean_pct_change"] or 0.0), reverse=True)
-
-    rows_delta = right_rows - left_rows
-    rows_pct = round((rows_delta / left_rows) * 100.0, 1) if left_rows > 0 else None
-    quality_delta = round(float(right.data_quality_score or 0) - float(left.data_quality_score or 0), 2)
-    missing_delta = right_missing - left_missing
-    dups_delta = right_dups - left_dups
-
-    left_name = left_ds.name if left_ds else "Left Dataset"
-    right_name = right_ds.name if right_ds else "Right Dataset"
-
-    summary_insights = [
-        f"Volume changed by {rows_delta:+,} cleaned records"
-        + (f" ({rows_pct:+.1f}%)" if rows_pct is not None else "")
-        + f" from {left_rows:,} ({left_name}) to {right_rows:,} ({right_name}).",
-        f"Data Quality Score shifted by {quality_delta:+.2f} pts ({float(left.data_quality_score or 0):.1f} → {float(right.data_quality_score or 0):.1f}), "
-        f"with missing values changing by {missing_delta:+,} ({left_missing:,} → {right_missing:,}) and duplicates by {dups_delta:+,} ({left_dups:,} → {right_dups:,}).",
-        f"Schema overlap is {schema_overlap_pct:.1f}% ({len(common_sorted)} common, {len(added_sorted)} added, {len(removed_sorted)} removed).",
-    ]
-    if numeric_drift:
-        top_drift = numeric_drift[0]
-        pct_str = f" ({top_drift['mean_pct_change']:+.1f}%)" if top_drift["mean_pct_change"] is not None else ""
-        summary_insights.append(
-            f"Largest shared numeric shift is in '{top_drift['column']}': mean moved from {top_drift['left_mean']:,.2f} to {top_drift['right_mean']:,.2f}{pct_str}."
-        )
-
-    return {
-        "left": {
-            "id": left.id,
-            "name": left_name,
-            "domain": left.detected_domain,
-            "raw_rows": left_raw_rows,
-            "rows": left_rows,
-            "columns": left_col_count,
-            "quality_score": float(left.data_quality_score or 0),
-            "missing_values": left_missing,
-            "missing_after": left_missing_after,
-            "duplicates": left_dups,
-            "correlations_count": left_corrs,
-            "findings_count": left_findings,
-        },
-        "right": {
-            "id": right.id,
-            "name": right_name,
-            "domain": right.detected_domain,
-            "raw_rows": right_raw_rows,
-            "rows": right_rows,
-            "columns": right_col_count,
-            "quality_score": float(right.data_quality_score or 0),
-            "missing_values": right_missing,
-            "missing_after": right_missing_after,
-            "duplicates": right_dups,
-            "correlations_count": right_corrs,
-            "findings_count": right_findings,
-        },
-        "deltas": {
-            "rows_delta": rows_delta,
-            "rows_pct_change": rows_pct,
-            "columns_delta": right_col_count - left_col_count,
-            "quality_score_delta": quality_delta,
-            "missing_delta": missing_delta,
-            "duplicates_delta": dups_delta,
-            "schema_overlap_pct": schema_overlap_pct,
-        },
-        "schema_diff": {
-            "common_columns": common_sorted,
-            "added_in_right": added_sorted,
-            "removed_from_left": removed_sorted,
-        },
-        "numeric_drift": numeric_drift,
-        "summary_insights": summary_insights,
-    }
+    try:
+        return compute_dataset_comparison(left, right, left_ds, right_ds)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 @router.patch("/{analysis_id}/rename")

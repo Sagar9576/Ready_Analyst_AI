@@ -382,12 +382,22 @@ export const AnalyticsStudioPage: React.FC<AnalyticsStudioPageProps> = ({
 
               {compareData && (
                 <div className="space-y-6 pt-4 border-t border-[#D9E1DA]">
-                  {/* 1. Executive Comparison Takeaways */}
+                  {/* 1. Executive Comparison Takeaways + Validation Status */}
                   {Array.isArray(compareData.summary_insights) && compareData.summary_insights.length > 0 && (
                     <div className="p-4 rounded-xl bg-[#E3EAE3]/65 border border-[#C7D8C5] space-y-2">
-                      <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-[#174B3A]">
-                        <Sparkles className="w-3.5 h-3.5" />
-                        Key Comparison Takeaways
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-[#174B3A]">
+                          <Sparkles className="w-3.5 h-3.5" />
+                          Key Comparison Takeaways
+                        </div>
+                        {compareData.validation?.passed && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/80 border border-[#C7D8C5] text-[10px] font-semibold text-[#174B3A]">
+                            <Check className="w-3 h-3" />
+                            {compareData.validation.source_of_truth_verified
+                              ? 'Reconciled from Uploaded Datasets'
+                              : 'Reconciliation Checks Passed'}
+                          </span>
+                        )}
                       </div>
                       <ul className="space-y-1.5 text-xs text-[#25352D] list-disc pl-4 leading-relaxed">
                         {compareData.summary_insights.map((line: string, idx: number) => (
@@ -397,24 +407,25 @@ export const AnalyticsStudioPage: React.FC<AnalyticsStudioPageProps> = ({
                     </div>
                   )}
 
-                  {/* 2. 4-Card KPI Delta Strip */}
+                  {/* 2. 4-Card KPI Delta Strip (100% synced with Side-by-Side Table & Chart) */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div className="p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] space-y-1">
                       <div className="ra-meta">Records &amp; Columns</div>
                       <div className="font-display text-lg font-bold text-[#25352D] tabular-nums">
-                        {compareData.deltas.rows_delta >= 0 ? '+' : ''}
-                        {compareData.deltas.rows_delta.toLocaleString()} rows
+                        {compareData.deltas.cleaned_records_delta >= 0 ? '+' : ''}
+                        {(compareData.deltas.cleaned_records_delta ?? compareData.deltas.rows_delta).toLocaleString()} cleaned
                       </div>
-                      <div className="text-xs text-[#48574E]">
-                        {compareData.left.rows.toLocaleString()} → {compareData.right.rows.toLocaleString()} records
+                      <div className="text-xs text-[#48574E] tabular-nums">
+                        Cleaned: {(compareData.left.cleaned_records ?? compareData.left.rows).toLocaleString()} →{' '}
+                        {(compareData.right.cleaned_records ?? compareData.right.rows).toLocaleString()}
                         {compareData.deltas.rows_pct_change !== null && compareData.deltas.rows_pct_change !== undefined
                           ? ` (${compareData.deltas.rows_pct_change >= 0 ? '+' : ''}${compareData.deltas.rows_pct_change}%)`
                           : ''}
                       </div>
-                      <div className="text-[11px] text-[#5B6A62]">
-                        Columns: {compareData.left.columns} → {compareData.right.columns} (
-                        {compareData.deltas.columns_delta >= 0 ? '+' : ''}
-                        {compareData.deltas.columns_delta})
+                      <div className="text-[11px] text-[#5B6A62] tabular-nums">
+                        Original: {(compareData.left.original_records ?? compareData.left.raw_rows).toLocaleString()} →{' '}
+                        {(compareData.right.original_records ?? compareData.right.raw_rows).toLocaleString()} · Cols:{' '}
+                        {compareData.left.columns} → {compareData.right.columns}
                       </div>
                     </div>
 
@@ -428,8 +439,12 @@ export const AnalyticsStudioPage: React.FC<AnalyticsStudioPageProps> = ({
                         {compareData.deltas.quality_score_delta >= 0 ? '+' : ''}
                         {compareData.deltas.quality_score_delta} pts
                       </div>
-                      <div className="text-xs text-[#48574E]">
+                      <div className="text-xs text-[#48574E] tabular-nums">
                         {compareData.left.quality_score}/100 → {compareData.right.quality_score}/100
+                        {compareData.deltas.quality_score_pct_change !== null &&
+                        compareData.deltas.quality_score_pct_change !== undefined
+                          ? ` (${compareData.deltas.quality_score_pct_change >= 0 ? '+' : ''}${compareData.deltas.quality_score_pct_change}%)`
+                          : ''}
                       </div>
                       <div className="text-[11px] text-[#5B6A62]">
                         Domains: {compareData.left.domain} vs. {compareData.right.domain}
@@ -439,18 +454,20 @@ export const AnalyticsStudioPage: React.FC<AnalyticsStudioPageProps> = ({
                     <div className="p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] space-y-1">
                       <div className="ra-meta">Data Hygiene Delta</div>
                       <div className="font-display text-lg font-bold text-[#25352D] tabular-nums">
+                        {(compareData.deltas.hygiene_issues_delta ?? compareData.deltas.missing_delta) >= 0 ? '+' : ''}
+                        {(compareData.deltas.hygiene_issues_delta ?? compareData.deltas.missing_delta).toLocaleString()} issues
+                      </div>
+                      <div className="text-xs text-[#48574E] tabular-nums">
+                        Missing: {(compareData.left.missing_values_detected ?? compareData.left.missing_values).toLocaleString()} →{' '}
+                        {(compareData.right.missing_values_detected ?? compareData.right.missing_values).toLocaleString()} (
                         {compareData.deltas.missing_delta >= 0 ? '+' : ''}
-                        {compareData.deltas.missing_delta.toLocaleString()} nulls
+                        {compareData.deltas.missing_delta.toLocaleString()})
                       </div>
-                      <div className="text-xs text-[#48574E]">
-                        Missing: {compareData.left.missing_values.toLocaleString()} →{' '}
-                        {compareData.right.missing_values.toLocaleString()}
-                      </div>
-                      <div className="text-[11px] text-[#5B6A62]">
-                        Duplicates: {compareData.left.duplicates.toLocaleString()} →{' '}
-                        {compareData.right.duplicates.toLocaleString()} (
+                      <div className="text-[11px] text-[#5B6A62] tabular-nums">
+                        Duplicates Removed: {(compareData.left.duplicates_removed ?? compareData.left.duplicates).toLocaleString()} →{' '}
+                        {(compareData.right.duplicates_removed ?? compareData.right.duplicates).toLocaleString()} (
                         {compareData.deltas.duplicates_delta >= 0 ? '+' : ''}
-                        {compareData.deltas.duplicates_delta})
+                        {compareData.deltas.duplicates_delta.toLocaleString()})
                       </div>
                     </div>
 
@@ -469,11 +486,12 @@ export const AnalyticsStudioPage: React.FC<AnalyticsStudioPageProps> = ({
                     </div>
                   </div>
 
-                  {/* 3. Side-by-Side Profile Table + Visual Chart */}
+                  {/* 3. Side-by-Side Profile Table + Visual Chart (Single Source of Truth) */}
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                     <div className="lg:col-span-7 rounded-xl border border-[#D9E1DA] overflow-x-auto bg-white">
-                      <div className="px-4 py-3 bg-[#F5F2EA] border-b border-[#D9E1DA] text-xs font-semibold text-[#25352D]">
-                        Side-by-Side Dataset Profile
+                      <div className="px-4 py-3 bg-[#F5F2EA] border-b border-[#D9E1DA] flex items-center justify-between gap-2 text-xs font-semibold text-[#25352D]">
+                        <span>Side-by-Side Dataset Profile</span>
+                        <span className="text-[10px] font-mono text-[#5B6A62]">Cleaned = Original − Duplicates</span>
                       </div>
                       <table className="w-full text-xs text-left border-collapse">
                         <thead>
@@ -485,48 +503,103 @@ export const AnalyticsStudioPage: React.FC<AnalyticsStudioPageProps> = ({
                             <th className="py-2.5 px-3 font-semibold truncate max-w-[140px]">
                               Comparison
                             </th>
-                            <th className="py-2.5 px-4 font-semibold text-right">Delta</th>
+                            <th className="py-2.5 px-4 font-semibold text-right">Delta (% Chg)</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#E7ECE8] tabular-nums">
-                          {[
-                            {
-                              label: 'Cleaned Records',
-                              l: compareData.left.rows.toLocaleString(),
-                              r: compareData.right.rows.toLocaleString(),
-                              d: `${compareData.deltas.rows_delta >= 0 ? '+' : ''}${compareData.deltas.rows_delta.toLocaleString()}`,
-                            },
-                            {
-                              label: 'Columns',
-                              l: compareData.left.columns,
-                              r: compareData.right.columns,
-                              d: `${compareData.deltas.columns_delta >= 0 ? '+' : ''}${compareData.deltas.columns_delta}`,
-                            },
-                            {
-                              label: 'Quality Score',
-                              l: `${compareData.left.quality_score}/100`,
-                              r: `${compareData.right.quality_score}/100`,
-                              d: `${compareData.deltas.quality_score_delta >= 0 ? '+' : ''}${compareData.deltas.quality_score_delta} pts`,
-                            },
-                            {
-                              label: 'Missing Values Detected',
-                              l: compareData.left.missing_values.toLocaleString(),
-                              r: compareData.right.missing_values.toLocaleString(),
-                              d: `${compareData.deltas.missing_delta >= 0 ? '+' : ''}${compareData.deltas.missing_delta.toLocaleString()}`,
-                            },
-                            {
-                              label: 'Duplicates Removed',
-                              l: compareData.left.duplicates.toLocaleString(),
-                              r: compareData.right.duplicates.toLocaleString(),
-                              d: `${compareData.deltas.duplicates_delta >= 0 ? '+' : ''}${compareData.deltas.duplicates_delta.toLocaleString()}`,
-                            },
-                            {
-                              label: 'Significant Correlations',
-                              l: compareData.left.correlations_count ?? 0,
-                              r: compareData.right.correlations_count ?? 0,
-                              d: `${(compareData.right.correlations_count ?? 0) - (compareData.left.correlations_count ?? 0) >= 0 ? '+' : ''}${(compareData.right.correlations_count ?? 0) - (compareData.left.correlations_count ?? 0)}`,
-                            },
-                          ].map((row) => (
+                          {(() => {
+                            const fmtDelta = (d: number, pct?: number | null, suffix = '') => {
+                              const sign = d >= 0 ? '+' : '';
+                              const pctPart = pct !== null && pct !== undefined ? ` (${pct >= 0 ? '+' : ''}${pct}%)` : '';
+                              return `${sign}${d.toLocaleString()}${suffix}${pctPart}`;
+                            };
+                            const lOrig = compareData.left.original_records ?? compareData.left.raw_rows;
+                            const rOrig = compareData.right.original_records ?? compareData.right.raw_rows;
+                            const lDup = compareData.left.duplicates_removed ?? compareData.left.duplicates;
+                            const rDup = compareData.right.duplicates_removed ?? compareData.right.duplicates;
+                            const lClean = compareData.left.cleaned_records ?? compareData.left.rows;
+                            const rClean = compareData.right.cleaned_records ?? compareData.right.rows;
+                            const lMiss = compareData.left.missing_values_detected ?? compareData.left.missing_values;
+                            const rMiss = compareData.right.missing_values_detected ?? compareData.right.missing_values;
+                            const lHyg = compareData.left.hygiene_issues ?? lMiss + lDup;
+                            const rHyg = compareData.right.hygiene_issues ?? rMiss + rDup;
+
+                            return [
+                              {
+                                label: 'Original Records',
+                                l: lOrig.toLocaleString(),
+                                r: rOrig.toLocaleString(),
+                                d: fmtDelta(
+                                  compareData.deltas.original_records_delta ?? rOrig - lOrig,
+                                  compareData.deltas.original_records_pct_change
+                                ),
+                              },
+                              {
+                                label: 'Duplicates Detected & Removed',
+                                l: lDup.toLocaleString(),
+                                r: rDup.toLocaleString(),
+                                d: fmtDelta(compareData.deltas.duplicates_delta, compareData.deltas.duplicates_pct_change),
+                              },
+                              {
+                                label: 'Cleaned Records (Original − Dups)',
+                                l: lClean.toLocaleString(),
+                                r: rClean.toLocaleString(),
+                                d: fmtDelta(
+                                  compareData.deltas.cleaned_records_delta ?? compareData.deltas.rows_delta,
+                                  compareData.deltas.rows_pct_change
+                                ),
+                              },
+                              {
+                                label: 'Columns',
+                                l: compareData.left.columns,
+                                r: compareData.right.columns,
+                                d: fmtDelta(compareData.deltas.columns_delta, compareData.deltas.columns_pct_change),
+                              },
+                              {
+                                label: 'Missing Values Detected',
+                                l: lMiss.toLocaleString(),
+                                r: rMiss.toLocaleString(),
+                                d: fmtDelta(compareData.deltas.missing_delta, compareData.deltas.missing_pct_change),
+                              },
+                              {
+                                label: 'Missing Remaining After Cleaning',
+                                l: (compareData.left.missing_after ?? 0).toLocaleString(),
+                                r: (compareData.right.missing_after ?? 0).toLocaleString(),
+                                d: fmtDelta(
+                                  compareData.deltas.missing_after_delta ??
+                                    (compareData.right.missing_after ?? 0) - (compareData.left.missing_after ?? 0)
+                                ),
+                              },
+                              {
+                                label: 'Total Hygiene Issues (Missing + Dups)',
+                                l: lHyg.toLocaleString(),
+                                r: rHyg.toLocaleString(),
+                                d: fmtDelta(
+                                  compareData.deltas.hygiene_issues_delta ?? rHyg - lHyg,
+                                  compareData.deltas.hygiene_issues_pct_change
+                                ),
+                              },
+                              {
+                                label: 'Quality Score',
+                                l: `${compareData.left.quality_score}/100`,
+                                r: `${compareData.right.quality_score}/100`,
+                                d: fmtDelta(
+                                  compareData.deltas.quality_score_delta,
+                                  compareData.deltas.quality_score_pct_change,
+                                  ' pts'
+                                ),
+                              },
+                              {
+                                label: 'Significant Correlations',
+                                l: compareData.left.correlations_count ?? 0,
+                                r: compareData.right.correlations_count ?? 0,
+                                d: fmtDelta(
+                                  compareData.deltas.correlations_delta ??
+                                    (compareData.right.correlations_count ?? 0) - (compareData.left.correlations_count ?? 0)
+                                ),
+                              },
+                            ];
+                          })().map((row) => (
                             <tr key={row.label} className="hover:bg-[#F5F2EA]/50">
                               <td className="py-2.5 px-4 font-medium text-[#25352D]">{row.label}</td>
                               <td className="py-2.5 px-3 text-[#48574E]">{row.l}</td>
@@ -539,32 +612,31 @@ export const AnalyticsStudioPage: React.FC<AnalyticsStudioPageProps> = ({
                     </div>
 
                     <div className="lg:col-span-5 rounded-xl border border-[#D9E1DA] bg-white p-4 space-y-3">
-                      <div className="text-xs font-semibold text-[#25352D]">Quality &amp; Structure Comparison</div>
-                      <div className="h-56 w-full">
+                      <div className="text-xs font-semibold text-[#25352D]">
+                        Record Reconciliation (Original vs. Duplicates vs. Cleaned)
+                      </div>
+                      <div className="h-60 w-full">
                         <ResponsiveContainer width="100%" height="100%">
                           <BarChart
-                            data={[
-                              {
-                                metric: 'Quality',
-                                Baseline: compareData.left.quality_score,
-                                Comparison: compareData.right.quality_score,
-                              },
-                              {
-                                metric: 'Columns',
-                                Baseline: compareData.left.columns,
-                                Comparison: compareData.right.columns,
-                              },
-                              {
-                                metric: 'Duplicates',
-                                Baseline: compareData.left.duplicates,
-                                Comparison: compareData.right.duplicates,
-                              },
-                              {
-                                metric: 'Correlations',
-                                Baseline: compareData.left.correlations_count ?? 0,
-                                Comparison: compareData.right.correlations_count ?? 0,
-                              },
-                            ]}
+                            data={
+                              compareData.chart_series?.records || [
+                                {
+                                  metric: 'Original',
+                                  Baseline: compareData.left.original_records ?? compareData.left.raw_rows,
+                                  Comparison: compareData.right.original_records ?? compareData.right.raw_rows,
+                                },
+                                {
+                                  metric: 'Duplicates',
+                                  Baseline: compareData.left.duplicates_removed ?? compareData.left.duplicates,
+                                  Comparison: compareData.right.duplicates_removed ?? compareData.right.duplicates,
+                                },
+                                {
+                                  metric: 'Cleaned',
+                                  Baseline: compareData.left.cleaned_records ?? compareData.left.rows,
+                                  Comparison: compareData.right.cleaned_records ?? compareData.right.rows,
+                                },
+                              ]
+                            }
                             margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
                           >
                             <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />

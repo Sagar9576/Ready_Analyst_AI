@@ -15,6 +15,7 @@ from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, 
 from app.config import get_settings
 from app.models import AnalysisRun, Dataset
 from app.security import neutralize_formula_cell
+from app.services.dataset_metrics import normalize_missing_and_whitespace
 from app.services.file_processor import load_dataset
 
 
@@ -59,16 +60,18 @@ def validate_report_consistency(analysis: AnalysisRun, dataset: Dataset) -> Dict
     disk_clean_ok = True
     if dataset.original_path and Path(dataset.original_path).exists():
         raw_df = load_dataset(dataset.original_path, dataset.file_type)
+        norm_df, norm_info = normalize_missing_and_whitespace(raw_df)
         actual_raw_rows = int(len(raw_df))
-        actual_raw_missing = int(raw_df.isna().sum().sum())
-        actual_raw_exact_dups = int(raw_df.duplicated().sum())
-        disk_raw_ok = actual_raw_rows == rows_before
+        actual_missing_detected = norm_info["total_missing_detected"]
+        actual_dups_detected = int(norm_df.duplicated(keep="first").sum())
+        disk_raw_ok = actual_raw_rows == rows_before and actual_dups_detected == dup_count
         checks.append({
             "check": "Independent Raw File Verification",
             "passed": disk_raw_ok,
             "detail": (
-                f"Disk raw rows={actual_raw_rows:,} (reported {rows_before:,}), "
-                f"raw missing cells={actual_raw_missing:,}, raw exact dups={actual_raw_exact_dups:,}"
+                f"Disk original rows={actual_raw_rows:,} (reported {rows_before:,}), "
+                f"detected missing cells={actual_missing_detected:,}, "
+                f"consistent duplicates={actual_dups_detected:,} (reported {dup_count:,})"
             ),
         })
 
