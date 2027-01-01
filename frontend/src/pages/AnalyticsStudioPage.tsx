@@ -46,6 +46,8 @@ export const AnalyticsStudioPage: React.FC<AnalyticsStudioPageProps> = ({
   const [rightId, setRightId] = useState<string>(analyses[1]?.id || '');
   const [compareData, setCompareData] = useState<any | null>(null);
   const [comparing, setComparing] = useState(false);
+  const [schemaTab, setSchemaTab] = useState<'common' | 'added' | 'removed'>('common');
+  const [showAllSchemaCols, setShowAllSchemaCols] = useState(false);
 
   // Extract real numeric summary from active dataset EDA
   const baselineMetric = useMemo(() => {
@@ -379,34 +381,344 @@ export const AnalyticsStudioPage: React.FC<AnalyticsStudioPageProps> = ({
               </div>
 
               {compareData && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-3 border-t border-[#D9E1DA]">
-                  <div className="p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] space-y-1">
-                    <div className="ra-meta">Records &amp; Columns</div>
-                    <div className="font-display text-lg font-bold text-[#25352D] tabular-nums">
-                      {compareData.deltas.rows_delta >= 0 ? '+' : ''}
-                      {compareData.deltas.rows_delta.toLocaleString()} rows
+                <div className="space-y-6 pt-4 border-t border-[#D9E1DA]">
+                  {/* 1. Executive Comparison Takeaways */}
+                  {Array.isArray(compareData.summary_insights) && compareData.summary_insights.length > 0 && (
+                    <div className="p-4 rounded-xl bg-[#E3EAE3]/65 border border-[#C7D8C5] space-y-2">
+                      <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-[#174B3A]">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        Key Comparison Takeaways
+                      </div>
+                      <ul className="space-y-1.5 text-xs text-[#25352D] list-disc pl-4 leading-relaxed">
+                        {compareData.summary_insights.map((line: string, idx: number) => (
+                          <li key={idx}>{line}</li>
+                        ))}
+                      </ul>
                     </div>
-                    <div className="text-xs text-[#48574E]">
-                      {compareData.left.rows} → {compareData.right.rows} records
+                  )}
+
+                  {/* 2. 4-Card KPI Delta Strip */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] space-y-1">
+                      <div className="ra-meta">Records &amp; Columns</div>
+                      <div className="font-display text-lg font-bold text-[#25352D] tabular-nums">
+                        {compareData.deltas.rows_delta >= 0 ? '+' : ''}
+                        {compareData.deltas.rows_delta.toLocaleString()} rows
+                      </div>
+                      <div className="text-xs text-[#48574E]">
+                        {compareData.left.rows.toLocaleString()} → {compareData.right.rows.toLocaleString()} records
+                        {compareData.deltas.rows_pct_change !== null && compareData.deltas.rows_pct_change !== undefined
+                          ? ` (${compareData.deltas.rows_pct_change >= 0 ? '+' : ''}${compareData.deltas.rows_pct_change}%)`
+                          : ''}
+                      </div>
+                      <div className="text-[11px] text-[#5B6A62]">
+                        Columns: {compareData.left.columns} → {compareData.right.columns} (
+                        {compareData.deltas.columns_delta >= 0 ? '+' : ''}
+                        {compareData.deltas.columns_delta})
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] space-y-1">
+                      <div className="ra-meta">Quality Score Shift</div>
+                      <div
+                        className={`font-display text-lg font-bold tabular-nums ${
+                          compareData.deltas.quality_score_delta >= 0 ? 'text-[#174B3A]' : 'text-[#8C2F2A]'
+                        }`}
+                      >
+                        {compareData.deltas.quality_score_delta >= 0 ? '+' : ''}
+                        {compareData.deltas.quality_score_delta} pts
+                      </div>
+                      <div className="text-xs text-[#48574E]">
+                        {compareData.left.quality_score}/100 → {compareData.right.quality_score}/100
+                      </div>
+                      <div className="text-[11px] text-[#5B6A62]">
+                        Domains: {compareData.left.domain} vs. {compareData.right.domain}
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] space-y-1">
+                      <div className="ra-meta">Data Hygiene Delta</div>
+                      <div className="font-display text-lg font-bold text-[#25352D] tabular-nums">
+                        {compareData.deltas.missing_delta >= 0 ? '+' : ''}
+                        {compareData.deltas.missing_delta.toLocaleString()} nulls
+                      </div>
+                      <div className="text-xs text-[#48574E]">
+                        Missing: {compareData.left.missing_values.toLocaleString()} →{' '}
+                        {compareData.right.missing_values.toLocaleString()}
+                      </div>
+                      <div className="text-[11px] text-[#5B6A62]">
+                        Duplicates: {compareData.left.duplicates.toLocaleString()} →{' '}
+                        {compareData.right.duplicates.toLocaleString()} (
+                        {compareData.deltas.duplicates_delta >= 0 ? '+' : ''}
+                        {compareData.deltas.duplicates_delta})
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] space-y-1">
+                      <div className="ra-meta">Schema Overlap</div>
+                      <div className="font-display text-lg font-bold text-[#174B3A] tabular-nums">
+                        {compareData.deltas.schema_overlap_pct ?? 0}% match
+                      </div>
+                      <div className="text-xs text-[#48574E]">
+                        Common: <strong>{compareData.schema_diff.common_columns.length}</strong> · Added:{' '}
+                        <strong>{compareData.schema_diff.added_in_right.length}</strong>
+                      </div>
+                      <div className="text-[11px] text-[#5B6A62]">
+                        Removed from baseline: <strong>{compareData.schema_diff.removed_from_left.length}</strong>
+                      </div>
                     </div>
                   </div>
-                  <div className="p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] space-y-1">
-                    <div className="ra-meta">Quality Score Shift</div>
-                    <div className="font-display text-lg font-bold text-[#174B3A] tabular-nums">
-                      {compareData.deltas.quality_score_delta >= 0 ? '+' : ''}
-                      {compareData.deltas.quality_score_delta} pts
+
+                  {/* 3. Side-by-Side Profile Table + Visual Chart */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                    <div className="lg:col-span-7 rounded-xl border border-[#D9E1DA] overflow-x-auto bg-white">
+                      <div className="px-4 py-3 bg-[#F5F2EA] border-b border-[#D9E1DA] text-xs font-semibold text-[#25352D]">
+                        Side-by-Side Dataset Profile
+                      </div>
+                      <table className="w-full text-xs text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-[#D9E1DA] text-[11px] text-[#5B6A62] uppercase">
+                            <th className="py-2.5 px-4 font-semibold">Metric</th>
+                            <th className="py-2.5 px-3 font-semibold truncate max-w-[140px]">
+                              Baseline
+                            </th>
+                            <th className="py-2.5 px-3 font-semibold truncate max-w-[140px]">
+                              Comparison
+                            </th>
+                            <th className="py-2.5 px-4 font-semibold text-right">Delta</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#E7ECE8] tabular-nums">
+                          {[
+                            {
+                              label: 'Cleaned Records',
+                              l: compareData.left.rows.toLocaleString(),
+                              r: compareData.right.rows.toLocaleString(),
+                              d: `${compareData.deltas.rows_delta >= 0 ? '+' : ''}${compareData.deltas.rows_delta.toLocaleString()}`,
+                            },
+                            {
+                              label: 'Columns',
+                              l: compareData.left.columns,
+                              r: compareData.right.columns,
+                              d: `${compareData.deltas.columns_delta >= 0 ? '+' : ''}${compareData.deltas.columns_delta}`,
+                            },
+                            {
+                              label: 'Quality Score',
+                              l: `${compareData.left.quality_score}/100`,
+                              r: `${compareData.right.quality_score}/100`,
+                              d: `${compareData.deltas.quality_score_delta >= 0 ? '+' : ''}${compareData.deltas.quality_score_delta} pts`,
+                            },
+                            {
+                              label: 'Missing Values Detected',
+                              l: compareData.left.missing_values.toLocaleString(),
+                              r: compareData.right.missing_values.toLocaleString(),
+                              d: `${compareData.deltas.missing_delta >= 0 ? '+' : ''}${compareData.deltas.missing_delta.toLocaleString()}`,
+                            },
+                            {
+                              label: 'Duplicates Removed',
+                              l: compareData.left.duplicates.toLocaleString(),
+                              r: compareData.right.duplicates.toLocaleString(),
+                              d: `${compareData.deltas.duplicates_delta >= 0 ? '+' : ''}${compareData.deltas.duplicates_delta.toLocaleString()}`,
+                            },
+                            {
+                              label: 'Significant Correlations',
+                              l: compareData.left.correlations_count ?? 0,
+                              r: compareData.right.correlations_count ?? 0,
+                              d: `${(compareData.right.correlations_count ?? 0) - (compareData.left.correlations_count ?? 0) >= 0 ? '+' : ''}${(compareData.right.correlations_count ?? 0) - (compareData.left.correlations_count ?? 0)}`,
+                            },
+                          ].map((row) => (
+                            <tr key={row.label} className="hover:bg-[#F5F2EA]/50">
+                              <td className="py-2.5 px-4 font-medium text-[#25352D]">{row.label}</td>
+                              <td className="py-2.5 px-3 text-[#48574E]">{row.l}</td>
+                              <td className="py-2.5 px-3 text-[#25352D] font-medium">{row.r}</td>
+                              <td className="py-2.5 px-4 text-right font-mono font-semibold text-[#174B3A]">{row.d}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
-                    <div className="text-xs text-[#48574E]">
-                      {compareData.left.quality_score}/100 → {compareData.right.quality_score}/100
+
+                    <div className="lg:col-span-5 rounded-xl border border-[#D9E1DA] bg-white p-4 space-y-3">
+                      <div className="text-xs font-semibold text-[#25352D]">Quality &amp; Structure Comparison</div>
+                      <div className="h-56 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart
+                            data={[
+                              {
+                                metric: 'Quality',
+                                Baseline: compareData.left.quality_score,
+                                Comparison: compareData.right.quality_score,
+                              },
+                              {
+                                metric: 'Columns',
+                                Baseline: compareData.left.columns,
+                                Comparison: compareData.right.columns,
+                              },
+                              {
+                                metric: 'Duplicates',
+                                Baseline: compareData.left.duplicates,
+                                Comparison: compareData.right.duplicates,
+                              },
+                              {
+                                metric: 'Correlations',
+                                Baseline: compareData.left.correlations_count ?? 0,
+                                Comparison: compareData.right.correlations_count ?? 0,
+                              },
+                            ]}
+                            margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
+                            <XAxis dataKey="metric" tick={{ fontSize: 11, fill: ct.tick }} />
+                            <YAxis tick={{ fontSize: 11, fill: ct.tick }} />
+                            <Tooltip />
+                            <Bar dataKey="Baseline" fill="#4D8B72" radius={[4, 4, 0, 0]} />
+                            <Bar dataKey="Comparison" fill="#174B3A" radius={[4, 4, 0, 0]} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                      <div className="flex items-center justify-center gap-4 text-[11px] text-[#5B6A62]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-xs bg-[#4D8B72]" /> Baseline
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-xs bg-[#174B3A]" /> Comparison
+                        </span>
+                      </div>
                     </div>
                   </div>
-                  <div className="p-4 rounded-xl bg-[#F5F2EA] border border-[#D9E1DA] space-y-1">
-                    <div className="ra-meta">Schema Diff</div>
-                    <div className="text-xs text-[#25352D]">
-                      Common: <strong>{compareData.schema_diff.common_columns.length}</strong> · Added:{' '}
-                      <strong>{compareData.schema_diff.added_in_right.length}</strong> · Removed:{' '}
-                      <strong>{compareData.schema_diff.removed_from_left.length}</strong>
+
+                  {/* 4. Shared Numeric Column Distribution Drift */}
+                  {Array.isArray(compareData.numeric_drift) && compareData.numeric_drift.length > 0 && (
+                    <div className="rounded-xl border border-[#D9E1DA] overflow-x-auto bg-white">
+                      <div className="px-4 py-3 bg-[#F5F2EA] border-b border-[#D9E1DA] flex items-center justify-between">
+                        <span className="text-xs font-semibold text-[#25352D]">
+                          Shared Numeric Column Drift ({compareData.numeric_drift.length} common numeric columns)
+                        </span>
+                        <span className="text-[11px] text-[#5B6A62]">Sorted by largest % mean shift</span>
+                      </div>
+                      <table className="w-full text-xs text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-[#D9E1DA] text-[11px] text-[#5B6A62] uppercase">
+                            <th className="py-2.5 px-4 font-semibold">Column</th>
+                            <th className="py-2.5 px-3 font-semibold text-right">Baseline Mean</th>
+                            <th className="py-2.5 px-3 font-semibold text-right">Comparison Mean</th>
+                            <th className="py-2.5 px-3 font-semibold text-right">Mean Shift</th>
+                            <th className="py-2.5 px-4 font-semibold text-right">Median (Base → Comp)</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#E7ECE8] tabular-nums">
+                          {compareData.numeric_drift.slice(0, 12).map((d: any) => (
+                            <tr key={d.column} className="hover:bg-[#F5F2EA]/50">
+                              <td className="py-2.5 px-4 font-mono font-semibold text-[#25352D]">{d.column}</td>
+                              <td className="py-2.5 px-3 text-right text-[#48574E]">
+                                {Number(d.left_mean).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-medium text-[#25352D]">
+                                {Number(d.right_mean).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono font-semibold">
+                                <span
+                                  className={
+                                    d.mean_pct_change !== null && Math.abs(d.mean_pct_change) >= 15
+                                      ? 'text-[#8C2F2A]'
+                                      : 'text-[#174B3A]'
+                                  }
+                                >
+                                  {d.mean_pct_change !== null
+                                    ? `${d.mean_pct_change >= 0 ? '+' : ''}${d.mean_pct_change}%`
+                                    : `${d.mean_delta >= 0 ? '+' : ''}${d.mean_delta}`}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-4 text-right text-[#5B6A62]">
+                                {Number(d.left_median).toLocaleString(undefined, { maximumFractionDigits: 2 })} →{' '}
+                                {Number(d.right_median).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
+                  )}
+
+                  {/* 5. Interactive Schema Column Diff Explorer */}
+                  <div className="rounded-xl border border-[#D9E1DA] bg-white p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-semibold text-[#25352D]">Schema Column Explorer</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          {
+                            id: 'common' as const,
+                            label: `Common (${compareData.schema_diff.common_columns.length})`,
+                          },
+                          {
+                            id: 'added' as const,
+                            label: `Added (${compareData.schema_diff.added_in_right.length})`,
+                          },
+                          {
+                            id: 'removed' as const,
+                            label: `Removed (${compareData.schema_diff.removed_from_left.length})`,
+                          },
+                        ].map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => {
+                              setSchemaTab(st.id);
+                              setShowAllSchemaCols(false);
+                            }}
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                              schemaTab === st.id
+                                ? 'bg-[#174B3A] text-white border-[#174B3A]'
+                                : 'bg-[#F5F2EA] text-[#35483D] border-[#D9E1DA] hover:bg-[#E3EAE3]'
+                            }`}
+                          >
+                            {st.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {(() => {
+                      const list: string[] =
+                        schemaTab === 'common'
+                          ? compareData.schema_diff.common_columns
+                          : schemaTab === 'added'
+                            ? compareData.schema_diff.added_in_right
+                            : compareData.schema_diff.removed_from_left;
+                      if (list.length === 0) {
+                        return <div className="text-xs text-[#5B6A62]">No columns in this category.</div>;
+                      }
+                      const visible = showAllSchemaCols ? list : list.slice(0, 24);
+                      const pillStyle =
+                        schemaTab === 'common'
+                          ? 'bg-[#E3EAE3] text-[#174B3A] border-[#C7D8C5]'
+                          : schemaTab === 'added'
+                            ? 'bg-[#DFECF4] text-[#224B68] border-[#AFC5CE]'
+                            : 'bg-[#F2DFDC] text-[#8C2F2A] border-[#DFB4AE]';
+                      return (
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap gap-1.5">
+                            {visible.map((col) => (
+                              <span
+                                key={col}
+                                className={`px-2.5 py-1 rounded-md text-[11px] font-mono border ${pillStyle}`}
+                              >
+                                {col}
+                              </span>
+                            ))}
+                          </div>
+                          {list.length > 24 && (
+                            <button
+                              type="button"
+                              onClick={() => setShowAllSchemaCols((v) => !v)}
+                              className="text-xs font-semibold text-[#174B3A] hover:underline"
+                            >
+                              {showAllSchemaCols ? 'Show fewer columns' : `Show all ${list.length} columns`}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               )}
