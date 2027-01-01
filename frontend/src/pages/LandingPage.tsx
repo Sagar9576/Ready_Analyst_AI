@@ -531,43 +531,31 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           clearProps: 'transform,opacity',
         });
 
-        gsap.to('.cp-watermark-parallax', {
-          xPercent: -6,
-          yPercent: 18,
-          ease: 'none',
-          scrollTrigger: {
-            trigger: '#hero',
-            start: 'top top',
-            end: 'bottom top',
-            scrub: 0.8,
-          },
-        });
-
         gsap.utils.toArray<HTMLElement>('.cp-reveal').forEach((el) => {
           gsap.from(el, {
-            y: 34,
+            y: 22,
             opacity: 0,
-            duration: 0.78,
+            duration: 0.55,
             ease: 'power2.out',
             clearProps: 'transform,opacity',
             scrollTrigger: {
               trigger: el,
-              start: 'top 86%',
+              start: 'top 90%',
               once: true,
             },
           });
         });
 
         gsap.from('.cp-brand-reveal-item', {
-          y: 40,
+          y: 26,
           opacity: 0,
-          duration: 0.9,
-          stagger: 0.14,
+          duration: 0.65,
+          stagger: 0.1,
           ease: 'power3.out',
           clearProps: 'transform,opacity',
           scrollTrigger: {
             trigger: '#brand-reveal',
-            start: 'top 78%',
+            start: 'top 84%',
             once: true,
           },
         });
@@ -580,8 +568,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           trigger: el,
           start: 'top 52%',
           end: 'bottom 48%',
-          onEnter: () => setActiveChapter(idx),
-          onEnterBack: () => setActiveChapter(idx),
+          onEnter: () => setActiveChapter((prev) => (prev === idx ? prev : idx)),
+          onEnterBack: () => setActiveChapter((prev) => (prev === idx ? prev : idx)),
         });
       });
 
@@ -790,7 +778,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </nav>
 
       {/* Official Sticky Navigation Header */}
-      <header className="sticky top-0 z-40 border-b border-[#D9E1DA] bg-[#F5F2EA]/95 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-[#D9E1DA] bg-[#F5F2EA]">
         <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-3">
           <button
             type="button"
@@ -1367,7 +1355,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           <XAxis dataKey="month" tick={{ fontSize: 11, fill: ct.tick }} />
                           <YAxis tick={{ fontSize: 11, fill: ct.tick }} />
                           <Tooltip />
-                          <Bar dataKey={studioMetric} fill={metricMeta[studioMetric].color} radius={[5, 5, 0, 0]} />
+                          <Bar dataKey={studioMetric} fill={metricMeta[studioMetric].color} radius={[5, 5, 0, 0]} isAnimationActive={false} />
                         </BarChart>
                       ) : studioChart === 'line' ? (
                         <LineChart data={filteredDashboard.byMonth} margin={{ top: 10, right: 18, left: 0, bottom: 0 }}>
@@ -1414,7 +1402,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         <XAxis dataKey="region" tick={{ fontSize: 11, fill: ct.tick }} />
                         <YAxis tick={{ fontSize: 11, fill: ct.tick }} />
                         <Tooltip />
-                        <Bar dataKey={studioMetric} fill="#2E8060" radius={[5, 5, 0, 0]} />
+                        <Bar dataKey={studioMetric} fill="#2E8060" radius={[5, 5, 0, 0]} isAnimationActive={false} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -1499,8 +1487,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <XAxis dataKey="name" tick={{ fontSize: 11, fill: ct.tick }} />
                   <YAxis tick={{ fontSize: 11, fill: ct.tick }} />
                   <Tooltip />
-                  <Bar dataKey="current" name="Current Period" fill={CHART_PALETTE[0]} radius={[5, 5, 0, 0]} />
-                  <Bar dataKey="prior" name="Prior Period" fill={CHART_PALETTE[2]} radius={[5, 5, 0, 0]} />
+                  <Bar dataKey="current" name="Current Period" fill={CHART_PALETTE[0]} radius={[5, 5, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="prior" name="Prior Period" fill={CHART_PALETTE[2]} radius={[5, 5, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -1614,7 +1602,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                                 <XAxis dataKey="name" tick={{ fontSize: 10.5, fill: ct.tick }} />
                                 <YAxis tick={{ fontSize: 10.5, fill: ct.tick }} />
                                 <Tooltip />
-                                <Bar dataKey="val" fill="#174B3A" radius={[4, 4, 0, 0]} />
+                                <Bar dataKey="val" fill="#174B3A" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                               </BarChart>
                             </ResponsiveContainer>
                           </div>

@@ -190,25 +190,33 @@ export const Hero3DDataStage: React.FC = React.memo(() => {
   const [mode, setMode] = useState<StageMode>('sculpture');
   const modeRef = useRef<StageMode>(mode);
   const pointerRef = useRef({ x: 0, y: 0, tx: 0, ty: 0 });
+  const rectRef = useRef<DOMRect | null>(null);
 
   useEffect(() => {
     modeRef.current = mode;
   }, [mode]);
 
+  const handlePointerEnter = () => {
+    if (containerRef.current) {
+      rectRef.current = containerRef.current.getBoundingClientRect();
+    }
+  };
+
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = containerRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
+    const rect = rectRef.current || containerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+    rectRef.current = rect;
     const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
     const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
     pointerRef.current.tx = nx;
     pointerRef.current.ty = ny;
     if (stageRef.current) {
-      stageRef.current.style.transform = `rotateX(${(-ny * 5.5).toFixed(2)}deg) rotateY(${(nx * 6.5).toFixed(2)}deg)`;
+      stageRef.current.style.transform = `rotateX(${(-ny * 4.5).toFixed(2)}deg) rotateY(${(nx * 5.5).toFixed(2)}deg)`;
     }
   };
 
   const handlePointerLeave = () => {
+    rectRef.current = null;
     pointerRef.current.tx = 0;
     pointerRef.current.ty = 0;
     if (stageRef.current) {
@@ -227,7 +235,7 @@ export const Hero3DDataStage: React.FC = React.memo(() => {
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    const POINT_COUNT = 66;
+    const POINT_COUNT = 48;
     const palette = ['#174B3A', '#2E8060', '#4D8B72', '#D8A76A', '#7FA99B'];
     const initialTargets = computeTargets(POINT_COUNT, modeRef.current);
     const points: Point3D[] = initialTargets.map((t, i) => ({
@@ -248,7 +256,8 @@ export const Hero3DDataStage: React.FC = React.memo(() => {
     let time = 0;
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      rectRef.current = null;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       const rect = canvas.getBoundingClientRect();
       canvas.width = Math.max(1, Math.floor(rect.width * dpr));
       canvas.height = Math.max(1, Math.floor(rect.height * dpr));
@@ -257,17 +266,36 @@ export const Hero3DDataStage: React.FC = React.memo(() => {
     resize();
     window.addEventListener('resize', resize);
 
+    let lastFrameTime = 0;
+    const startLoop = () => {
+      if (!rafId && isVisible) {
+        rafId = requestAnimationFrame(renderFrame);
+      }
+    };
+    const stopLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
     const observer = new IntersectionObserver(
       (entries) => {
         isVisible = entries[0]?.isIntersecting ?? true;
+        if (isVisible) {
+          startLoop();
+        } else {
+          stopLoop();
+        }
       },
       { threshold: 0.05 }
     );
     observer.observe(container);
 
-    let lastFrameTime = 0;
     const renderFrame = (now = 0) => {
-      if (isVisible && now - lastFrameTime >= 32) {
+      rafId = 0;
+      if (!isVisible) return;
+      if (now - lastFrameTime >= 33) {
         lastFrameTime = now;
         if (lastMode !== modeRef.current) {
           lastMode = modeRef.current;
@@ -386,13 +414,15 @@ export const Hero3DDataStage: React.FC = React.memo(() => {
         ctx.globalAlpha = 1;
       }
 
-      rafId = requestAnimationFrame(renderFrame);
+      if (isVisible) {
+        rafId = requestAnimationFrame(renderFrame);
+      }
     };
 
-    rafId = requestAnimationFrame(renderFrame);
+    startLoop();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      stopLoop();
       window.removeEventListener('resize', resize);
       observer.disconnect();
     };
@@ -403,6 +433,7 @@ export const Hero3DDataStage: React.FC = React.memo(() => {
   return (
     <div
       ref={containerRef}
+      onPointerEnter={handlePointerEnter}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       className="relative rounded-2xl border border-[#D9E1DA] bg-gradient-to-br from-[#FDFDFC] via-[#F5F2EA] to-[#E3EAE3] shadow-editorial-lg overflow-hidden select-none"
@@ -411,7 +442,7 @@ export const Hero3DDataStage: React.FC = React.memo(() => {
       }}
     >
       {/* Top interactive mode bar */}
-      <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-[#D9E1DA]/80 bg-[#FDFDFC]/90 backdrop-blur-sm">
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-[#D9E1DA]/80 bg-[#FDFDFC]">
         <div className="flex items-center gap-2 text-[11px] font-mono font-bold uppercase tracking-[0.14em] text-[#174B3A]">
           <span className="w-2 h-2 rounded-full bg-[#2E8060] animate-pulse" />
           Interactive 3D Data Stage
@@ -480,8 +511,8 @@ export const Hero3DDataStage: React.FC = React.memo(() => {
 
         {/* Floating Bottom Caption Strip */}
         <div
-          className="absolute bottom-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl text-[#F5F2EA] backdrop-blur-sm shadow-editorial border border-white/10"
-          style={{ transform: 'translateZ(22px)', backgroundColor: 'rgba(37, 41, 35, 0.94)' }}
+          className="absolute bottom-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl text-[#F5F2EA] shadow-editorial border border-white/10"
+          style={{ transform: 'translateZ(22px)', backgroundColor: 'rgba(37, 41, 35, 0.96)' }}
         >
           <div className="flex items-center gap-2 text-xs">
             <Sparkles className="w-3.5 h-3.5 text-[#D8A76A] shrink-0" />
