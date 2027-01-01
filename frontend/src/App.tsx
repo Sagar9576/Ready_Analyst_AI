@@ -57,6 +57,7 @@ interface WorkspaceShellProps {
   onSelectAnalysis: (id: string) => void;
   onUploaded: (newAnalysisId: string) => void;
   onRefreshActive: () => void;
+  onDeletedDataset: (datasetId: string) => void;
   onLogout: () => void;
 }
 
@@ -68,6 +69,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   onSelectAnalysis,
   onUploaded,
   onRefreshActive,
+  onDeletedDataset,
   onLogout,
 }) => {
   const location = useLocation();
@@ -197,6 +199,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                     navigateToTab('overview');
                   }}
                   onRefresh={onRefreshActive}
+                  onDeleted={onDeletedDataset}
                 />
               )}
               {activeTab === 'agents' && <AgentsPage analysis={activeAnalysis} onRefresh={onRefreshActive} />}
@@ -457,7 +460,21 @@ function AppContent() {
               activeAnalysis={activeAnalysis}
               onSelectAnalysis={setActiveAnalysisId}
               onUploaded={handleUploaded}
-              onRefreshActive={() => activeAnalysisId && loadActiveAnalysis(activeAnalysisId)}
+              onRefreshActive={() => {
+                loadAnalyses();
+                if (activeAnalysisId) loadActiveAnalysis(activeAnalysisId);
+              }}
+              onDeletedDataset={(deletedDatasetId) => {
+                setAnalyses((prev) => {
+                  const remaining = prev.filter((item) => item.dataset_id !== deletedDatasetId);
+                  if (activeAnalysis?.dataset_id === deletedDatasetId) {
+                    const nextId = remaining.length > 0 ? remaining[0].id : null;
+                    setActiveAnalysisId(nextId);
+                    if (!nextId) setActiveAnalysis(null);
+                  }
+                  return remaining;
+                });
+              }}
               onLogout={handleLogout}
             />
           ) : (

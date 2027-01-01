@@ -8,6 +8,7 @@ import {
   GitCompare,
   Search,
   ShieldCheck,
+  Trash2,
   X,
 } from 'lucide-react';
 import { api } from '../lib/api';
@@ -18,13 +19,15 @@ interface HistoryPageProps {
   activeId?: string;
   onSelect: (id: string) => void;
   onRefresh?: () => void;
+  onDeleted?: (datasetId: string) => void;
 }
 
-export const HistoryPage: React.FC<HistoryPageProps> = ({ analyses, activeId, onSelect, onRefresh }) => {
+export const HistoryPage: React.FC<HistoryPageProps> = ({ analyses, activeId, onSelect, onRefresh, onDeleted }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
@@ -76,6 +79,22 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ analyses, activeId, on
     }
   };
 
+  const handleDelete = async (analysis: AnalysisSummary) => {
+    setBusyId(analysis.id);
+    setFeedbackMsg(null);
+    try {
+      await api.deleteDataset(analysis.dataset_id);
+      setConfirmDeleteId(null);
+      setFeedbackMsg(`Deleted "${analysis.dataset_name}" and its associated analyses.`);
+      onDeleted?.(analysis.dataset_id);
+      onRefresh?.();
+    } catch (err: any) {
+      setFeedbackMsg(err?.message || 'Unable to delete dataset.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleCompare = async () => {
     if (!compareLeft || !compareRight || compareLeft === compareRight) return;
     setComparing(true);
@@ -96,7 +115,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ analyses, activeId, on
         <div>
           <h1 className="ra-page-title">Projects &amp; Analysis History</h1>
           <p className="text-xs sm:text-sm text-[#5B6A62] mt-0.5">
-            Search, rename, duplicate, reopen, or compare your private analysis sessions.
+            Search, rename, duplicate, delete, reopen, or compare your private analysis sessions.
           </p>
         </div>
 
@@ -235,6 +254,39 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ analyses, activeId, on
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </button>
+                      {confirmDeleteId === a.id ? (
+                        <div className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#C65C55]/40 bg-[#F2DFDC]/60">
+                          <span className="text-[11px] font-semibold text-[#8C2F2A]">Delete?</span>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(a)}
+                            disabled={busyId === a.id}
+                            aria-label={`Confirm delete ${a.dataset_name}`}
+                            className="px-2 py-0.5 rounded bg-[#C65C55] text-white text-[11px] font-semibold hover:bg-[#A3423C] disabled:opacity-50"
+                          >
+                            Yes
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            aria-label="Cancel delete"
+                            className="px-1.5 py-0.5 rounded border border-[#D9E1DA] bg-white text-[11px] text-[#35483D] hover:bg-[#E3EAE3]"
+                          >
+                            No
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(a.id)}
+                          disabled={busyId === a.id}
+                          title="Delete dataset"
+                          aria-label={`Delete ${a.dataset_name}`}
+                          className="p-1.5 rounded-lg border border-[#D9E1DA] bg-white hover:bg-[#F2DFDC] hover:border-[#C65C55]/40 hover:text-[#8C2F2A] text-[#5B6A62] transition-colors disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onSelect(a.id)}

@@ -22,6 +22,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail || `Request failed (${res.status})`);
   }
+  if (res.status === 204) {
+    return undefined as T;
+  }
   return res.json();
 }
 
@@ -85,6 +88,11 @@ export const api = {
     }
     return request<PreviewResponse>(`/datasets/${datasetId}/preview?${q.toString()}`);
   },
+
+  deleteDataset: (datasetId: string) =>
+    request<void>(`/datasets/${datasetId}`, {
+      method: 'DELETE',
+    }),
 
   getChatHistory: (analysisId: string) => request<ChatMessage[]>(`/chat/${analysisId}`),
 

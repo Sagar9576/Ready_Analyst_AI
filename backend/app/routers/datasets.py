@@ -7,7 +7,17 @@ from sqlalchemy.orm import Session
 from app.agents.orchestrator import orchestrator
 from app.config import get_settings
 from app.database import get_db
-from app.models import AnalysisRun, Dataset, User
+from app.models import (
+    AlertRecord,
+    AnalysisRun,
+    Dashboard,
+    DashboardVersion,
+    DataRelationship,
+    Dataset,
+    SavedMeasure,
+    ScheduledJob,
+    User,
+)
 from app.schemas import DatasetOut
 from app.security import get_current_user, require_roles, sanitize_filename, validate_file_content, validate_upload_file
 from app.services.connectors import extract_sqlite_table_dataframe, fetch_rest_json_dataframe
@@ -296,8 +306,37 @@ def delete_dataset(
     dataset = db.query(Dataset).filter(Dataset.id == dataset_id, Dataset.user_id == current_user.id).first()
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found.")
+
+    # Clean up generated PDF/Excel report files attached to this dataset's analyses
+    analysis_ids = [
+        r.id for r in db.query(AnalysisRun.id).filter(AnalysisRun.dataset_id == dataset.id).all()
+    ]
+    for run in db.query(AnalysisRun).filter(AnalysisRun.dataset_id == dataset.id).all():
+        for rp in (run.pdf_report_path, run.excel_report_path):
+            if rp:
+                Path(rp).unlink(missing_ok=True)
+
+    # Clean up dependent relational rows to avoid FK violations on PostgreSQL/SQLite
+    if analysis_ids:
+        db.query(AlertRecord).filter(AlertRecord.analysis_id.in_(analysis_ids)).delete(synchronize_session=False)
+    job_ids = [j.id for j in db.query(ScheduledJob.id).filter(ScheduledJob.dataset_id == dataset.id).all()]
+    if job_ids:
+        db.query(AlertRecord).filter(AlertRecord.job_id.in_(job_ids)).delete(synchronize_session=False)
+        db.query(ScheduledJob).filter(ScheduledJob.id.in_(job_ids)).delete(synchronize_session=False)
+
+    dash_ids = [d.id for d in db.query(Dashboard.id).filter(Dashboard.dataset_id == dataset.id).all()]
+    if dash_ids:
+        db.query(DashboardVersion).filter(DashboardVersion.dashboard_id.in_(dash_ids)).delete(synchronize_session=False)
+        db.query(Dashboard).filter(Dashboard.id.in_(dash_ids)).delete(synchronize_session=False)
+
+    db.query(SavedMeasure).filter(SavedMeasure.dataset_id == dataset.id).delete(synchronize_session=False)
+    db.query(DataRelationship).filter(
+        (DataRelationship.source_dataset_id == dataset.id) | (DataRelationship.target_dataset_id == dataset.id)
+    ).delete(synchronize_session=False)
+
     for p in (dataset.original_path, dataset.cleaned_path, dataset.transformed_path):
         if p:
             Path(p).unlink(missing_ok=True)
+
     db.delete(dataset)
     db.commit()
