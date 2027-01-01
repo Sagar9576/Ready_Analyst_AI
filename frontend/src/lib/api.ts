@@ -187,16 +187,30 @@ function getAuthHeaders(): HeadersInit {
 }
 
 const CACHEABLE_GET_PREFIXES = ['/analyses', '/dashboards', '/models/schema'];
+const DEFAULT_TIMEOUT_MS = 30_000;
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const method = (options.method || 'GET').toUpperCase();
-  if (method !== 'GET') {
+export interface ApiRequestOptions extends RequestInit {
+  timeoutMs?: number;
+  skipCacheInvalidation?: boolean;
+}
+
+export function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = (err as { name?: string }).name;
+  return name === 'AbortError';
+}
+
+async function request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const { timeoutMs = DEFAULT_TIMEOUT_MS, skipCacheInvalidation = false, signal: callerSignal, ...fetchOpts } = options;
+  const method = (fetchOpts.method || 'GET').toUpperCase();
+  if (method !== 'GET' && !skipCacheInvalidation) {
     clearApiReadCache();
   }
 
   const token = getAccessToken();
   const isCacheableGet =
     method === 'GET' &&
+    !callerSignal &&
     Boolean(token) &&
     CACHEABLE_GET_PREFIXES.some((prefix) => path.startsWith(prefix)) &&
     !path.includes('/compare/');
@@ -215,27 +229,59 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   const headers: HeadersInit = {
     ...getAuthHeaders(),
-    ...(options.headers || {}),
+    ...(fetchOpts.headers || {}),
   };
 
   const exec = (async () => {
-    const res = await fetch(`${API_BASE}${path}`, {
-      ...options,
-      headers,
-      credentials: 'include',
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: res.statusText }));
-      throw new Error(err.detail || `Request failed (${res.status})`);
+    const controller = new AbortController();
+    let timedOut = false;
+
+    const onCallerAbort = () => controller.abort();
+    if (callerSignal) {
+      if (callerSignal.aborted) {
+        const abortErr = new Error('Request cancelled');
+        abortErr.name = 'AbortError';
+        throw abortErr;
+      }
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
     }
-    if (res.status === 204) {
-      return undefined as T;
+
+    const timerId =
+      timeoutMs > 0
+        ? window.setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+          }, timeoutMs)
+        : null;
+
+    try {
+      const res = await fetch(`${API_BASE}${path}`, {
+        ...fetchOpts,
+        signal: controller.signal,
+        headers,
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || `Request failed (${res.status})`);
+      }
+      if (res.status === 204) {
+        return undefined as T;
+      }
+      const data = (await res.json()) as T;
+      if (isCacheableGet && getAccessToken() === token) {
+        getResponseCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, data });
+      }
+      return data;
+    } catch (err) {
+      if (timedOut) {
+        throw new Error('Request timed out. The server may be waking up or busy — please click Retry.');
+      }
+      throw err;
+    } finally {
+      if (timerId !== null) window.clearTimeout(timerId);
+      if (callerSignal) callerSignal.removeEventListener('abort', onCallerAbort);
     }
-    const data = (await res.json()) as T;
-    if (isCacheableGet && getAccessToken() === token) {
-      getResponseCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, data });
-    }
-    return data;
   })();
 
   if (isCacheableGet) {
@@ -375,8 +421,10 @@ export const api = {
   getMisTracker: (analysisId: string) => request<any>(`/bi/${analysisId}/mis-tracker`),
 
   // Power BI Studio Dashboards
-  listDashboards: (datasetId?: string) =>
-    request<any[]>(datasetId ? `/dashboards?dataset_id=${datasetId}` : '/dashboards'),
+  listDashboards: (datasetId?: string, opts?: { signal?: AbortSignal }) =>
+    request<any[]>(datasetId ? `/dashboards?dataset_id=${datasetId}` : '/dashboards', {
+      signal: opts?.signal,
+    }),
 
   createDashboard: (payload: any) =>
     request<any>('/dashboards', {
@@ -393,7 +441,7 @@ export const api = {
     }),
 
   deleteDashboard: (id: string) =>
-    fetch(`${API_BASE}/dashboards/${id}`, { method: 'DELETE', headers: getAuthHeaders(), credentials: 'include' }),
+    request<void>(`/dashboards/${id}`, { method: 'DELETE' }),
 
   duplicateDashboard: (id: string) =>
     request<any>(`/dashboards/${id}/duplicate`, { method: 'POST' }),
@@ -404,11 +452,14 @@ export const api = {
   restoreDashboardVersion: (id: string, versionId: string) =>
     request<any>(`/dashboards/${id}/restore/${versionId}`, { method: 'POST' }),
 
-  queryDashboard: (payload: any) =>
+  queryDashboard: (payload: any, opts?: { signal?: AbortSignal; timeoutMs?: number }) =>
     request<any>('/dashboards/query', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      signal: opts?.signal,
+      timeoutMs: opts?.timeoutMs ?? 25_000,
+      skipCacheInvalidation: true,
     }),
 
   exportFilteredCsv: async (payload: any, filename = 'filtered_data.csv') => {
@@ -431,7 +482,8 @@ export const api = {
   },
 
   // Formula Studio (Saved Measures)
-  listMeasures: (datasetId: string) => request<any[]>(`/measures/${datasetId}`),
+  listMeasures: (datasetId: string, opts?: { signal?: AbortSignal }) =>
+    request<any[]>(`/measures/${datasetId}`, { signal: opts?.signal }),
 
   createMeasure: (datasetId: string, payload: { name: string; expression: string; format_type: string; description?: string }) =>
     request<any>(`/measures/${datasetId}`, {
@@ -450,8 +502,11 @@ export const api = {
   deleteMeasure: (measureId: string) =>
     fetch(`${API_BASE}/measures/${measureId}`, { method: 'DELETE', headers: getAuthHeaders(), credentials: 'include' }),
 
-  // Data Modelling Studio
-  getModelSchema: () => request<any>('/models/schema'),
+  // Data Modelling Studio (lazy-loaded on tab open; optional single-dataset scope)
+  getModelSchema: (datasetId?: string, opts?: { signal?: AbortSignal }) =>
+    request<any>(datasetId ? `/models/schema?dataset_id=${encodeURIComponent(datasetId)}` : '/models/schema', {
+      signal: opts?.signal,
+    }),
 
   createRelationship: (payload: {
     source_dataset_id: string;

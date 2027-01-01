@@ -532,8 +532,9 @@ def _profile_session_from_source(run: AnalysisRun, ds: Optional[Dataset]) -> Tup
     # Fallback when original file is unavailable on disk (still enforces strict reconciliation)
     c = run.cleaning_output or {}
     cols_list = [str(col.get("name") if isinstance(col, dict) else col) for col in (u.get("columns") or [])]
-    if not cols_list and ds and isinstance(ds.schema_info, dict):
-        cols_list = [str(col.get("name") if isinstance(col, dict) else col) for col in (ds.schema_info.get("columns") or [])]
+    schema_meta = getattr(ds, "schema_info", None) if ds else None
+    if not cols_list and isinstance(schema_meta, dict):
+        cols_list = [str(col.get("name") if isinstance(col, dict) else col) for col in (schema_meta.get("columns") or [])]
 
     orig_rows = int(c.get("rows_before") if c.get("rows_before") is not None else (ds.row_count if ds else 0))
     dups = int(c.get("duplicates_removed") if c.get("duplicates_removed") is not None else (c.get("duplicate_count") or 0))

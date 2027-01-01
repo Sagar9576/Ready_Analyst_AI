@@ -10,9 +10,9 @@ from app.security import get_current_user
 from app.services.dashboard_engine import (
     aggregate_visual_data,
     apply_filters,
-    detect_hierarchies,
     export_filtered_csv_bytes,
     load_active_dataframe,
+    load_cached_dataset_bundle,
 )
 from app.services.dynamic_dashboard_generator import generate_dynamic_dashboard
 from app.services.file_processor import safe_to_python
@@ -444,6 +444,7 @@ def _fallback_query_from_analysis(
         visual_results[vid] = matched_rows
 
     return {
+        "dataset_id": ds.id,
         "kpis": kpi_summary,
         "filter_options": filter_options,
         "hierarchies": hierarchies,
@@ -487,18 +488,18 @@ def query_dashboard_data(
 ):
     ds = _get_user_dataset(payload.dataset_id, db, current_user)
     try:
-        df = load_active_dataframe(ds)
+        df, meta = load_cached_dataset_bundle(ds)
     except FileNotFoundError:
         return _fallback_query_from_analysis(db, ds, payload)
     filtered = apply_filters(df, payload.filters)
 
-    cat_cols = [c for c in df.columns if df[c].dtype == object and 2 <= df[c].nunique(dropna=True) <= 40]
-    num_cols = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])]
+    num_cols = meta["num_cols"]
     metric = payload.primary_metric if payload.primary_metric in num_cols else (num_cols[0] if num_cols else None)
 
-    kpi_summary = {"total_records": len(df), "filtered_records": len(filtered), "total": 0, "average": 0, "max": 0}
+    kpi_summary = {"total_records": meta["total_records"], "filtered_records": len(filtered), "total": 0, "average": 0, "max": 0}
     if metric and len(filtered) > 0:
-        s = pd.to_numeric(filtered[metric], errors="coerce").dropna()
+        raw_s = filtered[metric]
+        s = raw_s.dropna() if pd.api.types.is_numeric_dtype(raw_s) else pd.to_numeric(raw_s, errors="coerce").dropna()
         if len(s) > 0:
             kpi_summary.update({
                 "total": safe_to_python(s.sum()),
@@ -506,29 +507,15 @@ def query_dashboard_data(
                 "max": safe_to_python(s.max()),
             })
 
-    # Compute filter options from full dataset with semantic ordering (Mon-Sun, Q1-Q4)
-    WEEKDAY_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-    QUARTER_ORDER = ["Q1", "Q2", "Q3", "Q4"]
-
-    def _sort_slicer_values(col_name: str, vals: List[str]) -> List[str]:
-        low = col_name.lower()
-        if "week" in low or all(v in WEEKDAY_ORDER for v in vals):
-            return sorted(vals, key=lambda x: WEEKDAY_ORDER.index(x) if x in WEEKDAY_ORDER else 99)
-        if "quarter" in low or all(v in QUARTER_ORDER for v in vals):
-            return sorted(vals, key=lambda x: QUARTER_ORDER.index(x) if x in QUARTER_ORDER else 99)
-        return sorted(vals)
-
-    # Prioritize weekday, quarter, region, category, channel, product slicers if present
-    priority_cats = [
-        c for c in cat_cols
-        if any(k in c.lower() for k in ("weekday", "quarter", "region", "category", "channel", "product", "department", "status"))
-    ]
-    ordered_slicer_cols = priority_cats + [c for c in cat_cols if c not in priority_cats]
+    # Slice precomputed slicer options directly from cache (zero full-dataset re-scans!)
+    ordered_slicer_cols = meta["ordered_slicer_cols"]
+    all_slicers = meta["all_slicer_options"]
     filter_options = {
-        c: _sort_slicer_values(c, [str(v) for v in df[c].dropna().unique()[: payload.max_options]])
+        c: all_slicers[c][: payload.max_options]
         for c in ordered_slicer_cols[: payload.max_slicers]
+        if c in all_slicers
     }
-    hierarchies = detect_hierarchies(df, cat_cols)
+    hierarchies = meta["hierarchies"]
 
     visual_results = {}
     for v in payload.visuals:
@@ -541,6 +528,7 @@ def query_dashboard_data(
             visual_results[vid] = aggregate_visual_data(filtered, dim, meas or "", agg, sec)
 
     return {
+        "dataset_id": ds.id,
         "kpis": kpi_summary,
         "filter_options": filter_options,
         "hierarchies": hierarchies,
@@ -665,34 +653,91 @@ def delete_measure(
 # ---------- Data Modelling Studio ----------
 @router.get("/api/models/schema")
 def get_data_model_schema(
+    dataset_id: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    datasets = db.query(Dataset).filter(Dataset.user_id == current_user.id).order_by(Dataset.created_at.desc()).all()
+    """Return lightweight table schemas from persisted DB metadata (zero disk I/O unless metadata is missing)."""
+    ds_q = db.query(Dataset).filter(Dataset.user_id == current_user.id)
+    if dataset_id:
+        ds_q = ds_q.filter(Dataset.id == dataset_id)
+    datasets = ds_q.order_by(Dataset.created_at.desc()).limit(30).all()
+
+    ds_ids = [d.id for d in datasets]
+    understanding_by_ds: Dict[str, Dict[str, Any]] = {}
+    if ds_ids:
+        runs = (
+            db.query(AnalysisRun.dataset_id, AnalysisRun.understanding_output)
+            .filter(
+                AnalysisRun.user_id == current_user.id,
+                AnalysisRun.dataset_id.in_(ds_ids),
+                AnalysisRun.understanding_output.isnot(None),
+            )
+            .order_by(AnalysisRun.created_at.desc())
+            .all()
+        )
+        for did, u_out in runs:
+            if did not in understanding_by_ds and isinstance(u_out, dict):
+                understanding_by_ds[did] = u_out
+
     tables = []
     for ds in datasets:
-        try:
-            df = load_active_dataframe(ds)
+        u_meta = understanding_by_ds.get(ds.id)
+        u_cols = u_meta.get("columns") if isinstance(u_meta, dict) else None
+
+        if isinstance(u_cols, list) and len(u_cols) > 0:
             cols = []
             num_count = 0
+            row_count = int(u_meta.get("row_count") or ds.row_count or 0)
+            for c in u_cols:
+                if not isinstance(c, dict):
+                    continue
+                sem = str(c.get("semantic_type") or "").lower()
+                dtype_str = str(c.get("dtype") or "object")
+                if sem == "numerical" or any(k in dtype_str.lower() for k in ("int", "float")):
+                    num_count += 1
+                uniq = int(c.get("unique_count") or 0)
+                cname = str(c.get("name") or "")
+                is_pk = bool(c.get("is_identifier") or (row_count > 0 and uniq == row_count and "id" in cname.lower()))
+                cols.append({"name": cname, "dtype": dtype_str, "is_pk": is_pk, "unique_count": uniq})
+            tables.append({
+                "id": ds.id,
+                "name": ds.name,
+                "row_count": row_count,
+                "table_role": "Fact Table" if num_count >= 2 else "Dimension Table",
+                "columns": cols,
+            })
+            continue
+
+        # Fallback to bounded cached DataFrame only when DB schema metadata is unavailable
+        try:
+            df, _ = load_cached_dataset_bundle(ds)
+            cols = []
+            num_count = 0
+            n_rows = len(df)
             for c in df.columns:
                 is_num = bool(pd.api.types.is_numeric_dtype(df[c]))
                 if is_num:
                     num_count += 1
-                is_pk = bool(df[c].nunique(dropna=True) == len(df) and len(df) > 0 and ("id" in str(c).lower() or df[c].dtype == object))
-                cols.append({"name": str(c), "dtype": str(df[c].dtype), "is_pk": is_pk, "unique_count": int(df[c].nunique(dropna=True))})
-            table_role = "Fact Table" if num_count >= 2 else "Dimension Table"
+                uniq = int(df[c].nunique(dropna=True))
+                is_pk = bool(uniq == n_rows and n_rows > 0 and ("id" in str(c).lower() or df[c].dtype == object))
+                cols.append({"name": str(c), "dtype": str(df[c].dtype), "is_pk": is_pk, "unique_count": uniq})
             tables.append({
                 "id": ds.id,
                 "name": ds.name,
-                "row_count": len(df),
-                "table_role": table_role,
+                "row_count": n_rows,
+                "table_role": "Fact Table" if num_count >= 2 else "Dimension Table",
                 "columns": cols,
             })
         except Exception:
             continue
 
-    rels = db.query(DataRelationship).filter(DataRelationship.user_id == current_user.id).all()
+    rel_q = db.query(DataRelationship).filter(DataRelationship.user_id == current_user.id)
+    if dataset_id:
+        rel_q = rel_q.filter(
+            (DataRelationship.source_dataset_id == dataset_id) | (DataRelationship.target_dataset_id == dataset_id)
+        )
+    rels = rel_q.all()
     return {
         "tables": tables,
         "relationships": [

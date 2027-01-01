@@ -195,27 +195,44 @@ export const DashboardEditor: React.FC<DashboardEditorProps> = ({
     setWidgets(next);
   };
 
-  // Query backend for chart & KPI values whenever widgets change
+  // Query backend for chart & KPI values with AbortController + debounce (avoids redundant calls while typing titles)
+  const widgetQueryKey = JSON.stringify(
+    widgets
+      .filter((w) => w.kind === 'chart' || w.kind === 'kpi')
+      .map((w) => [w.id, w.dimension || catCols[0] || '', w.measure || primaryMetric, w.agg])
+  );
+
   useEffect(() => {
     const chartWidgets = widgets.filter((w) => w.kind === 'chart' || w.kind === 'kpi');
     if (chartWidgets.length === 0) return;
-    api
-      .queryDashboard({
-        dataset_id: datasetId,
-        visuals: chartWidgets.map((w) => ({
-          id: w.id,
-          dimension: w.dimension || catCols[0] || '',
-          measure: w.measure || primaryMetric,
-          agg: w.agg,
-        })),
-        primary_metric: primaryMetric,
-      })
-      .then((res) => {
-        setVisualData(res.visual_data || {});
-        setKpiSummary(res.kpis || null);
-      })
-      .catch(() => {});
-  }, [widgets, datasetId, primaryMetric]);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      api
+        .queryDashboard(
+          {
+            dataset_id: datasetId,
+            visuals: chartWidgets.map((w) => ({
+              id: w.id,
+              dimension: w.dimension || catCols[0] || '',
+              measure: w.measure || primaryMetric,
+              agg: w.agg,
+            })),
+            primary_metric: primaryMetric,
+          },
+          { signal: controller.signal }
+        )
+        .then((res) => {
+          if (controller.signal.aborted) return;
+          setVisualData(res.visual_data || {});
+          setKpiSummary(res.kpis || null);
+        })
+        .catch(() => {});
+    }, 200);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [widgetQueryKey, datasetId, primaryMetric]);
 
   useEffect(() => {
     if (dashboardId) {

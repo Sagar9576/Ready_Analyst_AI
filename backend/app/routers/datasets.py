@@ -22,6 +22,7 @@ from app.models import (
 from app.schemas import DatasetOut
 from app.security import get_current_user, require_roles, sanitize_filename, validate_file_content, validate_upload_file
 from app.services.connectors import extract_sqlite_table_dataframe, fetch_rest_json_dataframe
+from app.services.dashboard_engine import invalidate_dataset_cache
 from app.services.file_processor import load_dataset, query_dataframe_page, save_dataframe
 
 router = APIRouter(prefix="/api/datasets", tags=["Datasets"])
@@ -367,5 +368,6 @@ def delete_dataset(
         if p:
             Path(p).unlink(missing_ok=True)
 
+    invalidate_dataset_cache(dataset.id)
     db.delete(dataset)
     db.commit()

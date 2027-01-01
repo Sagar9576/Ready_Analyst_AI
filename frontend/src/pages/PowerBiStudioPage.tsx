@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Building2,
@@ -45,7 +45,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { api } from '../lib/api';
+import { api, isAbortError } from '../lib/api';
 import { READY_ANALYST_DASHBOARD_THEME } from '../lib/theme';
 import type { AnalysisDashboard } from '../types';
 
@@ -69,6 +69,253 @@ interface VisualConfig {
 }
 
 const DEFAULT_THEME: BrandTheme = { ...READY_ANALYST_DASHBOARD_THEME };
+
+interface VisualCardProps {
+  visual: VisualConfig;
+  data: any[];
+  isDark: boolean;
+  theme: BrandTheme;
+  isEditing: boolean;
+  queryLoading: boolean;
+  catCols: string[];
+  numCols: string[];
+  onToggleEdit: (id: string) => void;
+  onToggleSpan: (id: string) => void;
+  onDuplicate: (visual: VisualConfig) => void;
+  onRemove: (id: string) => void;
+  onUpdate: (id: string, patch: Partial<VisualConfig>) => void;
+  onDrillClick: (visual: VisualConfig, clickedName: string) => void;
+}
+
+const DashboardVisualCard: React.FC<VisualCardProps> = React.memo(({
+  visual: v,
+  data: vData,
+  isDark,
+  theme,
+  isEditing,
+  queryLoading,
+  catCols,
+  numCols,
+  onToggleEdit,
+  onToggleSpan,
+  onDuplicate,
+  onRemove,
+  onUpdate,
+  onDrillClick,
+}) => (
+  <div
+    className={`p-4 rounded-xl border transition-colors ${v.span === 2 ? 'lg:col-span-2' : ''} ${
+      isDark
+        ? 'bg-[#252E29] border-[#34423B] text-[#F5F2EA]'
+        : 'bg-white border-[#D9E1DA] text-[#25352D] shadow-editorial'
+    }`}
+  >
+    <div className="flex items-center justify-between gap-2 mb-3">
+      <div className="min-w-0">
+        <h3 className="font-display text-sm font-semibold truncate">{v.title}</h3>
+        <p className={`text-[11px] truncate ${isDark ? 'text-[#C7D8C5]' : 'text-[#5B6A62]'}`}>
+          Click any bar/slice to drill down • {v.agg.toUpperCase()}({v.measure}) by {v.dimension}
+        </p>
+      </div>
+      <div className="flex items-center gap-1 print:hidden shrink-0">
+        <button
+          type="button"
+          onClick={() => onToggleEdit(v.id)}
+          className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors ${
+            isEditing
+              ? 'bg-[#174B3A] text-white border-[#174B3A]'
+              : isDark
+              ? 'border-[#384740] text-[#E3EAE3] hover:bg-white/10'
+              : 'border-[#D9E1DA] text-[#35483D] hover:bg-[#E3EAE3]'
+          }`}
+        >
+          {isEditing ? 'Done' : 'Edit'}
+        </button>
+        <button
+          type="button"
+          onClick={() => onToggleSpan(v.id)}
+          title="Expand / Collapse"
+          aria-label="Toggle chart width"
+          className="p-1.5 rounded-md hover:bg-[#E3EAE3]/60 transition-colors"
+        >
+          {v.span === 1 ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => onDuplicate(v)}
+          title="Duplicate chart"
+          aria-label="Duplicate chart"
+          className="p-1.5 rounded-md hover:bg-[#E3EAE3]/60 transition-colors"
+        >
+          <Copy className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onRemove(v.id)}
+          title="Remove chart"
+          aria-label="Remove chart"
+          className="p-1.5 rounded-md text-[#A3423C] hover:bg-[#C65C55]/15 transition-colors"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+
+    {isEditing && (
+      <div className="mb-3 p-3 rounded-lg bg-slate-500/10 grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+        <input
+          value={v.title}
+          onChange={(e) => onUpdate(v.id, { title: e.target.value })}
+          className="px-2 py-1 rounded border text-slate-900"
+          placeholder="Title"
+        />
+        <select
+          value={v.type}
+          onChange={(e) => onUpdate(v.id, { type: e.target.value as VisualConfig['type'] })}
+          className="px-2 py-1 rounded border text-slate-900"
+        >
+          <option value="bar">Bar</option>
+          <option value="horizontal_bar">Horizontal Bar</option>
+          <option value="line">Line</option>
+          <option value="area">Area</option>
+          <option value="pie">Pie</option>
+          <option value="donut">Donut</option>
+          <option value="radar">Radar</option>
+          <option value="table">Table</option>
+        </select>
+        <select
+          value={v.dimension}
+          onChange={(e) => onUpdate(v.id, { dimension: e.target.value })}
+          className="px-2 py-1 rounded border text-slate-900"
+        >
+          {catCols.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+        <select
+          value={v.measure}
+          onChange={(e) => onUpdate(v.id, { measure: e.target.value })}
+          className="px-2 py-1 rounded border text-slate-900"
+        >
+          {numCols.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+        <select
+          value={v.agg}
+          onChange={(e) => onUpdate(v.id, { agg: e.target.value as VisualConfig['agg'] })}
+          className="px-2 py-1 rounded border text-slate-900"
+        >
+          <option value="sum">SUM</option>
+          <option value="mean">AVG</option>
+          <option value="count">COUNT</option>
+          <option value="min">MIN</option>
+          <option value="max">MAX</option>
+        </select>
+      </div>
+    )}
+
+    {queryLoading && vData.length === 0 ? (
+      <div className="h-60 rounded-lg skeleton-shimmer flex items-center justify-center text-xs text-[#5B6A62]">
+        Loading visual data...
+      </div>
+    ) : vData.length === 0 ? (
+      <div className="h-60 rounded-lg border border-dashed border-[#D9E1DA] flex items-center justify-center text-xs text-[#5B6A62] px-4 text-center">
+        No matching data for this visual under current filters.
+      </div>
+    ) : v.type === 'table' ? (
+      <div className="max-h-60 overflow-y-auto text-xs">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="border-b border-slate-200/50">
+              <th className="py-1.5">{v.dimension}</th>
+              <th className="py-1.5 text-right">{v.measure}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {vData.map((r, i) => (
+              <tr key={i} className="border-b border-slate-200/30">
+                <td className="py-1.5">{r.name}</td>
+                <td className="py-1.5 text-right font-mono">{Number(r.value).toLocaleString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    ) : (
+      <div className="h-60">
+        <ResponsiveContainer width="100%" height="100%">
+          {v.type === 'bar' ? (
+            <BarChart data={vData}>
+              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} />
+              <XAxis dataKey="name" tick={{ fontSize: 11, fill: isDark ? '#cbd5e1' : '#64748b' }} />
+              <YAxis tick={{ fontSize: 11, fill: isDark ? '#cbd5e1' : '#64748b' }} />
+              <Tooltip />
+              <Bar
+                dataKey="value"
+                fill={theme.primary}
+                radius={[5, 5, 0, 0]}
+                onClick={(d: any) => d?.name && onDrillClick(v, d.name)}
+                className="cursor-pointer"
+              />
+            </BarChart>
+          ) : v.type === 'horizontal_bar' ? (
+            <BarChart data={vData} layout="vertical">
+              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} />
+              <XAxis type="number" tick={{ fontSize: 11 }} />
+              <YAxis dataKey="name" type="category" width={90} tick={{ fontSize: 11 }} />
+              <Tooltip />
+              <Bar dataKey="value" fill={theme.accent} radius={[0, 5, 5, 0]} />
+            </BarChart>
+          ) : v.type === 'line' ? (
+            <LineChart data={vData}>
+              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} />
+              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+              <YAxis tick={{ fontSize: 11 }} />
+              <Tooltip />
+              <Line type="monotone" dataKey="value" stroke={theme.primary} strokeWidth={2.5} />
+            </LineChart>
+          ) : v.type === 'area' ? (
+            <AreaChart data={vData}>
+              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} />
+              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+              <YAxis tick={{ fontSize: 11 }} />
+              <Tooltip />
+              <Area type="monotone" dataKey="value" stroke={theme.primary} fill={theme.primary} fillOpacity={0.2} />
+            </AreaChart>
+          ) : v.type === 'radar' ? (
+            <RadarChart data={vData}>
+              <PolarGrid />
+              <PolarAngleAxis dataKey="name" tick={{ fontSize: 10 }} />
+              <Radar dataKey="value" stroke={theme.primary} fill={theme.primary} fillOpacity={0.35} />
+              <Tooltip />
+            </RadarChart>
+          ) : (
+            <PieChart>
+              <Pie
+                data={vData}
+                dataKey="value"
+                nameKey="name"
+                cx="50%"
+                cy="50%"
+                innerRadius={v.type === 'donut' ? 48 : 0}
+                outerRadius={82}
+                onClick={(d: any) => d?.name && onDrillClick(v, d.name)}
+                className="cursor-pointer"
+              >
+                {vData.map((_, idx) => (
+                  <Cell key={idx} fill={theme.palette[idx % theme.palette.length]} />
+                ))}
+              </Pie>
+              <Tooltip />
+              <Legend />
+            </PieChart>
+          )}
+        </ResponsiveContainer>
+      </div>
+    )}
+  </div>
+));
 
 function rgbToHex(r: number, g: number, b: number): string {
   return '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
@@ -167,23 +414,33 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
   // Server-side Filters, Slicers & Drill-Down
   const [catFilters, setCatFilters] = useState<Record<string, string[]>>({});
   const [slicerSearch, setSlicerSearch] = useState('');
+  const [debouncedSlicerSearch, setDebouncedSlicerSearch] = useState('');
   const [numMin, setNumMin] = useState('');
   const [numMax, setNumMax] = useState('');
   const [breadcrumbs, setBreadcrumbs] = useState<{ column: string; value: string }[]>([]);
+  const [visualsOwnerId, setVisualsOwnerId] = useState<string | null>(null);
   const [queryResult, setQueryResult] = useState<any>(null);
   const [queryLoading, setQueryLoading] = useState(false);
   const [queryError, setQueryError] = useState<string | null>(null);
 
-  // Formula Studio state
+  // Request lifecycle guards (prevent overlapping requests, stale responses & infinite loading)
+  const activeQueryAbortRef = useRef<AbortController | null>(null);
+  const querySeqRef = useRef(0);
+  const lastQueriedAnalysisRef = useRef<string | null>(null);
+
+  // Formula Studio state (lazy-loaded when studioTab === 'formulas')
   const [measures, setMeasures] = useState<any[]>([]);
+  const [measuresLoading, setMeasuresLoading] = useState(false);
   const [nlPrompt, setNlPrompt] = useState('');
   const [mName, setMName] = useState('');
   const [mExpr, setMExpr] = useState('');
   const [mFormat, setMFormat] = useState('number');
   const [mError, setMError] = useState<string | null>(null);
 
-  // Data Modelling state
+  // Data Modelling state (lazy-loaded when studioTab === 'model')
   const [modelSchema, setModelSchema] = useState<any>(null);
+  const [schemaLoading, setSchemaLoading] = useState(false);
+  const [schemaError, setSchemaError] = useState<string | null>(null);
   const [relSrcDs, setRelSrcDs] = useState('');
   const [relSrcCol, setRelSrcCol] = useState('');
   const [relTgtDs, setRelTgtDs] = useState('');
@@ -191,16 +448,39 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
   const [relCard, setRelCard] = useState('many_to_one');
   const [relError, setRelError] = useState<string | null>(null);
 
-  const catCols: string[] = analysis?.understanding?.categorical_columns || [];
-  const numCols: string[] = analysis?.understanding?.numerical_columns || [];
-  const dateCols: string[] = analysis?.understanding?.date_columns || [];
-  const primaryMetric = (analysis?.understanding?.target_candidates || []).find((c: string) => numCols.includes(c)) || numCols[0] || '';
-  const secondaryMetric = numCols.find((c) => c !== primaryMetric) || '';
-  const analysisCharts = analysis?.visualization?.charts || [];
+  const catCols = useMemo<string[]>(() => analysis?.understanding?.categorical_columns || [], [analysis?.id, analysis?.understanding]);
+  const numCols = useMemo<string[]>(() => analysis?.understanding?.numerical_columns || [], [analysis?.id, analysis?.understanding]);
+  const dateCols = useMemo<string[]>(() => analysis?.understanding?.date_columns || [], [analysis?.id, analysis?.understanding]);
+  const primaryMetric = useMemo<string>(
+    () => (analysis?.understanding?.target_candidates || []).find((c: string) => numCols.includes(c)) || numCols[0] || '',
+    [analysis?.understanding, numCols]
+  );
+  const secondaryMetric = useMemo<string>(
+    () => numCols.find((c) => c !== primaryMetric) || '',
+    [numCols, primaryMetric]
+  );
+  const analysisCharts = useMemo(() => analysis?.visualization?.charts || [], [analysis?.visualization]);
 
-  // Initialize rich, dataset-driven visuals whenever the active analysis changes
   useEffect(() => {
-    if (!analysis || analysis.status !== 'completed') return;
+    const t = window.setTimeout(() => setDebouncedSlicerSearch(slicerSearch), 150);
+    return () => window.clearTimeout(t);
+  }, [slicerSearch]);
+
+  // Initialize rich, dataset-driven visuals atomically whenever the active analysis changes
+  useEffect(() => {
+    // Cancel any in-flight query belonging to the previous dataset immediately
+    activeQueryAbortRef.current?.abort();
+    activeQueryAbortRef.current = null;
+    querySeqRef.current += 1;
+
+    if (!analysis || analysis.status !== 'completed') {
+      setVisualsOwnerId(null);
+      setQueryResult(null);
+      setQueryLoading(false);
+      setQueryError(null);
+      return;
+    }
+
     const d1 = catCols[0] || '';
     const d2 = catCols[1] || d1;
     const trendDim = dateCols[0] || d1;
@@ -274,7 +554,6 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
         span: autoVisuals.length % 2 === 0 ? 2 : 1,
       });
     } else if (d1 && !m1) {
-      // Pure-categorical dataset fallback: count records by primary dimension
       autoVisuals.push({
         id: 'v_bar_count',
         title: `Record Count by ${d1}`,
@@ -296,7 +575,7 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
     }
 
     setVisuals(autoVisuals);
-    // Pin specialized EDA charts (or ALL analysis charts when no grouped visuals apply, e.g. all-numeric datasets)
+    setVisualsOwnerId(analysis.id);
     const specializedIds =
       autoVisuals.length === 0
         ? analysisCharts.map((c) => c.id)
@@ -312,40 +591,194 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
     setNumMax('');
     setQueryResult(null);
     setQueryError(null);
+    setMeasures([]);
+    setModelSchema(null);
 
-    api.listDashboards(analysis.dataset_id).then(setSavedDashboards).catch(() => {});
-    api.listMeasures(analysis.dataset_id).then(setMeasures).catch(() => {});
-    api.getModelSchema().then(setModelSchema).catch(() => {});
+    const dashAbort = new AbortController();
+    api
+      .listDashboards(analysis.dataset_id, { signal: dashAbort.signal })
+      .then((list) => {
+        if (!dashAbort.signal.aborted) setSavedDashboards(list);
+      })
+      .catch(() => {});
+
+    return () => {
+      dashAbort.abort();
+    };
   }, [analysis?.id, analysis?.status]);
 
-  // Execute server-side filtered query whenever visuals or filters change
-  const runServerQuery = useCallback(async () => {
-    if (!analysis || analysis.status !== 'completed') return;
-    setQueryLoading(true);
-    setQueryError(null);
-    const filters = {
-      categorical: catFilters,
-      breadcrumbs,
-      numeric_range: numMin || numMax ? { column: primaryMetric, min: numMin, max: numMax } : undefined,
-    };
-    try {
-      const res = await api.queryDashboard({
-        dataset_id: analysis.dataset_id,
-        filters,
-        visuals,
-        primary_metric: primaryMetric,
+  // Lazy-load Formula Studio measures ONLY when the user opens the Formula Studio tab
+  useEffect(() => {
+    if (studioTab !== 'formulas' || !analysis?.dataset_id) return;
+    const controller = new AbortController();
+    setMeasuresLoading(true);
+    api
+      .listMeasures(analysis.dataset_id, { signal: controller.signal })
+      .then((list) => {
+        if (!controller.signal.aborted) setMeasures(list);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setMeasuresLoading(false);
       });
-      setQueryResult(res);
-    } catch (err: any) {
-      setQueryError(err?.message || 'Unable to load dashboard query data.');
-    } finally {
-      setQueryLoading(false);
-    }
-  }, [analysis, visuals, catFilters, breadcrumbs, numMin, numMax, primaryMetric]);
+    return () => controller.abort();
+  }, [studioTab, analysis?.dataset_id]);
+
+  // Lazy-load Data Modelling schema ONLY when the user opens the Data Modelling tab
+  const loadModelSchema = useCallback((signal?: AbortSignal) => {
+    setSchemaLoading(true);
+    setSchemaError(null);
+    api
+      .getModelSchema(undefined, { signal })
+      .then((res) => {
+        if (!signal?.aborted) setModelSchema(res);
+      })
+      .catch((err: any) => {
+        if (isAbortError(err) || signal?.aborted) return;
+        setSchemaError(err?.message || 'Unable to load Data Modelling schema.');
+      })
+      .finally(() => {
+        if (!signal?.aborted) setSchemaLoading(false);
+      });
+  }, []);
 
   useEffect(() => {
-    runServerQuery();
-  }, [runServerQuery]);
+    if (studioTab !== 'model' || !analysis?.dataset_id) return;
+    const controller = new AbortController();
+    loadModelSchema(controller.signal);
+    return () => controller.abort();
+  }, [studioTab, analysis?.dataset_id, loadModelSchema]);
+
+  // Stable visual query signature (ignores cosmetic edits like title/span so typing a title never fires an API call)
+  const queryVisualsSpec = useMemo(
+    () =>
+      visuals.map((v) => ({
+        id: v.id,
+        type: v.type,
+        dimension: v.dimension,
+        measure: v.measure,
+        agg: v.agg,
+      })),
+    [visuals]
+  );
+  const queryVisualsKey = useMemo(() => JSON.stringify(queryVisualsSpec), [queryVisualsSpec]);
+  const filtersKey = useMemo(
+    () => JSON.stringify({ catFilters, breadcrumbs, numMin, numMax }),
+    [catFilters, breadcrumbs, numMin, numMax]
+  );
+
+  // Execute sequenced, abortable server-side query (never mixes datasets, never overlaps, always terminates loading)
+  const executeServerQuery = useCallback(async () => {
+    if (!analysis || analysis.status !== 'completed' || visualsOwnerId !== analysis.id) return;
+
+    activeQueryAbortRef.current?.abort();
+    const controller = new AbortController();
+    activeQueryAbortRef.current = controller;
+    const seq = ++querySeqRef.current;
+    const targetDatasetId = analysis.dataset_id;
+    lastQueriedAnalysisRef.current = analysis.id;
+
+    setQueryLoading(true);
+    setQueryError(null);
+
+    const parsedFilters = JSON.parse(filtersKey);
+    const parsedVisuals = JSON.parse(queryVisualsKey);
+    const filters = {
+      categorical: parsedFilters.catFilters,
+      breadcrumbs: parsedFilters.breadcrumbs,
+      numeric_range:
+        parsedFilters.numMin || parsedFilters.numMax
+          ? { column: primaryMetric, min: parsedFilters.numMin, max: parsedFilters.numMax }
+          : undefined,
+    };
+
+    try {
+      const res = await api.queryDashboard(
+        {
+          dataset_id: targetDatasetId,
+          filters,
+          visuals: parsedVisuals,
+          primary_metric: primaryMetric,
+        },
+        { signal: controller.signal, timeoutMs: 25_000 }
+      );
+      if (seq !== querySeqRef.current || controller.signal.aborted) return;
+      if (res?.dataset_id && res.dataset_id !== targetDatasetId) return;
+      setQueryResult(res);
+    } catch (err: any) {
+      if (isAbortError(err) || controller.signal.aborted || seq !== querySeqRef.current) return;
+      setQueryError(err?.message || 'Unable to load dashboard query data.');
+    } finally {
+      if (seq === querySeqRef.current) {
+        setQueryLoading(false);
+      }
+    }
+  }, [analysis?.id, analysis?.dataset_id, analysis?.status, visualsOwnerId, queryVisualsKey, filtersKey, primaryMetric]);
+
+  // Immediate execution on initial load / dataset switch; 220ms debounce on rapid filter / visual adjustments
+  useEffect(() => {
+    if (!analysis || analysis.status !== 'completed' || visualsOwnerId !== analysis.id) return;
+    const isInitialForDataset = lastQueriedAnalysisRef.current !== analysis.id;
+    if (isInitialForDataset) {
+      executeServerQuery();
+      return () => {
+        activeQueryAbortRef.current?.abort();
+      };
+    }
+    const timer = window.setTimeout(() => {
+      executeServerQuery();
+    }, 220);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [analysis?.id, analysis?.status, visualsOwnerId, executeServerQuery]);
+
+  // Ensure any in-flight request is aborted on unmount
+  useEffect(() => {
+    return () => {
+      activeQueryAbortRef.current?.abort();
+    };
+  }, []);
+
+  // Stable visual card handlers (keep React.memo effective on DashboardVisualCard)
+  const handleToggleEdit = useCallback((id: string) => {
+    setEditingVisualId((prev) => (prev === id ? null : id));
+  }, []);
+
+  const handleToggleSpan = useCallback((id: string) => {
+    setVisuals((prev) => prev.map((item) => (item.id === id ? { ...item, span: item.span === 1 ? 2 : 1 } : item)));
+  }, []);
+
+  const handleDuplicateVisual = useCallback((v: VisualConfig) => {
+    setVisuals((prev) => [...prev, { ...v, id: `v_${Date.now()}`, title: `${v.title} (Copy)` }]);
+  }, []);
+
+  const handleRemoveVisual = useCallback((id: string) => {
+    setVisuals((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const handleUpdateVisual = useCallback((id: string, patch: Partial<VisualConfig>) => {
+    setVisuals((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  }, []);
+
+  const hierarchiesRef = useRef<string[][]>([]);
+  hierarchiesRef.current = queryResult?.hierarchies || [];
+
+  const handleDrillClick = useCallback(
+    (visual: VisualConfig, clickedName: string) => {
+      const hierarchy: string[] = hierarchiesRef.current?.[0] || catCols;
+      const currIdx = hierarchy.indexOf(visual.dimension);
+      const nextDim = currIdx >= 0 && currIdx + 1 < hierarchy.length ? hierarchy[currIdx + 1] : null;
+      if (!nextDim) return;
+      setBreadcrumbs((prev) => [...prev, { column: visual.dimension, value: clickedName }]);
+      setVisuals((prev) =>
+        prev.map((v) =>
+          v.id === visual.id ? { ...v, dimension: nextDim, title: `${v.measure} by ${nextDim} (${clickedName})` } : v
+        )
+      );
+    },
+    [catCols]
+  );
 
   if (!analysis || analysis.status !== 'completed') {
     return (
@@ -459,15 +892,6 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
       },
     ]);
     setEditingVisualId(id);
-  };
-
-  const handleDrillClick = (visual: VisualConfig, clickedName: string) => {
-    const hierarchy: string[] = queryResult?.hierarchies?.[0] || catCols;
-    const currIdx = hierarchy.indexOf(visual.dimension);
-    const nextDim = currIdx >= 0 && currIdx + 1 < hierarchy.length ? hierarchy[currIdx + 1] : null;
-    if (!nextDim) return;
-    setBreadcrumbs((prev) => [...prev, { column: visual.dimension, value: clickedName }]);
-    setVisuals((prev) => prev.map((v) => (v.id === visual.id ? { ...v, dimension: nextDim, title: `${v.measure} by ${nextDim} (${clickedName})` } : v)));
   };
 
   const handleDrillUp = () => {
@@ -780,7 +1204,7 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                   .slice(0, 3)
                   .map(([col, opts]: [string, any]) => {
                     const visibleOpts = (opts as string[]).filter(
-                      (val) => !slicerSearch.trim() || val.toLowerCase().includes(slicerSearch.trim().toLowerCase())
+                      (val) => !debouncedSlicerSearch.trim() || val.toLowerCase().includes(debouncedSlicerSearch.trim().toLowerCase())
                     );
                     return (
                     <div key={col} className="flex items-center gap-1.5 flex-wrap">
@@ -912,7 +1336,7 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
                 <span>{queryError}</span>
                 <button
                   type="button"
-                  onClick={runServerQuery}
+                  onClick={executeServerQuery}
                   className="px-3 py-1 rounded-md bg-white border border-[#DFB4AE] font-semibold text-[#8C2F2A] hover:bg-[#F5F2EA]"
                 >
                   Retry
@@ -978,229 +1402,25 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
 
             {/* Customizable Visual Grid */}
             <div className="px-5 pb-6 grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {visuals.map((v) => {
-                const vData: any[] = queryResult?.visual_data?.[v.id] || [];
-                const isEditing = editingVisualId === v.id;
-                return (
-                  <div
-                    key={v.id}
-                    className={`p-4 rounded-xl border transition-colors ${v.span === 2 ? 'lg:col-span-2' : ''} ${
-                      isDark
-                        ? 'bg-[#252E29] border-[#34423B] text-[#F5F2EA]'
-                        : 'bg-white border-[#D9E1DA] text-[#25352D] shadow-editorial'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-3">
-                      <div className="min-w-0">
-                        <h3 className="font-display text-sm font-semibold truncate">{v.title}</h3>
-                        <p className={`text-[11px] truncate ${isDark ? 'text-[#C7D8C5]' : 'text-[#5B6A62]'}`}>
-                          Click any bar/slice to drill down • {v.agg.toUpperCase()}({v.measure}) by {v.dimension}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1 print:hidden shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setEditingVisualId(isEditing ? null : v.id)}
-                          className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors ${
-                            isEditing
-                              ? 'bg-[#174B3A] text-white border-[#174B3A]'
-                              : isDark
-                              ? 'border-[#384740] text-[#E3EAE3] hover:bg-white/10'
-                              : 'border-[#D9E1DA] text-[#35483D] hover:bg-[#E3EAE3]'
-                          }`}
-                        >
-                          {isEditing ? 'Done' : 'Edit'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setVisuals((prev) =>
-                              prev.map((item) => (item.id === v.id ? { ...item, span: item.span === 1 ? 2 : 1 } : item))
-                            )
-                          }
-                          title="Expand / Collapse"
-                          aria-label="Toggle chart width"
-                          className="p-1.5 rounded-md hover:bg-[#E3EAE3]/60 transition-colors"
-                        >
-                          {v.span === 1 ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setVisuals((prev) => [...prev, { ...v, id: `v_${Date.now()}`, title: `${v.title} (Copy)` }])}
-                          title="Duplicate chart"
-                          aria-label="Duplicate chart"
-                          className="p-1.5 rounded-md hover:bg-[#E3EAE3]/60 transition-colors"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setVisuals((prev) => prev.filter((item) => item.id !== v.id))}
-                          title="Remove chart"
-                          aria-label="Remove chart"
-                          className="p-1.5 rounded-md text-[#A3423C] hover:bg-[#C65C55]/15 transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {isEditing && (
-                      <div className="mb-3 p-3 rounded-lg bg-slate-500/10 grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-                        <input
-                          value={v.title}
-                          onChange={(e) => setVisuals((p) => p.map((x) => (x.id === v.id ? { ...x, title: e.target.value } : x)))}
-                          className="px-2 py-1 rounded border text-slate-900"
-                          placeholder="Title"
-                        />
-                        <select
-                          value={v.type}
-                          onChange={(e) => setVisuals((p) => p.map((x) => (x.id === v.id ? { ...x, type: e.target.value as any } : x)))}
-                          className="px-2 py-1 rounded border text-slate-900"
-                        >
-                          <option value="bar">Bar</option>
-                          <option value="horizontal_bar">Horizontal Bar</option>
-                          <option value="line">Line</option>
-                          <option value="area">Area</option>
-                          <option value="pie">Pie</option>
-                          <option value="donut">Donut</option>
-                          <option value="radar">Radar</option>
-                          <option value="table">Table</option>
-                        </select>
-                        <select
-                          value={v.dimension}
-                          onChange={(e) => setVisuals((p) => p.map((x) => (x.id === v.id ? { ...x, dimension: e.target.value } : x)))}
-                          className="px-2 py-1 rounded border text-slate-900"
-                        >
-                          {catCols.map((c) => (
-                            <option key={c} value={c}>{c}</option>
-                          ))}
-                        </select>
-                        <select
-                          value={v.measure}
-                          onChange={(e) => setVisuals((p) => p.map((x) => (x.id === v.id ? { ...x, measure: e.target.value } : x)))}
-                          className="px-2 py-1 rounded border text-slate-900"
-                        >
-                          {numCols.map((c) => (
-                            <option key={c} value={c}>{c}</option>
-                          ))}
-                        </select>
-                        <select
-                          value={v.agg}
-                          onChange={(e) => setVisuals((p) => p.map((x) => (x.id === v.id ? { ...x, agg: e.target.value as any } : x)))}
-                          className="px-2 py-1 rounded border text-slate-900"
-                        >
-                          <option value="sum">SUM</option>
-                          <option value="mean">AVG</option>
-                          <option value="count">COUNT</option>
-                          <option value="min">MIN</option>
-                          <option value="max">MAX</option>
-                        </select>
-                      </div>
-                    )}
-
-                    {queryLoading && vData.length === 0 ? (
-                      <div className="h-60 rounded-lg skeleton-shimmer flex items-center justify-center text-xs text-[#5B6A62]">
-                        Loading visual data...
-                      </div>
-                    ) : vData.length === 0 ? (
-                      <div className="h-60 rounded-lg border border-dashed border-[#D9E1DA] flex items-center justify-center text-xs text-[#5B6A62] px-4 text-center">
-                        No matching data for this visual under current filters.
-                      </div>
-                    ) : v.type === 'table' ? (
-                      <div className="max-h-60 overflow-y-auto text-xs">
-                        <table className="w-full text-left border-collapse">
-                          <thead>
-                            <tr className="border-b border-slate-200/50">
-                              <th className="py-1.5">{v.dimension}</th>
-                              <th className="py-1.5 text-right">{v.measure}</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {vData.map((r, i) => (
-                              <tr key={i} className="border-b border-slate-200/30">
-                                <td className="py-1.5">{r.name}</td>
-                                <td className="py-1.5 text-right font-mono">{Number(r.value).toLocaleString()}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    ) : (
-                      <div className="h-60">
-                        <ResponsiveContainer width="100%" height="100%">
-                          {v.type === 'bar' ? (
-                            <BarChart data={vData}>
-                              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} />
-                              <XAxis dataKey="name" tick={{ fontSize: 11, fill: isDark ? '#cbd5e1' : '#64748b' }} />
-                              <YAxis tick={{ fontSize: 11, fill: isDark ? '#cbd5e1' : '#64748b' }} />
-                              <Tooltip />
-                              <Bar
-                                dataKey="value"
-                                fill={theme.primary}
-                                radius={[5, 5, 0, 0]}
-                                onClick={(d: any) => d?.name && handleDrillClick(v, d.name)}
-                                className="cursor-pointer"
-                              />
-                            </BarChart>
-                          ) : v.type === 'horizontal_bar' ? (
-                            <BarChart data={vData} layout="vertical">
-                              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} />
-                              <XAxis type="number" tick={{ fontSize: 11 }} />
-                              <YAxis dataKey="name" type="category" width={90} tick={{ fontSize: 11 }} />
-                              <Tooltip />
-                              <Bar dataKey="value" fill={theme.accent} radius={[0, 5, 5, 0]} />
-                            </BarChart>
-                          ) : v.type === 'line' ? (
-                            <LineChart data={vData}>
-                              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} />
-                              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                              <YAxis tick={{ fontSize: 11 }} />
-                              <Tooltip />
-                              <Line type="monotone" dataKey="value" stroke={theme.primary} strokeWidth={2.5} />
-                            </LineChart>
-                          ) : v.type === 'area' ? (
-                            <AreaChart data={vData}>
-                              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} />
-                              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                              <YAxis tick={{ fontSize: 11 }} />
-                              <Tooltip />
-                              <Area type="monotone" dataKey="value" stroke={theme.primary} fill={theme.primary} fillOpacity={0.2} />
-                            </AreaChart>
-                          ) : v.type === 'radar' ? (
-                            <RadarChart data={vData}>
-                              <PolarGrid />
-                              <PolarAngleAxis dataKey="name" tick={{ fontSize: 10 }} />
-                              <Radar dataKey="value" stroke={theme.primary} fill={theme.primary} fillOpacity={0.35} />
-                              <Tooltip />
-                            </RadarChart>
-                          ) : (
-                            <PieChart>
-                              <Pie
-                                data={vData}
-                                dataKey="value"
-                                nameKey="name"
-                                cx="50%"
-                                cy="50%"
-                                innerRadius={v.type === 'donut' ? 48 : 0}
-                                outerRadius={82}
-                                onClick={(d: any) => d?.name && handleDrillClick(v, d.name)}
-                                className="cursor-pointer"
-                              >
-                                {vData.map((_, idx) => (
-                                  <Cell key={idx} fill={theme.palette[idx % theme.palette.length]} />
-                                ))}
-                              </Pie>
-                              <Tooltip />
-                              <Legend />
-                            </PieChart>
-                          )}
-                        </ResponsiveContainer>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+              {visuals.map((v) => (
+                <DashboardVisualCard
+                  key={v.id}
+                  visual={v}
+                  data={queryResult?.visual_data?.[v.id] || []}
+                  isDark={isDark}
+                  theme={theme}
+                  isEditing={editingVisualId === v.id}
+                  queryLoading={queryLoading}
+                  catCols={catCols}
+                  numCols={numCols}
+                  onToggleEdit={handleToggleEdit}
+                  onToggleSpan={handleToggleSpan}
+                  onDuplicate={handleDuplicateVisual}
+                  onRemove={handleRemoveVisual}
+                  onUpdate={handleUpdateVisual}
+                  onDrillClick={handleDrillClick}
+                />
+              ))}
               {/* Pinned EDA & Statistical Analysis Charts from Current Analysis */}
               {analysisCharts
                 .filter((ch) => pinnedChartIds.includes(ch.id))
@@ -1297,7 +1517,9 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
 
           <div className="card-surface p-5 space-y-3">
             <h2 className="text-sm font-semibold text-slate-900">Saved Reusable Measures ({measures.length})</h2>
-            {measures.length === 0 ? (
+            {measuresLoading ? (
+              <div className="h-20 rounded-lg skeleton-shimmer" />
+            ) : measures.length === 0 ? (
               <div className="text-xs text-slate-400">No saved measures yet. Generate or write one on the left.</div>
             ) : (
               <div className="space-y-2.5">
@@ -1334,7 +1556,26 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
       {/* ==================== TAB 3: DATA MODELLING STUDIO ==================== */}
       {studioTab === 'model' && (
         <div className="space-y-5">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {schemaError && (
+            <div className="p-3 rounded-lg bg-[#F2DFDC] border border-[#DFB4AE] text-xs text-[#8C2F2A] flex items-center justify-between gap-2">
+              <span>{schemaError}</span>
+              <button
+                type="button"
+                onClick={() => loadModelSchema()}
+                className="px-3 py-1 rounded-md bg-white border border-[#DFB4AE] font-semibold"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          {schemaLoading && !modelSchema ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="h-44 rounded-xl skeleton-shimmer" />
+              <div className="h-44 rounded-xl skeleton-shimmer" />
+              <div className="h-44 rounded-xl skeleton-shimmer" />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {(modelSchema?.tables || []).map((t: any) => (
               <div key={t.id} className="card-surface p-4 space-y-2">
                 <div className="flex items-center justify-between">
@@ -1358,6 +1599,7 @@ export const PowerBiStudioPage: React.FC<{ analysis: AnalysisDashboard | null }>
               </div>
             ))}
           </div>
+          )}
 
           <div className="card-surface p-5 space-y-4">
             <h2 className="text-sm font-semibold text-slate-900">Manage Table Relationships</h2>
