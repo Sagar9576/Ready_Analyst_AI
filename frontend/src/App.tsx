@@ -1,9 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AuthScreen } from './components/AuthModal';
-import { ChatDrawer } from './components/ChatDrawer';
-import { CommandPalette } from './components/CommandPalette';
-import { DataExplorer } from './components/DataExplorer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Sidebar, type NavTab } from './components/Sidebar';
 import { TopNav } from './components/TopNav';
@@ -29,10 +26,15 @@ import {
   tabFromPathname,
 } from './lib/navigation';
 import { ThemeProvider } from './lib/theme';
-import { LandingPage } from './pages/LandingPage';
 import type { AnalysisDashboard, AnalysisSummary, User } from './types';
 
-// Lazy-loaded workspace routes for code-splitting & faster initial load
+// Lazy-loaded pages & heavy drawers for fast initial page paint
+const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
+const ChatDrawer = lazy(() => import('./components/ChatDrawer').then((m) => ({ default: m.ChatDrawer })));
+const CommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+const DataExplorer = lazy(() => import('./components/DataExplorer').then((m) => ({ default: m.DataExplorer })));
 const OverviewPage = lazy(() => import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
 const UploadPage = lazy(() => import('./pages/UploadPage').then((m) => ({ default: m.UploadPage })));
 const PowerBiStudioPage = lazy(() => import('./pages/PowerBiStudioPage').then((m) => ({ default: m.PowerBiStudioPage })));
@@ -230,28 +232,36 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             </Suspense>
           </main>
 
-          <ChatDrawer
-            analysisId={activeAnalysisId}
-            datasetName={activeAnalysis?.dataset_name}
-            open={chatOpen}
-            onClose={() => setChatOpen(false)}
-          />
+          {chatOpen && (
+            <Suspense fallback={null}>
+              <ChatDrawer
+                analysisId={activeAnalysisId}
+                datasetName={activeAnalysis?.dataset_name}
+                open={chatOpen}
+                onClose={() => setChatOpen(false)}
+              />
+            </Suspense>
+          )}
         </div>
       </div>
 
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        onNavigate={navigateToTab}
-        onSelectAnalysis={(id) => {
-          onSelectAnalysis(id);
-          navigateToTab('overview');
-        }}
-        onOpenChat={() => setChatOpen(true)}
-        analyses={analyses}
-        activeAnalysis={activeAnalysis}
-        user={user}
-      />
+      {paletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            open={paletteOpen}
+            onClose={() => setPaletteOpen(false)}
+            onNavigate={navigateToTab}
+            onSelectAnalysis={(id) => {
+              onSelectAnalysis(id);
+              navigateToTab('overview');
+            }}
+            onOpenChat={() => setChatOpen(true)}
+            analyses={analyses}
+            activeAnalysis={activeAnalysis}
+            user={user}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };
@@ -261,7 +271,7 @@ function AppContent() {
   const navigate = useNavigate();
 
   const [user, setUser] = useState<User | null>(null);
-  const [authChecked, setAuthChecked] = useState(false);
+  const [authChecked, setAuthChecked] = useState(() => isPageReload() || !hasActiveSession());
 
   const [analyses, setAnalyses] = useState<AnalysisSummary[]>([]);
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
@@ -431,13 +441,11 @@ function AppContent() {
     try {
       const list = await api.listAnalyses();
       setAnalyses(list);
-      if (!activeAnalysisId && list.length > 0) {
-        setActiveAnalysisId(list[0].id);
-      }
+      setActiveAnalysisId((prev) => prev || (list.length > 0 ? list[0].id : null));
     } catch {
       // ignore
     }
-  }, [activeAnalysisId, user]);
+  }, [user]);
 
   const loadActiveAnalysis = useCallback(async (id: string) => {
     try {
@@ -529,13 +537,15 @@ function AppContent() {
       <Route
         path={PUBLIC_ROUTES.LANDING}
         element={
-          <LandingPage
-            onSignIn={() => goToLogin()}
-            onGetStarted={() => goToRegister()}
-            onTryAiAnalyst={() => goToLogin(AI_ANALYST_ROUTE)}
-            onRunDataset={() => goToLogin(APP_ROUTES.upload)}
-            onOpenBuilder={() => goToLogin(APP_ROUTES.powerbi)}
-          />
+          <Suspense fallback={<div className="min-h-screen bg-[#F5F2EA]" />}>
+            <LandingPage
+              onSignIn={() => goToLogin()}
+              onGetStarted={() => goToRegister()}
+              onTryAiAnalyst={() => goToLogin(AI_ANALYST_ROUTE)}
+              onRunDataset={() => goToLogin(APP_ROUTES.upload)}
+              onOpenBuilder={() => goToLogin(APP_ROUTES.powerbi)}
+            />
+          </Suspense>
         }
       />
 
