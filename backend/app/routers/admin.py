@@ -423,7 +423,16 @@ def get_application_monitoring(
 ):
     """Recent pipeline executions, scheduled jobs, and security telemetry for administrators."""
     recent_runs = (
-        db.query(AnalysisRun)
+        db.query(
+            AnalysisRun.id,
+            AnalysisRun.user_id,
+            AnalysisRun.status,
+            AnalysisRun.detected_domain,
+            AnalysisRun.data_quality_score,
+            AnalysisRun.error_message,
+            AnalysisRun.created_at,
+            AnalysisRun.completed_at,
+        )
         .order_by(AnalysisRun.created_at.desc())
         .limit(20)
         .all()

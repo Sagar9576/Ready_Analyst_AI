@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AuthScreen } from './components/AuthModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -356,7 +356,7 @@ function AppContent() {
   // Browser Back Button Logout while inside authenticated workspace:
   // Internal sidebar/button navigation uses history.pushState (never fires popstate),
   // whereas clicking browser Back/Forward fires popstate -> immediately logs out & redirects to /login.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!user) return;
     const onPopState = () => {
       terminateSessionAndRedirect(true);

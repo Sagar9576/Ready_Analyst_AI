@@ -3,9 +3,10 @@ import { ArrowUpDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { api } from '../lib/api';
 import type { PreviewResponse } from '../types';
 
-export const DataExplorer: React.FC<{ datasetId: string }> = ({ datasetId }) => {
+export const DataExplorer: React.FC<{ datasetId: string }> = React.memo(({ datasetId }) => {
   const [version, setVersion] = useState<'cleaned' | 'original'>('cleaned');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [sortBy, setSortBy] = useState<string | undefined>(undefined);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
@@ -13,10 +14,15 @@ export const DataExplorer: React.FC<{ datasetId: string }> = ({ datasetId }) => 
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search), 250);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
     let cancelled = false;
     setLoading(true);
     api
-      .previewDataset(datasetId, { version, page, pageSize: 15, search, sortBy, sortDir })
+      .previewDataset(datasetId, { version, page, pageSize: 15, search: debouncedSearch, sortBy, sortDir })
       .then((res) => {
         if (!cancelled) setData(res);
       })
@@ -27,7 +33,7 @@ export const DataExplorer: React.FC<{ datasetId: string }> = ({ datasetId }) => 
     return () => {
       cancelled = true;
     };
-  }, [datasetId, version, page, search, sortBy, sortDir]);
+  }, [datasetId, version, page, debouncedSearch, sortBy, sortDir]);
 
   const toggleSort = (col: string) => {
     if (sortBy === col) {
@@ -157,4 +163,4 @@ export const DataExplorer: React.FC<{ datasetId: string }> = ({ datasetId }) => 
       </div>
     </div>
   );
-};
+});

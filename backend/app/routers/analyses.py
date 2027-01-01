@@ -18,32 +18,50 @@ class RenameAnalysisRequest(BaseModel):
 
 @router.get("", response_model=List[AnalysisSummaryOut])
 def list_analyses(
+    limit: int = Query(default=100, ge=1, le=250),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    runs = (
-        db.query(AnalysisRun, Dataset.name)
+    """Return lightweight paginated analysis summaries without fetching large JSON output blobs."""
+    rows = (
+        db.query(
+            AnalysisRun.id,
+            AnalysisRun.dataset_id,
+            Dataset.name.label("dataset_name"),
+            AnalysisRun.status,
+            AnalysisRun.current_step,
+            AnalysisRun.progress_percent,
+            AnalysisRun.data_quality_score,
+            AnalysisRun.detected_domain,
+            AnalysisRun.error_message,
+            AnalysisRun.started_at,
+            AnalysisRun.completed_at,
+            AnalysisRun.created_at,
+        )
         .join(Dataset, AnalysisRun.dataset_id == Dataset.id)
         .filter(AnalysisRun.user_id == current_user.id)
         .order_by(AnalysisRun.created_at.desc())
+        .offset(offset)
+        .limit(limit)
         .all()
     )
     return [
         AnalysisSummaryOut(
-            id=run.id,
-            dataset_id=run.dataset_id,
-            dataset_name=ds_name,
-            status=run.status,
-            current_step=run.current_step,
-            progress_percent=run.progress_percent,
-            data_quality_score=run.data_quality_score,
-            detected_domain=run.detected_domain,
-            error_message=run.error_message,
-            started_at=run.started_at,
-            completed_at=run.completed_at,
-            created_at=run.created_at,
+            id=row.id,
+            dataset_id=row.dataset_id,
+            dataset_name=row.dataset_name,
+            status=row.status,
+            current_step=row.current_step,
+            progress_percent=row.progress_percent,
+            data_quality_score=row.data_quality_score,
+            detected_domain=row.detected_domain,
+            error_message=row.error_message,
+            started_at=row.started_at,
+            completed_at=row.completed_at,
+            created_at=row.created_at,
         )
-        for run, ds_name in runs
+        for row in rows
     ]
 
 

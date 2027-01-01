@@ -50,7 +50,7 @@ const PROFILE_OPTIONS: { id: ExperienceProfile; label: string }[] = [
   { id: 'executive', label: 'Executive' },
 ];
 
-export const TopNav: React.FC<TopNavProps> = ({
+export const TopNav: React.FC<TopNavProps> = React.memo(({
   activeTab,
   activeDatasetName,
   user,
@@ -302,4 +302,4 @@ export const TopNav: React.FC<TopNavProps> = ({
       </div>
     </header>
   );
-};
+});

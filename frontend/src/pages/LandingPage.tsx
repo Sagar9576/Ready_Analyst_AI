@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
@@ -16,21 +16,56 @@ import {
   Upload,
   Wand2,
 } from 'lucide-react';
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { AnimatedThreeBarLogo, Hero3DDataStage } from '../components/cinematic/Hero3DDataStage';
-import { CHART_PALETTE, EDITORIAL_CHART_THEME } from '../lib/theme';
+
+const StudioMonthlyChart = lazy(() =>
+  import('../components/cinematic/LandingChartBlocks').then((m) => ({ default: m.StudioMonthlyChart }))
+);
+const StudioRegionalChart = lazy(() =>
+  import('../components/cinematic/LandingChartBlocks').then((m) => ({ default: m.StudioRegionalChart }))
+);
+const IndustryBenchmarkChart = lazy(() =>
+  import('../components/cinematic/LandingChartBlocks').then((m) => ({ default: m.IndustryBenchmarkChart }))
+);
+const AnalystMiniChart = lazy(() =>
+  import('../components/cinematic/LandingChartBlocks').then((m) => ({ default: m.AnalystMiniChart }))
+);
+
+const LazyChartSlot: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(
+    () => typeof window === 'undefined' || typeof IntersectionObserver === 'undefined'
+  );
+
+  useEffect(() => {
+    if (visible) return;
+    const el = hostRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisible(true);
+          obs.disconnect();
+        }
+      },
+      { rootMargin: '450px 0px' }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [visible]);
+
+  return (
+    <div ref={hostRef} className="h-full w-full">
+      {visible ? (
+        <Suspense fallback={<div className="h-full w-full skeleton-shimmer rounded-lg" />}>
+          {children}
+        </Suspense>
+      ) : (
+        <div className="h-full w-full rounded-lg bg-[#F5F2EA]/70" />
+      )}
+    </div>
+  );
+};
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -399,6 +434,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
+  const chapterDotRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const agentsSectionRef = useRef<HTMLElement>(null);
   const domainCardRef = useRef<HTMLDivElement>(null);
   const agentPulseRef = useRef<HTMLDivElement>(null);
@@ -406,8 +442,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const chatMountedRef = useRef(false);
 
-  // Scroll chapter state (scroll progress bar updated via GPU ref — zero React re-renders on scroll!)
-  const [activeChapter, setActiveChapter] = useState(0);
+  // Zero-re-render chapter indicator: updated via direct DOM refs inside ScrollTrigger
   const [agentsVisible, setAgentsVisible] = useState(false);
 
   // Section 01: Data Transformation Scrubber
@@ -446,7 +481,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [chatInput, setChatInput] = useState('');
   const [isThinking, setIsThinking] = useState(false);
 
-  const ct = EDITORIAL_CHART_THEME;
+  const updateActiveChapterDot = (activeIdx: number) => {
+    chapterDotRefs.current.forEach((dot, idx) => {
+      if (!dot) return;
+      if (idx === activeIdx) {
+        dot.className = 'block rounded-full transition-colors w-2.5 h-6 bg-[#174B3A] ring-2 ring-[#C7D8C5]';
+      } else {
+        dot.className = 'block rounded-full transition-colors w-2 h-2 bg-[#87938A]/70 group-hover:bg-[#174B3A]';
+      }
+    });
+  };
   const domainData = RESULT_DOMAINS[activeDomain];
 
   /* ------------------------------------------------------------------------
@@ -568,8 +612,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           trigger: el,
           start: 'top 52%',
           end: 'bottom 48%',
-          onEnter: () => setActiveChapter((prev) => (prev === idx ? prev : idx)),
-          onEnterBack: () => setActiveChapter((prev) => (prev === idx ? prev : idx)),
+          onEnter: () => updateActiveChapterDot(idx),
+          onEnterBack: () => updateActiveChapterDot(idx),
         });
       });
 
@@ -752,29 +796,29 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         aria-label="Story Chapters"
         className="hidden xl:flex fixed right-3 top-1/2 -translate-y-1/2 z-30 flex-col items-end gap-2.5"
       >
-        {CHAPTERS.map((ch, idx) => {
-          const isActive = activeChapter === idx;
-          return (
-            <button
-              key={ch.id}
-              type="button"
-              onClick={() => scrollToChapter(ch.id)}
-              className="group flex items-center gap-2 py-0.5 focus:outline-none"
-              title={`${ch.num} ${ch.label}`}
-            >
-              <span className="pointer-events-none text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#174B3A] text-white opacity-0 group-hover:opacity-100 transition-opacity shadow-sm">
-                {ch.num} {ch.label}
-              </span>
-              <span
-                className={`block rounded-full transition-all ${
-                  isActive
-                    ? 'w-2.5 h-6 bg-[#174B3A] ring-2 ring-[#C7D8C5]'
-                    : 'w-2 h-2 bg-[#87938A]/70 group-hover:bg-[#174B3A]'
-                }`}
-              />
-            </button>
-          );
-        })}
+        {CHAPTERS.map((ch, idx) => (
+          <button
+            key={ch.id}
+            type="button"
+            onClick={() => scrollToChapter(ch.id)}
+            className="group flex items-center gap-2 py-0.5 focus:outline-none"
+            title={`${ch.num} ${ch.label}`}
+          >
+            <span className="pointer-events-none text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#174B3A] text-white opacity-0 group-hover:opacity-100 transition-opacity shadow-sm">
+              {ch.num} {ch.label}
+            </span>
+            <span
+              ref={(el) => {
+                chapterDotRefs.current[idx] = el;
+              }}
+              className={`block rounded-full transition-colors ${
+                idx === 0
+                  ? 'w-2.5 h-6 bg-[#174B3A] ring-2 ring-[#C7D8C5]'
+                  : 'w-2 h-2 bg-[#87938A]/70 group-hover:bg-[#174B3A]'
+              }`}
+            />
+          </button>
+        ))}
       </nav>
 
       {/* Official Sticky Navigation Header */}
@@ -897,7 +941,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
          ==================================================================== */}
       <section
         id="transform"
-        className="min-h-[86vh] flex flex-col justify-center bg-[#252923] text-[#F5F2EA] py-20 lg:py-28"
+        className="ra-cv-section min-h-[86vh] flex flex-col justify-center bg-[#252923] text-[#F5F2EA] py-20 lg:py-28"
       >
         <div className="max-w-[1380px] w-full mx-auto px-4 sm:px-6 lg:px-10 space-y-10">
           <div className="cp-reveal flex flex-col lg:flex-row lg:items-end justify-between gap-6">
@@ -1344,50 +1388,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <span className="text-[11px] font-mono text-[#5B6A62]">Sample Demo Data</span>
                   </div>
                   <div className="h-60 w-full">
-                    <ResponsiveContainer
-                      key={`${studioChart}-${studioMetric}-${regionFilter}-${quarterFilter}`}
-                      width="100%"
-                      height="100%"
-                    >
-                      {studioChart === 'bar' ? (
-                        <BarChart data={filteredDashboard.byMonth} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
-                          <XAxis dataKey="month" tick={{ fontSize: 11, fill: ct.tick }} />
-                          <YAxis tick={{ fontSize: 11, fill: ct.tick }} />
-                          <Tooltip />
-                          <Bar dataKey={studioMetric} fill={metricMeta[studioMetric].color} radius={[5, 5, 0, 0]} isAnimationActive={false} />
-                        </BarChart>
-                      ) : studioChart === 'line' ? (
-                        <LineChart data={filteredDashboard.byMonth} margin={{ top: 10, right: 18, left: 0, bottom: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
-                          <XAxis dataKey="month" tick={{ fontSize: 11, fill: ct.tick }} />
-                          <YAxis tick={{ fontSize: 11, fill: ct.tick }} />
-                          <Tooltip />
-                          <Line
-                            type="monotone"
-                            dataKey={studioMetric}
-                            stroke={metricMeta[studioMetric].color}
-                            strokeWidth={2.8}
-                            dot={{ r: 4, fill: metricMeta[studioMetric].color }}
-                          />
-                        </LineChart>
-                      ) : (
-                        <AreaChart data={filteredDashboard.byMonth} margin={{ top: 10, right: 18, left: 0, bottom: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
-                          <XAxis dataKey="month" tick={{ fontSize: 11, fill: ct.tick }} />
-                          <YAxis tick={{ fontSize: 11, fill: ct.tick }} />
-                          <Tooltip />
-                          <Area
-                            type="monotone"
-                            dataKey={studioMetric}
-                            stroke={metricMeta[studioMetric].color}
-                            strokeWidth={2.4}
-                            fill={studioMetric === 'profit' ? '#D8A76A' : '#C7D8C5'}
-                            fillOpacity={0.5}
-                          />
-                        </AreaChart>
-                      )}
-                    </ResponsiveContainer>
+                    <LazyChartSlot>
+                      <StudioMonthlyChart
+                        chartType={studioChart}
+                        metric={studioMetric}
+                        color={metricMeta[studioMetric].color}
+                        data={filteredDashboard.byMonth}
+                        chartKey={`${studioChart}-${studioMetric}-${regionFilter}-${quarterFilter}`}
+                      />
+                    </LazyChartSlot>
                   </div>
                 </div>
 
@@ -1396,15 +1405,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     Regional Mix · {metricMeta[studioMetric].label}
                   </div>
                   <div className="h-60 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={filteredDashboard.byRegion} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
-                        <XAxis dataKey="region" tick={{ fontSize: 11, fill: ct.tick }} />
-                        <YAxis tick={{ fontSize: 11, fill: ct.tick }} />
-                        <Tooltip />
-                        <Bar dataKey={studioMetric} fill="#2E8060" radius={[5, 5, 0, 0]} isAnimationActive={false} />
-                      </BarChart>
-                    </ResponsiveContainer>
+                    <LazyChartSlot>
+                      <StudioRegionalChart metric={studioMetric} data={filteredDashboard.byRegion} />
+                    </LazyChartSlot>
                   </div>
                 </div>
               </div>
@@ -1418,7 +1421,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
          ==================================================================== */}
       <section
         id="industries"
-        className="min-h-[86vh] flex flex-col justify-center bg-[#174B3A] text-[#F5F2EA] py-20 lg:py-28"
+        className="ra-cv-section min-h-[86vh] flex flex-col justify-center bg-[#174B3A] text-[#F5F2EA] py-20 lg:py-28"
       >
         <div className="max-w-[1380px] w-full mx-auto px-4 sm:px-6 lg:px-10 space-y-8">
           <div className="cp-reveal flex flex-col lg:flex-row lg:items-end justify-between gap-6">
@@ -1481,16 +1484,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             <div className="h-64 w-full">
-              <ResponsiveContainer key={activeDomain} width="100%" height="100%">
-                <BarChart data={domainData.data} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: ct.tick }} />
-                  <YAxis tick={{ fontSize: 11, fill: ct.tick }} />
-                  <Tooltip />
-                  <Bar dataKey="current" name="Current Period" fill={CHART_PALETTE[0]} radius={[5, 5, 0, 0]} isAnimationActive={false} />
-                  <Bar dataKey="prior" name="Prior Period" fill={CHART_PALETTE[2]} radius={[5, 5, 0, 0]} isAnimationActive={false} />
-                </BarChart>
-              </ResponsiveContainer>
+              <LazyChartSlot>
+                <IndustryBenchmarkChart domainKey={activeDomain} data={domainData.data} />
+              </LazyChartSlot>
             </div>
           </div>
         </div>
@@ -1501,7 +1497,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
          ==================================================================== */}
       <section
         id="ai-analyst"
-        className="min-h-[86vh] flex flex-col justify-center bg-[#F5F2EA] py-20 lg:py-28 border-b border-[#D9E1DA]"
+        className="ra-cv-section min-h-[86vh] flex flex-col justify-center bg-[#F5F2EA] py-20 lg:py-28 border-b border-[#D9E1DA]"
       >
         <div className="max-w-[1380px] w-full mx-auto px-4 sm:px-6 lg:px-10 grid lg:grid-cols-12 gap-10 items-start">
           <div className="cp-reveal lg:col-span-5 space-y-5">
@@ -1596,15 +1592,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                             {m.chartLabel}
                           </div>
                           <div className="h-36 w-full bg-white rounded-lg p-2 border border-[#D9E1DA]">
-                            <ResponsiveContainer width="100%" height="100%">
-                              <BarChart data={m.chart} margin={{ top: 6, right: 10, left: -16, bottom: 0 }}>
-                                <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} />
-                                <XAxis dataKey="name" tick={{ fontSize: 10.5, fill: ct.tick }} />
-                                <YAxis tick={{ fontSize: 10.5, fill: ct.tick }} />
-                                <Tooltip />
-                                <Bar dataKey="val" fill="#174B3A" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                              </BarChart>
-                            </ResponsiveContainer>
+                            <LazyChartSlot>
+                              <AnalystMiniChart data={m.chart} />
+                            </LazyChartSlot>
                           </div>
                         </div>
                       )}

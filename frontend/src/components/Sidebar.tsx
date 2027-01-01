@@ -95,7 +95,7 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-export const Sidebar: React.FC<SidebarProps> = ({
+export const Sidebar: React.FC<SidebarProps> = React.memo(({
   activeTab,
   onSelect,
   activeDatasetName,
@@ -231,4 +231,4 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
     </>
   );
-};
+});

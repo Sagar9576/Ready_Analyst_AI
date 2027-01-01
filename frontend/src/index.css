@@ -1,3 +1,9 @@
+/* Offscreen section paint/layout skipping for smooth 60fps scrolling */
+.ra-cv-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

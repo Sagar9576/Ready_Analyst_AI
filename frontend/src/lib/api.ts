@@ -84,9 +84,21 @@ export function storeAuthTokens(accessToken: string, refreshToken?: string | nul
   }
 }
 
+// Per-session in-flight GET deduplication & short-TTL read cache
+// Keyed by active token slice so user data can NEVER bleed across sessions; cleared on every mutation & logout.
+const inFlightGets = new Map<string, Promise<unknown>>();
+const getResponseCache = new Map<string, { expiresAt: number; data: unknown }>();
+const CACHE_TTL_MS = 12_000;
+
+export function clearApiReadCache(): void {
+  inFlightGets.clear();
+  getResponseCache.clear();
+}
+
 export function clearAuthTokens(): void {
   memoryAccessToken = null;
   memoryRefreshToken = null;
+  clearApiReadCache();
   const ss = safeSessionStorage();
   if (ss) {
     ss.removeItem(ACCESS_TOKEN_KEY);
@@ -174,24 +186,64 @@ function getAuthHeaders(): HeadersInit {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+const CACHEABLE_GET_PREFIXES = ['/analyses', '/dashboards', '/models/schema'];
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const method = (options.method || 'GET').toUpperCase();
+  if (method !== 'GET') {
+    clearApiReadCache();
+  }
+
+  const token = getAccessToken();
+  const isCacheableGet =
+    method === 'GET' &&
+    Boolean(token) &&
+    CACHEABLE_GET_PREFIXES.some((prefix) => path.startsWith(prefix)) &&
+    !path.includes('/compare/');
+  const cacheKey = isCacheableGet ? `${token!.slice(-16)}:${path}` : '';
+
+  if (isCacheableGet) {
+    const cached = getResponseCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data as T;
+    }
+    const existingFlight = inFlightGets.get(cacheKey);
+    if (existingFlight) {
+      return existingFlight as Promise<T>;
+    }
+  }
+
   const headers: HeadersInit = {
     ...getAuthHeaders(),
     ...(options.headers || {}),
   };
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-    credentials: 'include',
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || `Request failed (${res.status})`);
+
+  const exec = (async () => {
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || `Request failed (${res.status})`);
+    }
+    if (res.status === 204) {
+      return undefined as T;
+    }
+    const data = (await res.json()) as T;
+    if (isCacheableGet && getAccessToken() === token) {
+      getResponseCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, data });
+    }
+    return data;
+  })();
+
+  if (isCacheableGet) {
+    inFlightGets.set(cacheKey, exec);
+    exec.finally(() => inFlightGets.delete(cacheKey)).catch(() => {});
   }
-  if (res.status === 204) {
-    return undefined as T;
-  }
-  return res.json();
+
+  return exec;
 }
 
 export const api = {

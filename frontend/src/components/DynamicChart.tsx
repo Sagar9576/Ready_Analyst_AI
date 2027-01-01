@@ -19,7 +19,7 @@ import {
 import { CHART_PALETTE, EDITORIAL_CHART_THEME } from '../lib/theme';
 import type { ChartSpec } from '../types';
 
-export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
+export const DynamicChart: React.FC<{ spec: ChartSpec }> = React.memo(({ spec }) => {
   const ct = EDITORIAL_CHART_THEME;
 
   if (!spec.data || spec.data.length === 0) return null;
@@ -60,6 +60,7 @@ export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
                 stroke={ct.primarySeries}
                 strokeWidth={2.2}
                 fill={`url(#grad-${spec.id})`}
+                isAnimationActive={false}
               />
             </AreaChart>
           ) : spec.type === 'bar' || spec.type === 'histogram' ? (
@@ -73,6 +74,7 @@ export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
                 dataKey={spec.y_keys[0]}
                 fill={spec.type === 'histogram' ? CHART_PALETTE[1] : CHART_PALETTE[0]}
                 radius={[5, 5, 0, 0]}
+                isAnimationActive={false}
               />
             </BarChart>
           ) : spec.type === 'pie' ? (
@@ -86,6 +88,7 @@ export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
                 innerRadius={52}
                 outerRadius={88}
                 paddingAngle={2}
+                isAnimationActive={false}
               >
                 {spec.data.map((_, idx) => (
                   <Cell key={idx} fill={CHART_PALETTE[idx % CHART_PALETTE.length]} />
@@ -100,7 +103,7 @@ export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
               <XAxis type="number" dataKey="x" name={spec.x_label} tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
               <YAxis type="number" dataKey="y" name={spec.y_label} tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
               <Tooltip cursor={{ strokeDasharray: '3 3' }} contentStyle={tooltipStyle} />
-              <Scatter name={`${spec.x_label} vs ${spec.y_label}`} data={spec.data} fill={CHART_PALETTE[1]} />
+              <Scatter name={`${spec.x_label} vs ${spec.y_label}`} data={spec.data} fill={CHART_PALETTE[1]} isAnimationActive={false} />
             </ScatterChart>
           ) : (
             <BarChart data={spec.data}>
@@ -109,13 +112,13 @@ export const DynamicChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
               <YAxis tick={{ fontSize: 11, fill: ct.tick }} stroke={ct.grid} />
               <Tooltip contentStyle={tooltipStyle} />
               <Legend wrapperStyle={{ fontSize: '12px', color: ct.tick }} />
-              <Bar dataKey="q25" fill={CHART_PALETTE[2]} name="Q1 (25%)" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="median" fill={CHART_PALETTE[0]} name="Median" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="q75" fill={CHART_PALETTE[3]} name="Q3 (75%)" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="q25" fill={CHART_PALETTE[2]} name="Q1 (25%)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+              <Bar dataKey="median" fill={CHART_PALETTE[0]} name="Median" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+              <Bar dataKey="q75" fill={CHART_PALETTE[3]} name="Q3 (75%)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
             </BarChart>
           )}
         </ResponsiveContainer>
       </div>
     </div>
   );
-};
+});

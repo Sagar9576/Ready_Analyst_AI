@@ -159,14 +159,14 @@ def get_user_activity(
 ):
     """Return authenticated user's recent relational activity (analyses & feedback)."""
     recent_runs = (
-        db.query(AnalysisRun)
+        db.query(AnalysisRun.id, AnalysisRun.status, AnalysisRun.created_at)
         .filter(AnalysisRun.user_id == current_user.id)
         .order_by(AnalysisRun.created_at.desc())
         .limit(limit)
         .all()
     )
     recent_feedback = (
-        db.query(FeedbackItem)
+        db.query(FeedbackItem.id, FeedbackItem.status, FeedbackItem.created_at)
         .filter(FeedbackItem.user_id == current_user.id)
         .order_by(FeedbackItem.created_at.desc())
         .limit(limit)

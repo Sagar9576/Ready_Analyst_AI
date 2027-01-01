@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import '@testing-library/jest-dom/vitest';
 import App from '../App';
@@ -85,7 +85,9 @@ describe('Reload, Browser Back, Multi-Tab & In-Memory Automatic Logout', () => {
     expect((await screen.findAllByText(/Session User/i)).length).toBeGreaterThan(0);
 
     // Simulate clicking browser Back button
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
 
     expect(await screen.findByRole('button', { name: /Sign In to Workspace/i })).toBeInTheDocument();
     expect(hasActiveSession()).toBe(false);
@@ -135,13 +137,15 @@ describe('Reload, Browser Back, Multi-Tab & In-Memory Automatic Logout', () => {
 
     expect((await screen.findAllByText(/Session User/i)).length).toBeGreaterThan(0);
 
-    window.dispatchEvent(
-      new StorageEvent('storage', {
-        key: 'ra_logout_event',
-        newValue: String(Date.now()),
-      })
-    );
-    broadcastLogout();
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'ra_logout_event',
+          newValue: String(Date.now()),
+        })
+      );
+      broadcastLogout();
+    });
 
     expect(await screen.findByRole('button', { name: /Sign In to Workspace/i })).toBeInTheDocument();
     expect(hasActiveSession()).toBe(false);
