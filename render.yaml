@@ -22,8 +22,11 @@ services:
         value: "true"
       - key: JWT_SECRET_KEY
         generateValue: true
+      # IMPORTANT: Set DATABASE_URL in Render Dashboard to a persistent PostgreSQL URI
+      # (e.g. Neon free tier: postgresql://user:pass@host/dbname?sslmode=require).
+      # Render free-tier local disk is ephemeral and wipes SQLite files on restart/redeploy.
       - key: DATABASE_URL
-        value: sqlite:///./storage/ready_analyst.db
+        sync: false
       - key: FRONTEND_URL
         sync: false
       - key: GEMINI_API_KEY

@@ -134,9 +134,12 @@ def readiness_check():
         except Exception:
             redis_ok = False
 
+    is_persistent = not (settings.effective_env == "production" and settings.is_sqlite)
     return {
         "status": "ready" if db_ok else "degraded",
         "database": "connected" if db_ok else "unavailable",
+        "database_backend": settings.database_backend,
+        "database_persistent": is_persistent,
         "redis": "connected" if redis_ok else "fallback_db",
         "scheduler": "active" if sched_ok else "no_recent_heartbeat",
     }

@@ -7,8 +7,23 @@ export const API_BASE = rawApiBase
     : `${rawApiBase}/api`
   : '/api';
 
+export const ACCESS_TOKEN_KEY = 'Ready Analyst_token';
+export const REFRESH_TOKEN_KEY = 'Ready Analyst_refresh_token';
+
+export function storeAuthTokens(accessToken: string, refreshToken?: string | null): void {
+  localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+  if (refreshToken) {
+    localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+  }
+}
+
+export function clearAuthTokens(): void {
+  localStorage.removeItem(ACCESS_TOKEN_KEY);
+  localStorage.removeItem(REFRESH_TOKEN_KEY);
+}
+
 function getAuthHeaders(): HeadersInit {
-  const token = localStorage.getItem('Ready Analyst_token');
+  const token = localStorage.getItem(ACCESS_TOKEN_KEY);
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -34,17 +49,29 @@ export const api = {
   me: () => request<User>('/auth/me'),
 
   login: (email: string, password: string) =>
-    request<{ access_token: string; user: User }>('/auth/login', {
+    request<{ access_token: string; refresh_token?: string | null; user: User }>('/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
     }),
 
   register: (email: string, full_name: string, password: string) =>
-    request<{ access_token: string; user: User }>('/auth/register', {
+    request<{ access_token: string; refresh_token?: string | null; user: User }>('/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, full_name, password }),
+    }),
+
+  refreshToken: (refresh_token: string) =>
+    request<{ access_token: string; refresh_token?: string | null; user: User }>('/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token }),
+    }),
+
+  logout: () =>
+    request<{ status: string; message: string }>('/auth/logout', {
+      method: 'POST',
     }),
 
   changePassword: (current_password: string, new_password: string) =>

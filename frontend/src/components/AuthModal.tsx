@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Eye, EyeOff, Lock, Mail, User as UserIcon } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, storeAuthTokens } from '../lib/api';
 import type { User } from '../types';
 import { BrandMark } from './BrandMark';
 
@@ -47,6 +47,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (mode === 'register' && fullName.trim().length < 2) {
+      setError('Please enter your full name (at least 2 characters).');
+      return;
+    }
     if (
       mode === 'register' &&
       (password.length < 8 ||
@@ -65,8 +69,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       const res =
         mode === 'login'
           ? await api.login(cleanEmail, password)
-          : await api.register(cleanEmail, fullName, password);
-      localStorage.setItem('Ready Analyst_token', res.access_token);
+          : await api.register(cleanEmail, fullName.trim(), password);
+      storeAuthTokens(res.access_token, res.refresh_token);
       if (typeof window !== 'undefined' && 'PasswordCredential' in window && navigator.credentials?.store) {
         try {
           const PasswordCredentialCtor = (window as any).PasswordCredential;

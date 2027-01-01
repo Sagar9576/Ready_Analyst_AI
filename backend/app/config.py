@@ -47,6 +47,28 @@ class Settings(BaseSettings):
         return self.jwt_secret_key.strip() if self.jwt_secret_key.strip() else self.secret_key
 
     @property
+    def normalized_database_url(self) -> str:
+        url = (self.database_url or "").strip()
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg2://" + url[len("postgres://") :]
+        if url.startswith("postgresql://") and "+psycopg2" not in url.split("://", 1)[0]:
+            return "postgresql+psycopg2://" + url[len("postgresql://") :]
+        return url
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.normalized_database_url.startswith("sqlite")
+
+    @property
+    def database_backend(self) -> str:
+        url = self.normalized_database_url.lower()
+        if url.startswith("postgresql"):
+            return "postgresql"
+        if url.startswith("sqlite"):
+            return "sqlite"
+        return "other"
+
+    @property
     def cors_origin_list(self) -> List[str]:
         origins = [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
         if self.frontend_url.strip():

@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import RevokedToken, User
@@ -36,8 +37,9 @@ class ChangePasswordRequest(BaseModel):
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: UserRegister, request: Request, db: Session = Depends(get_db)):
-    enforce_auth_rate_limit(request)
-    existing = db.query(User).filter(User.email == payload.email.lower()).first()
+    enforce_auth_rate_limit(request, db=db)
+    normalized_email = payload.email.strip().lower()
+    existing = db.query(User).filter(User.email == normalized_email).first()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -45,13 +47,21 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
         )
     validate_strong_password(payload.password)
     user = User(
-        email=payload.email.lower(),
+        email=normalized_email,
         full_name=payload.full_name.strip(),
         hashed_password=hash_password(payload.password),
         role="analyst",  # Always server-assigned; public registration can never grant admin
+        is_active=True,
     )
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="An account with this email already exists.",
+        )
     db.refresh(user)
     token = create_access_token(user.id, user.email, token_version=user.token_version or 1, role=user.role or "analyst")
     refresh = create_refresh_token(user.id, user.email, token_version=user.token_version or 1)
@@ -60,9 +70,15 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
 
 @router.post("/login", response_model=AuthResponse)
 def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
-    enforce_auth_rate_limit(request)
-    user = db.query(User).filter(User.email == payload.email.lower()).first()
+    enforce_auth_rate_limit(request, db=db)
+    normalized_email = payload.email.strip().lower()
+    user = db.query(User).filter(User.email == normalized_email).first()
     if not user or not verify_password(payload.password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password.",
+        )
+    if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",

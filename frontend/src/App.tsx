@@ -7,7 +7,7 @@ import { DataExplorer } from './components/DataExplorer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Sidebar, type NavTab } from './components/Sidebar';
 import { TopNav } from './components/TopNav';
-import { API_BASE, api } from './lib/api';
+import { ACCESS_TOKEN_KEY, API_BASE, REFRESH_TOKEN_KEY, api, clearAuthTokens, storeAuthTokens } from './lib/api';
 import {
   AI_ANALYST_ROUTE,
   APP_ROUTES,
@@ -263,16 +263,35 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    const token = localStorage.getItem('Ready Analyst_token');
-    if (!token) {
+    const token = localStorage.getItem(ACCESS_TOKEN_KEY);
+    const refresh = localStorage.getItem(REFRESH_TOKEN_KEY);
+    if (!token && !refresh) {
       setAuthChecked(true);
       return;
     }
-    api
-      .me()
-      .then((u) => setUser(u))
-      .catch(() => localStorage.removeItem('Ready Analyst_token'))
-      .finally(() => setAuthChecked(true));
+    const restoreSession = async () => {
+      if (token) {
+        try {
+          const u = await api.me();
+          setUser(u);
+          return;
+        } catch {
+          // Access token expired or invalid — attempt silent refresh below if available
+        }
+      }
+      if (refresh) {
+        try {
+          const rotated = await api.refreshToken(refresh);
+          storeAuthTokens(rotated.access_token, rotated.refresh_token);
+          setUser(rotated.user);
+          return;
+        } catch {
+          // Refresh token invalid or expired
+        }
+      }
+      clearAuthTokens();
+    };
+    restoreSession().finally(() => setAuthChecked(true));
   }, []);
 
   const loadAnalyses = useCallback(async () => {
@@ -328,11 +347,11 @@ function AppContent() {
   );
 
   const handleLogout = useCallback(async () => {
-    const token = localStorage.getItem('Ready Analyst_token');
+    const token = localStorage.getItem(ACCESS_TOKEN_KEY);
     if (token) {
-      await fetch(`${API_BASE}/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+      await api.logout().catch(() => {});
     }
-    localStorage.removeItem('Ready Analyst_token');
+    clearAuthTokens();
     // Navigate away from /app/* first so the protected route guard doesn't intercept logout to /login
     navigate(PUBLIC_ROUTES.LANDING, { replace: true });
     setTimeout(() => {
