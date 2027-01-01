@@ -131,13 +131,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} autoComplete="on" className="space-y-4">
             {mode === 'register' && (
               <div>
-                <label className="block text-xs font-medium text-ed-inkSecondary mb-1.5">Full Name</label>
+                <label htmlFor="auth-fullname" className="block text-xs font-medium text-ed-inkSecondary mb-1.5">Full Name</label>
                 <div className="relative">
                   <UserIcon className="w-4 h-4 text-ed-inkMuted absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
+                    id="auth-fullname"
+                    name="name"
+                    type="text"
+                    autoComplete="name"
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
@@ -149,11 +153,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             )}
 
             <div>
-              <label className="block text-xs font-medium text-ed-inkSecondary mb-1.5">Work Email</label>
+              <label htmlFor="auth-email" className="block text-xs font-medium text-ed-inkSecondary mb-1.5">Work Email</label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-ed-inkMuted absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
+                  id="auth-email"
+                  name="email"
                   type="email"
+                  autoComplete="username"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -164,11 +171,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-ed-inkSecondary mb-1.5">Password</label>
+              <label htmlFor="auth-password" className="block text-xs font-medium text-ed-inkSecondary mb-1.5">Password</label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-ed-inkMuted absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
+                  id="auth-password"
+                  name="password"
                   type="password"
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
