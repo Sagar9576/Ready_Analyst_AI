@@ -77,11 +77,11 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'BI & Analytics',
     items: [
       { id: 'powerbi', label: 'Dashboards', icon: PieChart },
-      { id: 'bi', label: 'BI / MIS Studio', icon: Table2, profiles: ['professional', 'executive'] },
+      { id: 'bi', label: 'BI / MIS Studio', icon: Table2 },
       { id: 'studio', label: 'Analytics Studio', icon: BarChart3 },
-      { id: 'explorer', label: 'Data Explorer', icon: Database, profiles: ['beginner', 'professional'] },
+      { id: 'explorer', label: 'Data Explorer', icon: Database },
       { id: 'reports', label: 'Reports', icon: FileSpreadsheet },
-      { id: 'automation', label: 'Automation', icon: Clock, profiles: ['professional', 'executive'] },
+      { id: 'automation', label: 'Automation', icon: Clock },
     ],
   },
   {
