@@ -23,6 +23,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setMode(initialMode);
     setError(null);
     setShowPassword(false);
+    setEmail('');
+    setPassword('');
+    setFullName('');
   }, [initialMode]);
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
@@ -125,6 +128,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               onClick={() => {
                 setMode('login');
                 setError(null);
+                setShowPassword(false);
+                setEmail('');
+                setPassword('');
                 onSwitchMode?.('login');
               }}
               className={`py-2 rounded-md transition-colors ${
@@ -138,6 +144,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               onClick={() => {
                 setMode('register');
                 setError(null);
+                setShowPassword(false);
+                setEmail('');
+                setPassword('');
+                setFullName('');
                 onSwitchMode?.('register');
               }}
               className={`py-2 rounded-md transition-colors ${
@@ -148,7 +158,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </button>
           </div>
 
-          <form method="post" onSubmit={handleSubmit} autoComplete="on" className="space-y-4">
+          <form key={mode} method="post" onSubmit={handleSubmit} autoComplete={mode === 'login' ? 'on' : 'off'} className="space-y-4">
             {mode === 'register' && (
               <div>
                 <label htmlFor="auth-fullname" className="block text-xs font-medium text-ed-inkSecondary mb-1.5">Full Name</label>
@@ -175,9 +185,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 <Mail className="w-4 h-4 text-ed-inkMuted absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   id="auth-email"
-                  name="username"
+                  name={mode === 'login' ? 'username' : 'email'}
                   type="email"
-                  autoComplete="username"
+                  autoComplete={mode === 'login' ? 'username' : 'email'}
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
