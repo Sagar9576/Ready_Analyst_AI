@@ -55,13 +55,28 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       setError('Password must be at least 8 characters and include uppercase, lowercase, a number, and a special symbol.');
       return;
     }
+    setShowPassword(false);
     setLoading(true);
     try {
+      const cleanEmail = email.trim().toLowerCase();
       const res =
         mode === 'login'
-          ? await api.login(email, password)
-          : await api.register(email, fullName, password);
+          ? await api.login(cleanEmail, password)
+          : await api.register(cleanEmail, fullName, password);
       localStorage.setItem('Ready Analyst_token', res.access_token);
+      if (typeof window !== 'undefined' && 'PasswordCredential' in window && navigator.credentials?.store) {
+        try {
+          const PasswordCredentialCtor = (window as any).PasswordCredential;
+          const cred = new PasswordCredentialCtor({
+            id: cleanEmail,
+            password,
+            name: res.user?.full_name || cleanEmail,
+          });
+          await navigator.credentials.store(cred);
+        } catch {
+          // Ignore if browser declines credential prompt
+        }
+      }
       onAuthenticated(res.user, res.access_token);
     } catch (err: any) {
       setError(err.message || 'Authentication failed.');
@@ -133,7 +148,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} autoComplete="on" className="space-y-4">
+          <form method="post" onSubmit={handleSubmit} autoComplete="on" className="space-y-4">
             {mode === 'register' && (
               <div>
                 <label htmlFor="auth-fullname" className="block text-xs font-medium text-ed-inkSecondary mb-1.5">Full Name</label>
@@ -160,7 +175,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 <Mail className="w-4 h-4 text-ed-inkMuted absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   id="auth-email"
-                  name="email"
+                  name="username"
                   type="email"
                   autoComplete="username"
                   required
